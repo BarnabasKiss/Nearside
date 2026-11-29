@@ -8,6 +8,18 @@
     <language>en</language>
     <!-- releases: newest first -->
     <item>
+      <title>Nearside 0.3.6</title>
+      <pubDate>Sun, 29 Nov 2026 17:05:00 +0000</pubDate>
+      <sparkle:version>268</sparkle:version>
+      <sparkle:shortVersionString>0.3.6</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>10.0.22000</sparkle:minimumSystemVersion>
+      <description><![CDATA[<style>:root{color-scheme:light dark}body{font:13px 'Segoe UI',sans-serif;margin:12px 16px;background:Canvas;color:CanvasText}ul{padding-left:18px;margin:0}li{margin:5px 0;line-height:1.4}</style><ul>
+<li>The launcher (Ctrl+Alt+N) is now solid graphite, Nearside's own colour, instead of see-through acrylic.</li>
+</ul>]]></description>
+      <enclosure url="https://github.com/ramiejleh/Nearside/releases/download/v0.3.6/Nearside-0.3.6-arm64.exe" sparkle:os="windows-arm64" sparkle:installerArguments="/SILENT /SP- /NOCANCEL /RELAUNCH" type="application/octet-stream" sparkle:edSignature="AujNh8uSoJGU5qdj434O+Mh4M+m+QUxfI/TqDfQ6OQBVOxCymgGiz4QNJkx3ppYi6QqZqBpMDBPmkDPIJJ2kDQ==" length="97947849"/>
+      <enclosure url="https://github.com/ramiejleh/Nearside/releases/download/v0.3.6/Nearside-0.3.6-x64.exe" sparkle:os="windows-x64" sparkle:installerArguments="/SILENT /SP- /NOCANCEL /RELAUNCH" type="application/octet-stream" sparkle:edSignature="wHHcscVU2PD+UziVF9GYW/exAaSYx4MJZp+tVSog1MlWeQl+8wgMdNp7j+FkseT5xT4L3NZZe+xhEa2rg1CFDA==" length="117172181"/>
+    </item>
+    <item>
       <title>Nearside 0.3.5</title>
       <pubDate>Sun, 29 Nov 2026 13:30:00 +0000</pubDate>
       <sparkle:version>265</sparkle:version>
