@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nearside: Continuity for Android, on your Mac or PC</title>
-<meta name="description" content="The most seamless way to use an Android phone with a Mac or a Windows PC: one clipboard, notifications, texts and calls, files, and every phone app in its own window. Open source, no cloud, no account.">
+<meta name="description" content="Your Android phone on your Mac or Windows PC: every app in its own window, one clipboard, notifications, texts and calls. Free and open source.">
 <meta property="og:title" content="Nearside: Continuity the way it was meant to be">
-<meta property="og:description" content="Use the Android phone you want with the Mac or PC you want: one clipboard, notifications, texts, calls, files and every phone app in its own window. Open source, no cloud.">
+<meta property="og:description" content="Your Android phone on your Mac or Windows PC: every app in its own window, one clipboard, notifications, texts and calls. Free and open source.">
 <meta property="og:image" content="https://ramiejleh.github.io/Nearside/images/hero.jpg">
 <meta name="theme-color" content="#E8E9EC" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#17171A" media="(prefers-color-scheme: dark)">
@@ -29,13 +29,9 @@
     Nearside
   </a>
   <nav aria-label="Sections">
-    <a href="#why">Why Nearside</a>
-    <a href="#apps">Phone apps</a>
-    <a href="#everyday">Everyday</a>
-    <a href="#how">How it works</a>
+    <a href="#apps">Features</a>
+    <a href="#faq">FAQ</a>
     <a href="#download">Download</a>
-    <a href="#tested">Tested</a>
-    <a href="#support">Support</a>
     <a class="pill" href="https://github.com/ramiejleh/Nearside">GitHub</a>
   </nav>
 </header>
@@ -46,12 +42,12 @@
   <section class="hero">
     <div class="hero-text">
       <h1>Continuity the way it was meant to be.</h1>
-      <p class="lede">Use your Android phone from your Mac or Windows PC: apps in their own windows, one clipboard, notifications, texts and calls. The phone stays in your pocket.</p>
+      <p class="lede">Your Android phone on your Mac or Windows PC. Its apps, notifications, texts and clipboard, without picking it up.</p>
       <div class="actions">
         <a class="button primary" data-os="mac" href="https://github.com/ramiejleh/Nearside/releases/latest/download/Nearside-mac.zip">Download for Mac</a>
         <a class="button" data-os="windows" href="https://github.com/ramiejleh/Nearside/releases/latest/download/Nearside-windows-x64.exe">Download for Windows</a>
       </div>
-      <p class="fine">Free and open source, no account. macOS 14+, Windows 11 (<a href="https://github.com/ramiejleh/Nearside/releases/latest/download/Nearside-windows-arm64.exe">Arm</a>), Android 11+. <a href="#download">Setup</a></p>
+      <p class="fine">Free and open source. macOS 14+, Windows 11, Android 11+.</p>
     </div>
 
     <div class="stage" role="img" aria-label="A clip and a phone app travel from an Android phone to a Mac, then a message arrives on both at once">
@@ -94,32 +90,11 @@
     </div>
   </section>
 
-  <section id="why" class="why">
-    <div class="wrap">
-      <h2>Everything you'd miss from an iPhone. Then some.</h2>
-      <p class="intro">Continuity only works when both devices are Apple's. Nearside brings it to Android, and goes further.</p>
-      <dl class="more">
-        <div><dt>Every app, not one screen</dt><dd>Each phone app in its own window, as many as you like.</dd></div>
-        <div><dt>A clipboard with a memory</dt><dd>Copy here, paste there, with a searchable history.</dd></div>
-        <div><dt>Mac or Windows, or both</dt><dd>The same on both, and one click moves the phone between them.</dd></div>
-        <div><dt>The phone you want</dt><dd>Any phone on Android 11 or later.</dd></div>
-        <div><dt>Tablet size on demand</dt><dd>Run an app at tablet size, even from a regular phone.</dd></div>
-        <div><dt>Open and private</dt><dd>Open source. No account, no cloud.</dd></div>
-      </dl>
-    </div>
-  </section>
-
-  <section id="apps" class="dusk">
+<section id="apps" class="band">
     <div class="wrap split">
       <div class="copy">
         <h2>Every phone app, in its own window.</h2>
-        <p>Real windows: the Dock and ⌘-Tab on a Mac, the taskbar and Alt+Tab on a PC. Close one and the app is back on your phone.</p>
-        <ul class="facts">
-          <li><b>Native input:</b> trackpad, mouse and your own keyboard.</li>
-          <li><b>Phone, foldable or tablet</b> size, laid out by Android.</li>
-          <li><b>Sound on your computer,</b> per window.</li>
-          <li><b>A second phone</b> with its own home screen.</li>
-        </ul>
+        <p>In the Dock and ⌘-Tab on a Mac, the taskbar and Alt+Tab on a PC. At phone, foldable or tablet size, while the phone stays locked.</p>
       </div>
       <div class="windows" aria-hidden="true">
         <img class="w w1" src="images/window-whatsapp.png" alt="">
@@ -130,107 +105,79 @@
     <div class="wrap pair launcher">
       <img src="images/window-launcher.png" alt="Nearside's launcher on a Mac: a search field and every app on the phone" loading="lazy">
       <div>
-        <h3>All your apps, one shortcut away</h3>
-        <p>⌥⌘P on a Mac, Ctrl+Alt+N on a PC. Type a name and it opens.</p>
+        <h3>One shortcut away</h3>
+        <p>⌥⌘P on a Mac, Ctrl+Alt+N on a PC.</p>
       </div>
     </div>
   </section>
 
   <section id="everyday" class="everyday">
     <div class="wrap">
-      <h2>The everyday things, without your phone.</h2>
-
       <div class="pair">
         <img src="images/window-panel.png" alt="Nearside's menu-bar panel with clipboard history from the phone and the Mac (sample clips)" loading="lazy">
         <div>
           <h3>One clipboard</h3>
-          <p>Copy on one, paste on the other, with a searchable history. Password-manager entries are never kept.</p>
+          <p>Copy on one, paste on the other. Earlier clips stay in the menu bar.</p>
         </div>
       </div>
-
       <div class="pair flip">
         <img src="images/window-panel-notifications.png" alt="Nearside's panel: the phone's recent photos and its notifications, with their buttons (sample content)" loading="lazy">
         <div>
-          <h3>Notifications you can act on</h3>
-          <p>Real macOS or Windows notifications, with replies and buttons. Dismiss on one, gone on both.</p>
+          <h3>Notifications</h3>
+          <p>Reply from your computer. Dismiss on one, gone on both.</p>
         </div>
       </div>
-
       <dl class="more">
-        <div><dt>Calls</dt><dd>Answer and talk through your computer.</dd></div>
-        <div><dt>Webcam</dt><dd>Your phone's camera in FaceTime, Teams or Zoom.</dd></div>
-        <div><dt>Photos</dt><dd>The newest ones in the panel. Drag one out.</dd></div>
-        <div><dt>Texts</dt><dd>Read and send SMS from your computer.</dd></div>
-        <div><dt>Files</dt><dd>Drop them either way.</dd></div>
-        <div><dt>Wi-Fi or USB</dt><dd>Plug in and it moves to the cable.</dd></div>
+        <div><dt>Calls</dt><dd>Answer on your computer.</dd></div>
+        <div><dt>Texts</dt><dd>Read and send SMS.</dd></div>
+        <div><dt>Webcam</dt><dd>Your phone's camera in any video app.</dd></div>
+        <div><dt>Photos and files</dt><dd>Drag them either way.</dd></div>
       </dl>
     </div>
   </section>
 
-  <section id="how" class="how">
+  <section class="private">
     <div class="wrap">
-      <h2>Between your two devices, and nowhere else.</h2>
-      <p class="intro">A small helper on your phone, started over wireless debugging like scrcpy. No root, no server.</p>
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="images/architecture-dark.png">
-        <img src="images/architecture-light.png" alt="How Nearside works: the Mac or PC app with its own adb client talks to a helper and the Nearside app on the phone, over Wi-Fi with TLS 1.3 or a USB cable." loading="lazy">
-      </picture>
-      <div class="promises">
-        <p><b>Pinned to your phone.</b> Only your paired phone is accepted.</p>
-        <p><b>Proven both ways.</b> Each side checks the other first.</p>
-        <p><b>Touch ID or Windows Hello</b> before phone apps show.</p>
-      </div>
+      <h2>Nothing leaves your two devices.</h2>
+      <p>Your phone and computer talk directly, over Wi-Fi or a cable. There's no account, server or tracking. <a href="https://github.com/ramiejleh/Nearside/blob/main/docs/security.md">How it's secured</a></p>
     </div>
   </section>
 
-  <section id="tested" class="tested">
+  <section id="faq" class="faq">
     <div class="wrap">
-      <h2>Where it's tested.</h2>
-      <p class="intro">Daily on a <b>Pixel 9 Pro</b> (Android 17 beta) with a <b>MacBook Air</b> and a <b>Windows 11 PC</b>. Other phones aren't tested yet.</p>
-      <ul class="matrix">
-        <li><span>Clipboard</span><em>Tested</em></li>
-        <li><span>Notifications and texts</span><em>Tested</em></li>
-        <li><span>Phone apps in windows, with sound</span><em>Tested</em></li>
-        <li><span>Calls through the computer</span><em>Tested</em></li>
-        <li><span>Photos and files</span><em>Tested</em></li>
-        <li><span>Webcam</span><em>Tested</em></li>
-        <li><span>Wi-Fi and USB</span><em>Tested</em></li>
-        <li><span>Mac and Windows</span><em>Tested</em></li>
-      </ul>
-      <p class="fine">Tried another phone? <a href="https://github.com/ramiejleh/Nearside/issues/new?template=device_report.yml">Send a device report</a>, working or not. <a href="https://github.com/ramiejleh/Nearside/blob/main/docs/devices.md">All phones so far</a></p>
+      <h2>Questions</h2>
+      <div class="qa">
+        <details><summary>Does my phone need root?</summary>
+          <p>No. Nearside uses Android's wireless debugging, like scrcpy. You pair once with a QR code.</p></details>
+        <details><summary>Is wireless debugging safe?</summary>
+          <p>Nearside only talks to the phone you paired, and both sides prove who they are first. Phone apps open only after Touch ID or Windows Hello. <a href="https://github.com/ramiejleh/Nearside/blob/main/docs/security.md">Security design</a></p></details>
+        <details><summary>How is it different from scrcpy?</summary>
+          <p>scrcpy mirrors your phone when you need it. Nearside runs in the background and adds notifications, texts, calls, a clipboard history, and apps as real windows.</p></details>
+        <details><summary>What about Phone Link or KDE Connect?</summary>
+          <p>Phone Link is Windows only. KDE Connect doesn't open phone apps in windows on a Mac. Nearside does both computers.</p></details>
+        <details><summary>Does it work on Samsung, OnePlus or Xiaomi?</summary>
+          <p>It should on Android 11 or later, but so far it's only tested on a Pixel. <a href="https://github.com/ramiejleh/Nearside/issues/new?template=device_report.yml">Send a device report</a>, working or not.</p></details>
+        <details><summary>Why isn't the phone app on Google Play?</summary>
+          <p>It needs SMS and notification access that Google restricts. Your computer installs and updates it.</p></details>
+        <details><summary>Why does Windows warn about the installer?</summary>
+          <p>It isn't code-signed yet, as a certificate costs money every year. Choose More info, then Run anyway. Each release lists its checksums.</p></details>
+        <details><summary>Why do some apps show black?</summary>
+          <p>Banking apps and some screens block capture. The window says so and offers to open the app on your phone.</p></details>
+        <details><summary>Linux?</summary>
+          <p>Not yet. The engine already builds on Linux, and <a href="https://github.com/ramiejleh/Nearside/blob/main/docs/adding-a-platform.md">help is welcome</a>.</p></details>
+      </div>
     </div>
   </section>
 
   <section id="download" class="download">
     <div class="wrap">
-      <h2>Get Nearside.</h2>
-      <p class="intro">Three steps, about five minutes.</p>
-      <ol class="steps">
-        <li>
-          <h3>Download</h3>
-          <p><a href="https://github.com/ramiejleh/Nearside/releases/latest/download/Nearside-mac.zip">Mac</a>: open the zip, drag Nearside to Applications. <a href="https://github.com/ramiejleh/Nearside/releases/latest/download/Nearside-windows-x64.exe">Windows</a> (<a href="https://github.com/ramiejleh/Nearside/releases/latest/download/Nearside-windows-arm64.exe">Arm</a>): run the installer.</p>
-        </li>
-        <li>
-          <h3>Open it</h3>
-          <p>It shows a QR code. Windows may warn, as the installer isn't signed yet: <b>More info</b>, then <b>Run anyway</b>.</p>
-        </li>
-        <li>
-          <h3>Scan it</h3>
-          <p>On the phone: <b>Developer options &rarr; Wireless debugging &rarr; Pair device with QR code</b>. No Developer options? Tap <b>Build number</b> seven times in <b>About phone</b>.</p>
-        </li>
-      </ol>
-      <p class="fine">Updates install themselves. <a href="https://github.com/ramiejleh/Nearside/releases">All versions</a></p>
-    </div>
-  </section>
-
-  <section id="support" class="support">
-    <div class="wrap">
-      <h2>Keep it free and getting better.</h2>
-      <p>No ads, no accounts, no paid tier. Help keep it going.</p>
+      <h2>Get Nearside</h2>
       <div class="actions">
-        <a class="button primary" href="https://github.com/sponsors/ramiejleh">Sponsor on GitHub</a>
-        <a class="button" href="https://ko-fi.com/ramiejleh">Buy a coffee on Ko-fi</a>
+        <a class="button primary" data-os="mac" href="https://github.com/ramiejleh/Nearside/releases/latest/download/Nearside-mac.zip">Download for Mac</a>
+        <a class="button" data-os="windows" href="https://github.com/ramiejleh/Nearside/releases/latest/download/Nearside-windows-x64.exe">Download for Windows</a>
       </div>
+      <p class="setup">Open it, then scan the QR code from your phone's Wireless debugging settings. That's the setup.</p>
+      <p class="fine">macOS 14+, Windows 11 (<a href="https://github.com/ramiejleh/Nearside/releases/latest/download/Nearside-windows-arm64.exe">Arm</a>), Android 11+. <a href="https://github.com/ramiejleh/Nearside/blob/main/docs/getting-started.md">Setup in detail</a></p>
     </div>
   </section>
 
@@ -239,16 +186,20 @@
 <script>
   // On Windows, the Windows download comes first.
   if (/Windows/.test(navigator.userAgent)) {
-    const mac = document.querySelector('[data-os="mac"]'), win = document.querySelector('[data-os="windows"]');
-    mac.classList.remove('primary'); win.classList.add('primary');
-    win.parentNode.insertBefore(win, mac);
+    for (const row of document.querySelectorAll('.actions')) {
+      const mac = row.querySelector('[data-os="mac"]'), win = row.querySelector('[data-os="windows"]');
+      if (!mac || !win) continue;
+      mac.classList.remove('primary'); win.classList.add('primary');
+      row.insertBefore(win, mac);
+    }
   }
 </script>
 
 <footer class="foot">
   <div class="wrap">
-    <p>Built on the work of <a href="https://github.com/Genymobile/scrcpy">scrcpy</a>, the <a href="https://source.android.com/">Android Open Source Project</a>, <a href="https://github.com/RikkaApps/Shizuku">Shizuku</a>, <a href="https://github.com/apple/swift-nio-ssl">SwiftNIO SSL</a>, <a href="https://ffmpeg.org/">FFmpeg</a>, <a href="https://winsparkle.org/">WinSparkle</a> and <a href="https://kdeconnect.kde.org/">KDE Connect</a>'s example.</p>
-    <p>GNU Affero General Public License v3.0. Android is a trademark of Google LLC; iPhone, Mac, macOS and Continuity are trademarks of Apple Inc.; Windows is a trademark of Microsoft Corporation. Nearside is not affiliated with any of them.</p>
+    <p>Nearside is free, with no ads or paid tier. <a href="https://github.com/sponsors/ramiejleh">Sponsor it on GitHub</a> or <a href="https://ko-fi.com/ramiejleh">Ko-fi</a>.</p>
+    <p>Built on <a href="https://github.com/Genymobile/scrcpy">scrcpy</a>, <a href="https://source.android.com/">AOSP</a>, <a href="https://github.com/RikkaApps/Shizuku">Shizuku</a>, <a href="https://github.com/apple/swift-nio-ssl">SwiftNIO SSL</a>, <a href="https://ffmpeg.org/">FFmpeg</a> and <a href="https://winsparkle.org/">WinSparkle</a>, with thanks to <a href="https://kdeconnect.kde.org/">KDE Connect</a> for showing the way. AGPL-3.0.</p>
+    <p>Android, Mac and Windows are trademarks of Google, Apple and Microsoft. Nearside isn't affiliated with them.</p>
   </div>
 </footer>
 

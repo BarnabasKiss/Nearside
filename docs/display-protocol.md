@@ -1,19 +1,19 @@
 # Phone-app stream protocol
 
-The binary protocol between the Mac and the helper for phone-app windows. Mac side:
-`core/Sources/NearsideCore/Display/DisplayProtocol.swift` (encoders, decoder, tests);
-helper side: `android/.../helper/display/DisplayServer.kt` and `DisplaySession.kt`.
+The binary protocol between the computer and the helper for phone-app windows. Computer side, in
+the shared engine: `core/Sources/NearsideCore/Display/DisplayProtocol.swift` (encoders, decoder,
+tests); helper side: `android/.../helper/display/DisplayServer.kt` and `DisplaySession.kt`.
 
 ## Connection
 
-1. On the authenticated control link (JSON), the Mac asks for a **ticket**: 32 random bytes,
+1. On the authenticated control link (JSON), the computer asks for a **ticket**: 32 random bytes,
    single use, valid 10 s.
 2. It opens up to three adb streams to the abstract socket `nearside-display` (the helper
    only accepts the shell uid): **control** (role 1), **video** (2), **audio** (3).
 3. Each stream starts with HELLO: `"ATD1"`, u16 version (2), u8 role, 16-byte session id,
-   32-byte ticket, then HMAC-SHA256 with the Mac's token over
+   32-byte ticket, then HMAC-SHA256 with the computer's token over
    `nearside-display:<role>:<session hex>:<ticket hex>`. The helper answers HELLO with
-   HMAC over `nearside-display-server:…` (same values); the Mac drops the stream otherwise.
+   HMAC over `nearside-display-server:…` (same values); the computer drops the stream otherwise.
 4. A dropped session can be resumed for 30 s (RESUME) without relaunching the app.
 
 ## Framing
@@ -22,7 +22,7 @@ Every packet: `u8 type, u8 flags, u32 big-endian length, payload`. All integers 
 coordinates are floats (IEEE 754 bits) normalised to the video, 0…1. Packets over 16 MiB end the
 stream; control packets are read up to 1 MiB. Unknown or short packets are ignored.
 
-## Mac → phone (control stream)
+## Computer → phone (control stream)
 
 | Type | Name | Payload |
 |---|---|---|
@@ -56,10 +56,10 @@ On the audio stream, after a MIC on from the phone:
 
 | Type | Name | Payload |
 |---|---|---|
-| 0x35 | MIC_AUDIO | 20 ms of the Mac's microphone, 48 kHz mono 16-bit PCM (little-endian) |
-| 0x36 | MIC_UNAVAILABLE | (empty) no microphone on this Mac (no permission, or the setting is off): the display's apps record from the phone |
+| 0x35 | MIC_AUDIO | 20 ms of the computer's microphone, 48 kHz mono 16-bit PCM (little-endian) |
+| 0x36 | MIC_UNAVAILABLE | (empty) no microphone on this computer (no permission, or the setting is off): the display's apps record from the phone |
 
-## Phone → Mac
+## Phone → computer
 
 | Type | Name | Stream | Payload |
 |---|---|---|---|
@@ -72,12 +72,12 @@ On the audio stream, after a MIC on from the phone:
 | 0x25 | SECURE | control | u8 1 = an app on the display blocks capture |
 | 0x26 | TASKS | control | JSON `[{"id":…,"pkg":…}]`, top first |
 | 0x27 | SNAPSHOT | control | i32 task, JPEG |
-| 0x28 | INSETS | control | u16 top, u16 bottom (px); the Mac hides the top bar |
+| 0x28 | INSETS | control | u16 top, u16 bottom (px); the computer hides the top bar |
 | 0x30 | CONFIG | video | u32 gen, u16 w, u16 h, parameter sets (Annex B: VPS, SPS, PPS for HEVC; SPS, PPS for H.264) |
 | 0x31 | FRAME | video | u32 gen, u64 pts µs, u64 encode µs, u8 keyframe, Annex-B data in the codec OPEN asked for |
 | 0x32 | AUDIO_CONFIG | audio | u32 sample rate, u8 channels |
 | 0x33 | AUDIO | audio | u64 pts µs, one 20 ms Opus packet; no packet: silence follows (nothing is sent until there's sound) |
-| 0x34 | MIC | audio | u8 1: an app on the display started recording (send the Mac's microphone), 0: stopped |
+| 0x34 | MIC | audio | u8 1: an app on the display started recording (send the computer's microphone), 0: stopped |
 
 The codec is the computer's choice: the Mac asks for HEVC; a computer without a hardware HEVC
 decoder asks for H.264, which every GPU decodes. The camera stream (role 5) asks the same way, in

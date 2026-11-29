@@ -32,7 +32,7 @@ phone with its own home screen.
   after a while.
 - **Smooth or responsive.** Smooth evens out Wi-Fi hiccups with a small, adaptive buffer;
   Responsive shows every frame the moment it arrives.
-- **Seamless hand-off.** Open the app on the phone and it moves back there. Close the window
+- **Hand-off.** Open the app on the phone and it moves back there. Close the window
   and it's on your phone, where you left it.
 - **Up to 120 frames a second** on a fast screen, if your phone runs Android 14 or later and the
   Wi-Fi keeps up (Settings → Frame rate).

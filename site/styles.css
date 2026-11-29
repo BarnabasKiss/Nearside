@@ -1,5 +1,6 @@
-/* Nearside website. Aluminium and graphite like the devices; the phone window's dusk gradient
-   is the one colour, and it fills the space between the phone and the Mac. */
+/* Nearside website. Aluminium and graphite like the devices, with one accent: brick red.
+   Flat colour only; the drawn screens wear the Nearside wallpaper, a graphite sky with a brick
+   horizon (see vault/writing-and-design.md). */
 
 :root {
   /* Spacing, four steps used everywhere: between sections, between blocks in a section,
@@ -16,11 +17,15 @@
   --graphite: #1C1C1F;
   --alu: #C9CBD1;
   --bezel: #1C1C1F;
-  --dusk: linear-gradient(135deg, #1B2A4A 0%, #2A1B3D 58%, #0B0D14 100%);
-  --on-dusk: #FFFFFF;
-  --on-dusk-soft: rgba(255, 255, 255, .72);
+  --accent: #9E3A28;      /* brick: buttons, the band, the wallpaper's horizon */
+  --accent-deep: #772B1E; /* the horizon's rim */
+  --accent-text: #9E3A28; /* brick as text, focus rings and markers (5.6:1 on the desk) */
+  --wallpaper: radial-gradient(circle at 68% 260%, var(--accent) 0 66%, var(--accent-deep) 66.15% 72%, transparent 72.15%), #1F1F23;
+  --band: var(--accent);
+  --on-band: #FFFFFF;
+  --on-band-soft: rgba(255, 255, 255, .82);
   --ok: #34C759;
-  --focus: #4C7DFF;
+  --focus: var(--accent-text);
   --radius: 14px;
   color-scheme: light dark;
 }
@@ -34,6 +39,7 @@
     --line: #34343A;
     --alu: #3A3A40;
     --bezel: #2E2E34;
+    --accent-text: #D96F57; /* lighter brick on dark (5.4:1) */
   }
   .mark rect:first-child { stroke: #3A3A40; stroke-width: 20; }
 }
@@ -69,9 +75,8 @@ p { margin: 0; max-width: 62ch; }
   position: sticky; top: 0; z-index: 10;
   display: flex; align-items: center; justify-content: space-between; gap: 16px;
   padding: 14px max(16px, calc((100% - 1200px) / 2));
-  background: color-mix(in srgb, var(--desk) 82%, transparent);
-  backdrop-filter: saturate(1.4) blur(14px);
-  -webkit-backdrop-filter: saturate(1.4) blur(14px);
+  background: var(--desk);
+  border-bottom: 1px solid var(--line);
 }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 750; font-size: 20px; text-decoration: none; letter-spacing: -0.01em; }
 .mark { width: 30px; height: 30px; }
@@ -89,9 +94,9 @@ p { margin: 0; max-width: 62ch; }
   font-weight: 650; font-size: 17px; background: var(--surface);
 }
 .button:hover { border-color: var(--soft); }
-.button.primary { background: var(--graphite); color: #fff; border-color: var(--graphite); }
+.button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
 @media (prefers-color-scheme: dark) {
-  .button.primary { background: #F2F2F4; color: #141417; border-color: #F2F2F4; }
+  .button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
 }
 .fine { margin-top: var(--space-text); font-size: 15px; color: var(--soft); }
 
@@ -124,7 +129,7 @@ p { margin: 0; max-width: 62ch; }
 .mac { left: 0; top: 2cqw; width: 70cqw; }
 .screen {
   position: relative; width: 70cqw; height: 43cqw; overflow: hidden;
-  background: var(--dusk); border: 1cqw solid var(--bezel); border-radius: 2cqw 2cqw 0.6cqw 0.6cqw;
+  background: var(--wallpaper); border: 1cqw solid var(--bezel); border-radius: 2cqw 2cqw 0.6cqw 0.6cqw;
 }
 .base { width: 78cqw; height: 1.7cqw; margin-left: -4cqw; background: var(--alu); border-radius: 0 0 1.4cqw 1.4cqw; }
 .menubar { height: 2.2cqw; background: rgba(255, 255, 255, .12); display: flex; justify-content: flex-end; align-items: center; padding-right: 2cqw; }
@@ -169,7 +174,7 @@ p { margin: 0; max-width: 62ch; }
   background: var(--bezel); border-radius: 3cqw;
 }
 .phone-screen {
-  width: 100%; height: 100%; border-radius: 2.4cqw; background: var(--dusk); color: #fff;
+  width: 100%; height: 100%; border-radius: 2.4cqw; background: var(--wallpaper); color: #fff;
   display: flex; flex-direction: column; align-items: center; padding-top: 4.5cqw;
 }
 /* A notification on the lock screen, as the phone shows it. */
@@ -217,15 +222,15 @@ p { margin: 0; max-width: 62ch; }
 }
 @keyframes open-app { from { opacity: 0; transform: scale(.25); } to { opacity: 1; transform: none; } }
 
-/* Phone apps: the dusk band */
-.dusk { background: var(--dusk); color: var(--on-dusk); padding: var(--space-section) 0; }
-.dusk p, .dusk li { color: var(--on-dusk-soft); }
-.dusk b { color: var(--on-dusk); font-weight: 650; }
+/* Phone apps: the brick band, where the dark app windows stand out. */
+.band { background: var(--band); color: var(--on-band); padding: var(--space-section) 0; }
+.band p, .band li { color: var(--on-band-soft); }
+.band b { color: var(--on-band); font-weight: 650; }
+.band a:focus-visible { outline-color: #fff; }
+.band .pair p { color: var(--on-band-soft); }
 .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-columns); align-items: center; }
 @media (max-width: 900px) { .split { grid-template-columns: 1fr; } }
 .copy > p { margin-top: var(--space-text); font-size: 19px; }
-.facts { list-style: none; padding: 0; margin: 24px 0 0; display: grid; gap: 12px; }
-.facts li { padding-left: 18px; border-left: 2px solid rgba(255, 255, 255, .22); }
 
 .windows { position: relative; aspect-ratio: 1 / 1; }
 /* The windows themselves (no shadow margin in the pictures): as large as before, no larger. */
@@ -236,7 +241,9 @@ p { margin: 0; max-width: 62ch; }
 
 
 /* Everyday */
-.why, .everyday, .how, .download, .tested, .support { padding: var(--space-section) 0; }
+.everyday, .download { padding: var(--space-section) 0; }
+.download { background: var(--surface); }
+.everyday .pair:first-child { margin-top: 0; }
 .pair { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: var(--space-columns); align-items: center; margin-top: var(--space-block); }
 .pair img { width: min(100%, 345px); max-height: 78vh; object-fit: contain; justify-self: center; }
 .pair p { margin-top: 10px; color: var(--soft); font-size: 19px; }
@@ -245,49 +252,33 @@ p { margin: 0; max-width: 62ch; }
 .pair.launcher img { width: 100%; }
 @media (max-width: 800px) { .pair, .pair.launcher { grid-template-columns: 1fr; } .pair.flip > img { order: 0; } }
 
-.why .intro { max-width: 68ch; }
-.more { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px var(--space-columns); margin: var(--space-block) 0 0; padding-top: var(--space-block); border-top: 1.5px solid var(--line); }
+.more { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px var(--space-columns); margin: var(--space-block) 0 0; padding-top: var(--space-block); border-top: 1.5px solid var(--line); }
 .more dt { font-weight: 700; font-size: 20px; }
 .more dd { margin: 6px 0 0; color: var(--soft); }
-@media (max-width: 700px) { .more { grid-template-columns: 1fr; } }
+@media (max-width: 900px) { .more { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 500px) { .more { grid-template-columns: 1fr; } }
 
-/* How it works */
-.how { background: var(--surface); }
-.intro { margin-top: var(--space-text); color: var(--soft); font-size: 19px; }
-.how picture img { margin-top: var(--space-block); width: 100%; border-radius: var(--radius); border: 1.5px solid var(--line); }
-.promises { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px var(--space-columns); margin-top: var(--space-block); }
-.promises p { color: var(--soft); }
-.promises b { color: var(--ink); }
-@media (max-width: 800px) { .promises { grid-template-columns: 1fr; } }
+/* Private: one plain line. */
+.private { background: var(--surface); padding: var(--space-section) 0; text-align: center; }
+.private h2 { margin-inline: auto; max-width: none; }
+.private p { margin: var(--space-text) auto 0; color: var(--soft); font-size: 19px; }
 
+/* Questions: one line each until opened. */
+.faq { padding: var(--space-section) 0; }
+.qa { margin-top: var(--space-block); max-width: 820px; border-top: 1.5px solid var(--line); }
+.qa details { border-bottom: 1.5px solid var(--line); }
+.qa summary { list-style: none; cursor: pointer; padding: 18px 40px 18px 0; position: relative; font-weight: 650; font-size: 19px; }
+.qa summary::-webkit-details-marker { display: none; }
+.qa summary::after { content: "+"; position: absolute; right: 4px; top: 50%; transform: translateY(-50%); font-size: 24px; font-weight: 400; color: var(--accent-text); }
+.qa details[open] summary::after { content: "\2212"; }
+.qa summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
+.qa p { padding: 0 40px 20px 0; color: var(--soft); }
 
-/* Get Nearside: three steps. */
-.download { background: var(--surface); }
-.steps { list-style: none; counter-reset: step; margin: var(--space-block) 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px var(--space-columns); }
-.steps li { counter-increment: step; }
-.steps li::before { content: counter(step); display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; border: 1.5px solid var(--line); font-weight: 700; margin-bottom: 14px; }
-.steps h3 { font-size: 20px; }
-.steps p { margin-top: 8px; color: var(--soft); }
-.steps b { color: var(--ink); font-weight: 600; }
-@media (max-width: 800px) { .steps { grid-template-columns: 1fr; } }
-
-/* Support */
-.support { text-align: center; }
-.support h2, .support p { margin-inline: auto; }
-.support > .wrap > p:not(.fine) { margin-top: var(--space-text); color: var(--soft); font-size: 19px; }
-.support .actions { justify-content: center; }
+/* Get Nearside: the buttons again, and the one setup step. */
+.download .setup { margin-top: var(--space-block); font-size: 19px; }
 
 /* Footer */
 .foot { padding: 40px 0 56px; border-top: 1.5px solid var(--line); font-size: 15px; color: var(--soft); }
 .foot p + p { margin-top: 8px; }
 
-/* Where it's tested: one row per feature, its status at the end of the line. */
-.tested .intro { max-width: 68ch; }
-.tested .intro b { color: var(--ink); font-weight: 600; }
-.matrix { list-style: none; margin: var(--space-block) 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 56px; }
-.matrix li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 14px 0; border-bottom: 1px solid var(--line); }
-.matrix span { flex: 1 1 auto; font-weight: 600; }
-.matrix em { font-style: normal; font-size: 15px; color: var(--soft); white-space: nowrap; }
-.matrix em::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: var(--ok); vertical-align: 1px; }
-.matrix small { flex-basis: 100%; color: var(--soft); font-size: 14px; }
-@media (max-width: 700px) { .matrix { grid-template-columns: 1fr; } }
+

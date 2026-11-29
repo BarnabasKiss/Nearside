@@ -84,8 +84,7 @@ class HomeActivity : Activity() {
 
     private fun layout(): View {
         val root = FrameLayout(this)
-        root.background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-            intArrayOf(Color.rgb(0x1B, 0x2A, 0x4A), Color.rgb(0x2A, 0x1B, 0x3D), Color.rgb(0x0B, 0x0D, 0x14)))
+        root.background = dev.nearside.WallpaperDrawable()
 
         val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val clock = TextClock(this).apply {

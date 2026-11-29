@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  The "How it works" picture in the README. Rendered to PNG with a headless browser:
+  The picture at the top of docs/architecture.md. Rendered to PNG with a headless browser:
   "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser" --headless=new --hide-scrollbars \
     --force-device-scale-factor=2 --virtual-time-budget=3000 --window-size=1600,900 \
     --screenshot=docs/images/architecture-light.png "file://$PWD/docs/assets/src/architecture.html"
@@ -17,8 +17,8 @@
   :root {
     --desk: #E8E9EC; --ink: #1C1C1F; --soft: #5D5F66; --line: #C9CBD1;
     --device: #FFFFFF; --device-edge: #D3D5DA; --chip: #F2F3F5;
-    --dusk: linear-gradient(135deg, #1B2A4A 0%, #2A1B3D 58%, #0B0D14 100%);
-    --on-dusk: #FFFFFF; --on-dusk-soft: rgba(255,255,255,.66); --ok: #34C759;
+    --band: #9E3A28; /* brick, Nearside's accent */
+    --on-band: #FFFFFF; --on-band-soft: rgba(255,255,255,.82); --ok: #34C759;
   }
   :root.dark {
     --desk: #17171A; --ink: #F2F2F4; --soft: #9E9EA6; --line: #34343A;
@@ -45,11 +45,11 @@
   .part span { display: block; margin-top: 3px; font-size: 14.5px; color: var(--soft); line-height: 1.35; }
 
   /* The space between: where everything travels, and nothing else. */
-  .between { background: var(--dusk); margin: 34px -2px; padding: 26px 44px; color: var(--on-dusk);
+  .between { background: var(--band); margin: 34px -2px; padding: 26px 44px; color: var(--on-band);
              display: flex; flex-direction: column; justify-content: center; gap: 17px; }
   .lane { display: grid; grid-template-columns: minmax(0,1fr) 150px minmax(0,1fr); align-items: center; gap: 18px; font-size: 19px; }
   .lane .l { text-align: right; white-space: nowrap; } .lane .r { text-align: left; }
-  .lane small { color: var(--on-dusk-soft); font-size: 15.5px; }
+  .lane small { color: var(--on-band-soft); font-size: 15.5px; }
   .arrow { width: 150px; height: 14px; }
   .link { margin-top: 8px; padding-top: 16px; border-top: 1px solid rgba(255,255,255,.16);
           display: flex; justify-content: center; gap: 12px; align-items: center; font-size: 16px; }

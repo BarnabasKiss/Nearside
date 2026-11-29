@@ -1,85 +1,72 @@
-# Frequently asked questions
+# Questions
 
-Short answers to what people ask most. For everything Nearside does, see
-[features.md](features.md); to install it, see [Getting started](getting-started.md).
+Short answers. Everything Nearside does is in [features.md](features.md); setting it up is in
+[Getting started](getting-started.md).
 
 ## Does my phone need root?
 
-No. The computer starts a small helper on the phone over Android's wireless debugging (or a USB
-cable), the same approach as scrcpy and Shizuku. You pair once by scanning a QR code; after that
-the computer turns the connection back on by itself after a reboot or a Wi-Fi change.
+No. Nearside uses Android's wireless debugging (or a USB cable), like scrcpy and Shizuku. You pair
+once with a QR code. After a reboot or a Wi-Fi change, the computer reconnects by itself.
 
-## Isn't wireless debugging a security risk?
+## Is wireless debugging safe?
 
-Left on with any computer allowed, it can be. Nearside narrows it down:
-
-- At pairing, the computer pins your phone's TLS key, so it only ever talks to your phone.
-- The computer and the phone's helper prove to each other that they share a per-computer secret
-  before doing anything.
-- Phone apps open on the computer only after Touch ID, Windows Hello or your password, and the
-  phone always shows that apps are open, with a Stop button.
-
-The full design and threat model are in [security.md](security.md).
+Nearside only talks to the phone you paired: it pins the phone's key when you pair. Both sides
+prove who they are before doing anything. Phone apps open only after Touch ID, Windows Hello or
+your password, and the phone always shows when they're open. The details are in
+[security.md](security.md).
 
 ## Does anything go through a server?
 
-No. There is no server, account or telemetry: the phone and the computer talk directly over
-your Wi-Fi or a USB cable.
+No. There's no server, account or tracking. Your phone and computer talk directly.
 
-## How is this different from scrcpy?
+## How is it different from scrcpy?
 
-scrcpy is the better tool for mirroring and controlling a phone now and then, on any OS.
-Nearside runs all day in the background and adds the continuity layer: notifications, SMS,
-calls, clipboard history, photos, and phone apps that behave like computer apps (a launcher, the
-Dock or taskbar, Spotlight or the Start menu). It builds on scrcpy's techniques and credits them.
+scrcpy mirrors your phone when you need it, on any computer. Nearside runs in the background and
+adds notifications, texts, calls, a clipboard history, and apps as real windows. It builds on
+scrcpy's techniques and credits them.
 
-## Why not KDE Connect or Phone Link?
+## What about Phone Link or KDE Connect?
 
-Both are good. KDE Connect has no app windows on macOS; Phone Link is Windows-only, and which
-apps it can show depends on the phone. Nearside works on both computers and opens any app in its
-own window.
+Phone Link is Windows only. KDE Connect doesn't open phone apps in windows on a Mac. Nearside does
+both computers.
 
-## Does it work on Samsung, OnePlus, Xiaomi...?
+## Does it work on Samsung, OnePlus or Xiaomi?
 
-It should on any phone with Android 11 or later, but so far it's tested on a Pixel. Please try it
-and send a
-[device report](https://github.com/ramiejleh/Nearside/issues/new?template=device_report.yml)
-either way; each one becomes a row in the [device matrix](devices.md). Calls through the
-computer use in-call audio paths that Pixels have; on other phones a call may stay on the phone.
+It should on Android 11 or later, but so far it's only tested on a Pixel.
+[Send a device report](https://github.com/ramiejleh/Nearside/issues/new?template=device_report.yml),
+working or not; each one adds a row to the [device list](devices.md). Calls through the computer
+may stay on the phone on other brands.
 
-## Do I have to unlock the phone?
+## Do I have to unlock my phone?
 
-No. Phone apps open on the computer while the phone stays locked with its screen off, and the
-phone stays free for you to use at the same time.
+No. Phone apps open on the computer while the phone stays locked, and you can keep using the phone
+at the same time.
 
 ## Why isn't the phone app on Google Play?
 
-It needs SMS and notification access that Google restricts for apps like this. The computer
-installs and updates the phone app itself.
+It needs SMS and notification access that Google restricts. Your computer installs and updates it.
 
-## Windows says the installer is unsafe.
+## Why does Windows warn about the installer?
 
-The Windows installer isn't code-signed yet, because a certificate costs money every year.
-Compare the download's SHA-256 checksum with the `.sha256` file on the release page, then choose
-**More info**, **Run anyway**. Sponsorship goes toward the certificate first. The Mac app is
-signed and notarised by Apple.
+It isn't code-signed yet, as a certificate costs money every year. Choose **More info**, then
+**Run anyway**. Each release lists its checksums. The Mac app is signed and notarised by Apple.
+
+## Why do some apps show black?
+
+Banking apps and some screens block capture. The window says so and offers to open the app on your
+phone.
 
 ## What about battery?
 
-Windows you aren't looking at slow down or pause, and the helper idles when nothing is open.
-If you see a difference in battery life, please open an issue with your phone model.
-
-## Some apps show black in a window.
-
-Apps that block screen capture (many banking apps) can't be shown on the computer. The window
-says so and offers to open the app on the phone.
+Windows you aren't looking at slow down or pause, and the phone's helper idles when nothing is
+open. If you notice a difference, please open an issue with your phone model.
 
 ## Linux?
 
-The engine already builds on Linux; [adding-a-platform.md](adding-a-platform.md) describes what
-the rest would take. Help is very welcome.
+Not yet. The engine already builds on Linux, and [adding-a-platform.md](adding-a-platform.md)
+describes the rest. Help is welcome.
 
-## I have a question that isn't here.
+## Something else?
 
-Ask in [GitHub Discussions](https://github.com/ramiejleh/Nearside/discussions). Found a
-vulnerability? Please report it privately; see [SECURITY.md](../SECURITY.md).
+Ask in [Discussions](https://github.com/ramiejleh/Nearside/discussions). Found a vulnerability?
+Report it privately; see [SECURITY.md](../SECURITY.md).

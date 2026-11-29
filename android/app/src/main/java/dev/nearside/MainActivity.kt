@@ -124,8 +124,7 @@ class MainActivity : Activity() {
         val linked = HelperConnection.helper != null
         val connected = HelperConnection.macConnected
         if (connected) {
-            connection.background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xFF1B2A4A.toInt(), 0xFF2A1B3D.toInt(), 0xFF0B0D14.toInt())).apply { cornerRadius = dp(22).toFloat() }
+            connection.background = rounded(Brand.BRICK, 22)
             connectionTitle.text = "Connected to your ${Desktop.name(this@MainActivity)}"
             connectionTitle.setTextColor(Color.WHITE)
             connectionDetail.text = "Your clipboard, notifications, messages and apps are shared with it. There's nothing to do here."

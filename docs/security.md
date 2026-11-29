@@ -1,22 +1,25 @@
 # Security design
 
 Nearside runs a helper with `adb shell` rights on the phone and can show and control the
-phone's apps from the Mac, so it is designed so that only *your* Mac, talking to *your* phone,
-can use any of it. To report a vulnerability, see [SECURITY.md](../SECURITY.md).
+phone's apps from your computer, so it is designed so that only *your* computer, talking to *your*
+phone, can use any of it. The design is the same on a Mac and a Windows PC; what differs on
+Windows is in [its own section](#on-windows). To report a vulnerability, see
+[SECURITY.md](../SECURITY.md).
 
 ## What's protected, from whom
 
 - **Other devices on the network** must not read or inject anything, nor pose as the phone or
-  the Mac.
+  the computer.
 - **Other apps on the phone** must not reach the helper's rights, read what's synced, or forge
   messages.
-- **Other users and processes on the Mac** must not read the history or the secrets.
+- **Other users and processes on the computer** must not read the history or the secrets.
 
-Out of scope: an attacker who has already unlocked the Mac as you, or who has root on the phone.
+Out of scope: an attacker who has already unlocked the computer as you, or who has root on the
+phone.
 
 ## Transport: adb over TLS, pinned
 
-- The Mac's own adb client speaks wireless debugging's TLS 1.3. Stock adb accepts any phone
+- The computer app's own adb client speaks wireless debugging's TLS 1.3. Stock adb accepts any phone
   certificate; Nearside **pins the phone's TLS key**. It's learned seconds after the
   code-checked pairing, only from the address the pairing reached and only if exactly one key
   answers there (several stop setup with a warning). Any other key is refused before adb data.
@@ -25,18 +28,18 @@ Out of scope: an attacker who has already unlocked the Mac as you, or who has ro
 - Residual risk, stated plainly: an attacker on your network during those seconds of setup who
   also takes over the phone's address, and is the only one answering, could be pinned. Android
   gives no way to show the key on the phone to compare.
-- The Mac's adb key is `~/.android/adbkey` if stock adb made one, else its own (RSA 2048,
-  mode 0600).
-- **USB cable.** When the paired phone is plugged in, the Mac uses the cable instead of Wi-Fi.
-  A cable has no TLS key to pin (the phone checks the Mac's RSA key, as stock adb does; if it
+- The computer's adb key is stock adb's (`~/.android/adbkey`) if it made one, else its own
+  (RSA 2048, mode 0600).
+- **USB cable.** When the paired phone is plugged in, the computer uses the cable instead of Wi-Fi.
+  A cable has no TLS key to pin (the phone checks the computer's RSA key, as stock adb does; if it
   doesn't know it yet it asks "Allow USB debugging?"), and a USB serial number is easy to fake.
   So before anything else is sent, the device must prove it's the paired phone: it must hold this
-  Mac's token, which was written over the pinned Wi-Fi connection into a folder only the shell
-  user can read. The Mac reads it back and compares locally; the token is never sent to an
+  computer's token, which was written over the pinned Wi-Fi connection into a folder only the shell
+  user can read. The computer reads it back and compares locally; the token is never sent to an
   unproven device. A device that fails is not tried again until it's plugged in again.
 - Residual risk on the cable, stated plainly: adb's USB auth signs whatever challenge the device
   sends before it can be proven (stock adb does the same). Someone with your phone plugged into
-  their own computer and a device in your Mac's USB port could relay one challenge and get adb
+  their own computer and a device in your computer's USB port could relay one challenge and get adb
   on your phone over their cable. The signature can't be reused on Wi-Fi (TLS 1.3 signs
   differently), and nothing of yours is sent to their device.
 
@@ -51,19 +54,20 @@ Out of scope: an attacker who has already unlocked the Mac as you, or who has ro
 - Nearside removes only launchers it made (marked in their Info.plist); turning the setting off
   removes them all.
 
-## Mac ⇄ helper
+## Computer ⇄ helper
 
-- Each Mac has a 256-bit token (`~/Library/Application Support/Nearside/token`, mode 0600)
-  that never crosses the network: it reaches the phone inside the encrypted adb connection, as
-  the helper's environment (readable only by the shell user) or a file in a shell-only folder
-  (`/data/local/tmp/nearside-macs`, 0700/0600, one per Mac).
-- **Mutual challenge-response:** the helper sends a nonce, the Mac answers with
+- Each computer has a 256-bit token (on a Mac `~/Library/Application Support/Nearside/token`,
+  mode 0600) that never crosses the network: it reaches the phone inside the encrypted adb
+  connection, as the helper's environment (readable only by the shell user) or a file in a
+  shell-only folder (`/data/local/tmp/nearside-macs`, 0700/0600, one per computer).
+- **Mutual challenge-response:** the helper sends a nonce, the computer answers with
   HMAC(token, "nearside-mac:" + nonce) plus its own nonce, and the helper must answer
   HMAC(token, "nearside-phone:" + macNonce). Neither side sends anything until the other has
   proven itself; one challenge per connection, a 5 s deadline, bounded sizes.
-- The Mac only trusts a process named exactly `nearside-helper` owned by `shell` (no app can
+- The computer only trusts a process named exactly `nearside-helper` owned by `shell` (no app can
   run as shell).
-- **More than one Mac:** each has its own token; the newest takes over and the other is told so.
+- **More than one computer:** each has its own token; the newest takes over and the other is
+  told so.
 
 ## Helper ⇄ phone app
 
@@ -76,16 +80,16 @@ Out of scope: an attacker who has already unlocked the Mac as you, or who has ro
 - `sendIntentOnDisplay` (used to open notifications and share files into windows) is callable
   only by the app's uid and only targets Nearside's own displays.
 
-## Phone apps on the Mac
+## Phone apps on the computer
 
 - Each window's streams need a **single-use ticket** (10 s, bound to the session) issued over
   the authenticated control link, and every stream starts with an HMAC proof in both
   directions. The display socket only accepts the shell uid, and no tickets are issued if
   another process holds the socket name.
-- Phone apps work while the phone is locked, so the Mac asks for **Touch ID or your password**
-  (by default after the Mac wakes or unlocks; configurable) and covers open windows when the
-  Mac sleeps or locks.
-- The phone always shows a notification while apps are open on a Mac, with a **Stop** button.
+- Phone apps work while the phone is locked, so the computer asks for **Touch ID or your
+  password** (Windows Hello on a PC; by default after the computer wakes or unlocks;
+  configurable) and covers open windows when the computer sleeps or locks.
+- The phone always shows a notification while apps are open on a computer, with a **Stop** button.
 - Apps that block screen capture (FLAG_SECURE) stay black; the window says so.
 - Files dropped into a window are shared with that one app through a non-exported provider with
   a per-share read grant.
@@ -99,15 +103,16 @@ Out of scope: an attacker who has already unlocked the Mac as you, or who has ro
 
 ## Calls and the microphone
 
-- Call buttons on the Mac only press the phone's own call buttons, over the authenticated link;
+- Call buttons on the computer only press the phone's own call buttons, over the authenticated link;
   nothing answers by itself, and the phone keeps its call screen.
-- Calling from the Mac takes digits and a leading `+` only, checked on both devices: `*` and `#`
-  would make service codes (call forwarding) that change the phone's settings.
-- Mute fails closed: a mute set from the Mac stays through a dropped link until the phone has
+- Calling from the computer takes digits and a leading `+` only, checked on both devices: `*` and
+  `#` would make service codes (call forwarding) that change the phone's settings.
+- Mute fails closed: a mute set from the computer stays through a dropped link until the phone has
   seen the call end three checks in a row, and the phone reports the microphone's real state on
   reconnecting.
-- The Mac's microphone opens only while an app in a phone window records, so macOS's orange dot
-  shows exactly then. It needs macOS's microphone permission and can be turned off in Settings,
+- The computer's microphone opens only while an app in a phone window records, so macOS's
+  orange dot (or Windows' microphone icon) shows exactly then. It needs the system's microphone
+  permission and can be turned off in Settings,
   which stops it at once, mid-recording.
 
 ## Files and data
@@ -117,16 +122,18 @@ Out of scope: an attacker who has already unlocked the Mac as you, or who has ro
 - The share target only accepts `content://` URIs from other apps' providers (never
   `file://`, never our own files). File names are sanitised on both sides.
 - Photos: the phone app holds `READ_MEDIA_IMAGES` only while "Show the phone's recent photos" or
-  "New phone screenshots go to this Mac" is on (the Mac revokes it otherwise). It lists photos
-  only while the Mac asks: the panel is open, or the screenshot hand-off is on. The Mac keeps
+  "New phone screenshots go to this computer" is on (the computer revokes it otherwise). It
+  lists photos only while the computer asks: the panel is open, or the screenshot hand-off is on.
+  The computer keeps
   thumbnails in memory only. Full files are pulled when the user takes one, into a cache emptied
   at launch, and only from plain paths under `/sdcard/`.
 - Muted apps' notifications aren't sent to that computer at all: the phone filters them.
 - Phone status (battery, signal bars, network type, Wi-Fi on or off) goes only to the
-  connected Mac. `READ_PHONE_STATE` is used for the network type alone. Call state and the
-  caller's number are read by the helper only while a Mac is connected, for the call card.
-- Clipboard history stays in your Mac account (mode 0600); concealed clipboard items are never
-  recorded. Nothing is sent anywhere but between your two devices: no server, no telemetry.
+  connected computer. `READ_PHONE_STATE` is used for the network type alone. Call state and the
+  caller's number are read by the helper only while a computer is connected, for the call card.
+- Clipboard history stays in your user account on the computer (mode 0600 on a Mac); concealed
+  clipboard items are never recorded. Nothing is sent anywhere but between your two devices: no
+  server, no telemetry.
 
 ## Updates
 
@@ -137,8 +144,8 @@ Out of scope: an attacker who has already unlocked the Mac as you, or who has ro
   - The private key never leaves the maintainer's keychain. Someone who takes over the website or the
     GitHub release can't push an update without it.
   - Development builds contain no feed or key, so they never update themselves.
-- **Phone app:** updated by the Mac from the APK inside the signed Mac app. Android also refuses an
-  update signed with a different key.
+- **Phone app:** updated by the computer from the APK that ships inside the computer app. Android
+  also refuses an update signed with a different key.
 
 ## Developer test hooks
 
@@ -188,6 +195,6 @@ The phone side and the link are the same as with a Mac. What's specific to the P
 
 - Any foreground phone app can invoke "Send to computer" with a file of its choosing (Android's share
   sheet doesn't tell the target who started it). The notification and quarantine contain this.
-- Android's own "Wireless debugging connected" notification stays while the Mac is attached.
+- Android's own "Wireless debugging connected" notification stays while the computer is attached.
 - One-time codes may arrive redacted in mirrored notifications (Android 17 hides them from
   listeners it doesn't trust).
