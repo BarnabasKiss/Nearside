@@ -8,6 +8,17 @@
     <language>en</language>
     <!-- releases: newest first -->
     <item>
+      <title>Nearside 0.3.5</title>
+      <pubDate>Sun, 29 Nov 2026 13:05:24 +0000</pubDate>
+      <sparkle:version>265</sparkle:version>
+      <sparkle:shortVersionString>0.3.5</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[<ul>
+<li>A new look for the phone app: a brick-red Connected card, and a new home screen in the phone window.</li>
+</ul>]]></description>
+      <enclosure url="https://github.com/ramiejleh/Nearside/releases/download/v0.3.5/Nearside-0.3.5.zip" type="application/octet-stream" sparkle:edSignature="aR51oMUmHQKmbm8dg0fCCFXOWY6Y1I9Gz4QuiEQg/nfSLXLhK/lMrRTaX8wvgvfUnyB9MlOP827KN34GuuTPCw==" length="4996384"/>
+    </item>
+    <item>
       <title>Nearside 0.3.4</title>
       <pubDate>Sat, 28 Nov 2026 10:25:44 +0000</pubDate>
       <sparkle:version>262</sparkle:version>
