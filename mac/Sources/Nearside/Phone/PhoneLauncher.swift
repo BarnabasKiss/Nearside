@@ -70,11 +70,12 @@ final class PhoneLauncher: NSObject, NSWindowDelegate {
         panel.delegate = self
         panel.onEscape = { [weak self] in self?.hide() }
 
-        let effect = NSVisualEffectView()
-        effect.material = .popover
-        effect.blendingMode = .behindWindow
-        effect.state = .active
+        // Solid graphite, the logo's colour, in light and dark mode alike (so its contents are
+        // drawn for a dark background).
+        panel.appearance = NSAppearance(named: .darkAqua)
+        let effect = NSView()
         effect.wantsLayer = true
+        effect.layer?.backgroundColor = Logo.tileColor.cgColor
         effect.layer?.cornerRadius = 22
         effect.layer?.masksToBounds = true
         let host = NSHostingView(rootView: LauncherView(library: library, engine: engine, model: model, open: { [weak self] app in

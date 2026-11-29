@@ -34,14 +34,15 @@ public sealed class LauncherWindow : Window
 
     private readonly TextBox search = new() { PlaceholderText = "Search your phone's apps", FontSize = 15 };
     private readonly GridView grid = new() { SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true, Padding = new Thickness(8, 4, 8, 12) };
-    private readonly TextBlock status = new() { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 40, 0, 0), Foreground = Blocks.Secondary };
+    private readonly TextBlock status = new() { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 40, 0, 0), Foreground = SoftText };
+    /// Secondary text on the graphite background (the app's light-theme brushes would be dark here).
+    private static readonly Microsoft.UI.Xaml.Media.SolidColorBrush SoftText = new(Windows.UI.Color.FromArgb(0xFF, 0x9E, 0x9E, 0xA6));
     private List<AppEntry> shown = [];
     private string shownKey = "";
 
     public LauncherWindow()
     {
         Title = "Nearside apps";
-        SystemBackdrop = new DesktopAcrylicBackdrop();
         var presenter = OverlappedPresenter.Create();
         presenter.IsResizable = false;
         presenter.IsMaximizable = false;
@@ -65,7 +66,7 @@ public sealed class LauncherWindow : Window
         {
             e.GroupHeaderContainer ??= new GridViewHeaderItem
             {
-                FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = Blocks.Secondary,
+                FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = SoftText,
                 MinHeight = 0, Padding = new Thickness(12, 10, 0, 4),
             };
             e.GroupHeaderContainer.Visibility = (e.Group as Section)?.Title.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -83,7 +84,12 @@ public sealed class LauncherWindow : Window
         search.TextChanged += (_, _) => Filter();
         search.KeyDown += OnSearchKey;
 
-        var root = new Grid { Padding = new Thickness(16, 16, 16, 0) };
+        // Solid graphite, the logo's colour, in light and dark mode alike (as on the Mac).
+        var root = new Grid
+        {
+            Padding = new Thickness(16, 16, 16, 0), RequestedTheme = ElementTheme.Dark,
+            Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0x1C, 0x1C, 0x1F)),
+        };
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         root.Children.Add(search);
