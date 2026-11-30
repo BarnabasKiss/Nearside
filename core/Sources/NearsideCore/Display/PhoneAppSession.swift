@@ -483,8 +483,12 @@ public final class PhoneAppSession: @unchecked Sendable {
     private var layoutHint: String?
 
     private func displayY(_ y: Float) -> Float {
-        let (crop, height) = lock.withLock { (crop, size.height) }
-        return PhoneDisplaySize.displayY(y, cropTop: crop.top, cropBottom: crop.bottom, height: height)
+        // No local named after a property it reads, and the types spelled out: Swift 6.3 (CI's
+        // Xcode) crashed on `let (crop, height) = lock.withLock { (crop, size.height) }`.
+        let (top, bottom, height): (Int, Int, Int) = lock.withLock { () -> (Int, Int, Int) in
+            (self.crop.top, self.crop.bottom, self.size.height)
+        }
+        return PhoneDisplaySize.displayY(y, cropTop: top, cropBottom: bottom, height: height)
     }
 
     /// The window's new pixel size; the phone re-lays the app out for it.
