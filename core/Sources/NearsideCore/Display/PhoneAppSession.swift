@@ -65,7 +65,7 @@ public final class PhoneAppSession: @unchecked Sendable {
     private var stats = Stats()
     private var pinger: Timer?
 
-    static let socket = "localabstract:nearside-display"
+    static var socket: String { Flavor.displaySocket }
     static let graceSeconds: TimeInterval = 30
 
     init(target: String, width: Int, height: Int, dpi: Int, fps: Int = 60, kbps: Int = 12_000, soundOnMac: Bool = true,

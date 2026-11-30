@@ -1,15 +1,26 @@
 #!/usr/bin/env bash
-# Builds Nearside.app (menu-bar only) with the Android APK embedded.
-#   mac/scripts/bundle.sh            → mac/build/Nearside.app
+# Builds the Mac app (menu-bar only) with the Android APK embedded.
+#   mac/scripts/bundle.sh            → mac/build/Nearside Dev.app
 # Requires the APK to be built first: (cd android && ./gradlew assembleDebug)
-# release.sh sets APK (the release APK), VERSION and UPDATES=1; normal builds use the defaults.
+# A plain build is "Nearside Dev": its own bundle ID, settings, data and phone app (the debug
+# APK, dev.nearside.dev), so it runs beside the released Nearside; opening one quits the other
+# (DevHandoff.swift). FLAVOR=release builds Nearside itself: release.sh sets it, with APK (the
+# release APK), VERSION and UPDATES=1.
 set -euo pipefail
 
 MAC_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 REPO_DIR="$(dirname "$MAC_DIR")"
 APK="${APK:-$REPO_DIR/android/app/build/outputs/apk/debug/app-debug.apk}"
-APP="$MAC_DIR/build/Nearside.app"
-VERSION="${VERSION:-0.3.0}"
+FLAVOR="${FLAVOR:-dev}"
+if [[ "$FLAVOR" == release ]]; then
+  NAME="Nearside"; BUNDLE_ID="dev.nearside.mac"; SCHEME="nearside"; ICON="AppIcon.icns"; DEV_KEY=""
+else
+  NAME="Nearside Dev"; BUNDLE_ID="dev.nearside.mac.dev"; SCHEME="nearside-dev"; ICON="AppIcon-Dev.icns"
+  DEV_KEY="<key>NearsideDev</key><true/>"
+  [[ "${UPDATES:-0}" == 1 ]] && { echo "error: updates are for FLAVOR=release builds" >&2; exit 1; }
+fi
+APP="$MAC_DIR/build/$NAME.app"
+VERSION="${VERSION:-$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' "$REPO_DIR/android/app/build.gradle.kts")}"
 # The build number Sparkle compares: the commit count, as the phone app's versionCode.
 BUILD="$(git -C "$REPO_DIR" rev-list --count HEAD 2>/dev/null || echo 1)"
 
@@ -49,22 +60,23 @@ cp "$BIN" "$APP/Contents/MacOS/Nearside"
 ditto "$BIN_DIR/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"
 cp "$APK" "$APP/Contents/Resources/nearside.apk"
 # Made by scripts/make-icon.swift (re-run it to change the icon).
-cp "$MAC_DIR/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
+cp "$MAC_DIR/Resources/$ICON" "$APP/Contents/Resources/AppIcon.icns"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>Nearside</string>
-  <key>CFBundleDisplayName</key><string>Nearside</string>
-  <key>CFBundleIdentifier</key><string>dev.nearside.mac</string>
+  <key>CFBundleName</key><string>$NAME</string>
+  <key>CFBundleDisplayName</key><string>$NAME</string>
+  <key>CFBundleIdentifier</key><string>$BUNDLE_ID</string>
   <key>CFBundleExecutable</key><string>Nearside</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundleVersion</key><string>$BUILD</string>
   $UPDATE_KEYS
+  $DEV_KEY
   <key>NearsidePhoneAppVersion</key><integer>$APK_VERSION</integer>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <!-- Menu-bar app: no Dock icon or menus until a phone-app window opens. -->
@@ -73,8 +85,8 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleURLTypes</key>
   <array>
     <dict>
-      <key>CFBundleURLName</key><string>dev.nearside.mac.phone-app</string>
-      <key>CFBundleURLSchemes</key><array><string>nearside</string></array>
+      <key>CFBundleURLName</key><string>$BUNDLE_ID.phone-app</string>
+      <key>CFBundleURLSchemes</key><array><string>$SCHEME</string></array>
     </dict>
   </array>
   <key>NSHumanReadableCopyright</key><string>AGPL-3.0-or-later</string>
@@ -98,7 +110,8 @@ PLIST
 PROFILES="${NEARSIDE_PROFILES:-$HOME/nearside-profiles}"
 # The Apple developer team that signs the camera (forks: put yours in scripts/team-id).
 TEAM_ID="$(tr -d '[:space:]' < "$MAC_DIR/scripts/team-id")"
-if [[ -f "$PROFILES/app.provisionprofile" && -f "$PROFILES/camera.provisionprofile" ]]; then
+# Nearside Dev never has it: the extension and its profiles belong to the released app.
+if [[ "$FLAVOR" == release && -f "$PROFILES/app.provisionprofile" && -f "$PROFILES/camera.provisionprofile" ]]; then
   swift build -c release --product NearsideCamera
   EXT="$APP/Contents/Library/SystemExtensions/dev.nearside.mac.camera.systemextension"
   mkdir -p "$EXT/Contents/MacOS"
@@ -125,7 +138,7 @@ if [[ -f "$PROFILES/app.provisionprofile" && -f "$PROFILES/camera.provisionprofi
 </plist>
 EXTPLIST
   codesign --force --sign - "$EXT"
-else
+elif [[ "$FLAVOR" == release ]]; then
   echo "note: no provisioning profiles in $PROFILES: building without the camera extension"
 fi
 

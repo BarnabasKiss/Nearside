@@ -17,7 +17,9 @@ enum PhoneAppLaunchers {
 
     static let folder = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Applications", isDirectory: true)
-        .appendingPathComponent("Nearside Phone Apps", isDirectory: true)
+        .appendingPathComponent("\(Flavor.appName) Phone Apps", isDirectory: true)
+    /// Nearside Dev has its own (bundle.sh), so its launchers never open the released app.
+    static let scheme = Flavor.isDev ? "nearside-dev" : "nearside"
 
     /// Info.plist key holding the package: marks a bundle as ours.
     private static let marker = "NearsidePhoneApp"
@@ -65,7 +67,7 @@ enum PhoneAppLaunchers {
 
     /// The package from a launcher's link, if it's one (nearside://open?package=…).
     static func package(from url: URL) -> String? {
-        guard url.scheme == "nearside", url.host == "open",
+        guard url.scheme == scheme, url.host == "open",
               let package = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "package" })?.value,
               isSafePackage(package) else { return nil }
         return package
@@ -81,7 +83,7 @@ enum PhoneAppLaunchers {
         try? fm.createDirectory(at: macOS, withIntermediateDirectories: true)
         try? fm.createDirectory(at: resources, withIntermediateDirectories: true)
         let info: [String: Any] = [
-            "CFBundleIdentifier": "dev.nearside.mac.phone-app.\(app.package)",
+            "CFBundleIdentifier": "\(Bundle.main.bundleIdentifier ?? "dev.nearside.mac").phone-app.\(app.package)",
             "CFBundleName": app.label,
             "CFBundleDisplayName": app.label,
             "CFBundleExecutable": "launch",
@@ -96,7 +98,7 @@ enum PhoneAppLaunchers {
             try? plist.write(to: contents.appendingPathComponent("Info.plist"), options: .atomic)
         }
         // The package is checked to be letters, digits, dots and underscores: nothing to quote.
-        let script = "#!/bin/sh\nexec /usr/bin/open \"nearside://open?package=\(app.package)\"\n"
+        let script = "#!/bin/sh\nexec /usr/bin/open \"\(scheme)://open?package=\(app.package)\"\n"
         let launch = macOS.appendingPathComponent("launch")
         try? Data(script.utf8).write(to: launch, options: .atomic)
         try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: launch.path)

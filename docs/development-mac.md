@@ -11,16 +11,19 @@ is too new for Gradle).
 ```sh
 export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 (cd android && ./gradlew assembleDebug)   # phone app + helper (one APK)
-mac/scripts/bundle.sh                     # → mac/build/Nearside.app, APK inside
-open mac/build/Nearside.app
+mac/scripts/bundle.sh                     # → mac/build/Nearside Dev.app, APK inside
+open "mac/build/Nearside Dev.app"
 ```
 
 `bundle.sh` puts the phone app's APK inside the Mac app, which installs and updates the phone
-app itself.
+app itself. Its build is Nearside Dev, which runs beside a released Nearside in /Applications:
+opening it quits Nearside, and quitting it opens Nearside again (see
+[development builds](development.md#development-builds)). `FLAVOR=release` builds Nearside
+itself, as `release.sh` does.
 
 Logs:
 
-- Helper: `adb shell cat /data/local/tmp/nearside-helper.log`
+- Helper: `adb shell cat /data/local/tmp/nearside-helper-dev.log` (a release's: `nearside-helper.log`)
 - Mac: `/usr/bin/log show --last 10m --predicate 'subsystem == "dev.nearside.mac"'`
   (in zsh, plain `log` is a shell builtin)
 
@@ -28,7 +31,7 @@ Logs:
 
 macOS only loads the camera extension ("Nearside Camera") from a build that is signed with a
 Developer ID, carries provisioning profiles allowing a system extension, is notarised, and sits
-in /Applications. Plain builds leave the extension out and work otherwise.
+in /Applications. Nearside Dev and other plain builds leave the extension out and work otherwise.
 
 To build it yourself you need your own Apple developer account:
 
@@ -38,8 +41,8 @@ To build it yourself you need your own Apple developer account:
    and `~/nearside-profiles/camera.provisionprofile`.
 3. Your team ID in `mac/scripts/team-id`, and a notarytool profile (`xcrun notarytool
    store-credentials nearside`).
-4. `mac/scripts/install-signed.sh`: builds, signs, notarises (a few minutes) and installs to
-   /Applications. Then Settings › Phone camera, and allow it in System Settings › General ›
+4. `mac/scripts/install-signed.sh`: builds the released app (with a release-signed APK), signs,
+   notarises (a few minutes) and installs to /Applications. Then Settings › Phone camera, and allow it in System Settings › General ›
    Login Items & Extensions.
 
 Its logs: `/usr/bin/log show --last 5m --predicate 'category == "webcam" OR (process ==
@@ -54,7 +57,7 @@ Its logs: `/usr/bin/log show --last 5m --predicate 'category == "webcam" OR (pro
 ## Test hooks
 
 The Mac app reads these environment variables when started directly
-(`mac/build/Nearside.app/Contents/MacOS/Nearside`), so phone-app windows can be tested
+(`"mac/build/Nearside Dev.app/Contents/MacOS/Nearside"`), so phone-app windows can be tested
 without clicking:
 
 | Variable | Effect |

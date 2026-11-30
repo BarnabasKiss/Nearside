@@ -413,7 +413,7 @@ class DisplayServer(
     private fun ByteArray.toHex() = joinToString("") { "%02x".format(it) }
 
     companion object {
-        const val SOCKET = "nearside-display"
+        val SOCKET = dev.nearside.Ids.DISPLAY
         const val PIXEL_BUDGET = 440e6
         private val STEPS = listOf(30, 20, 15, 10, 5)
     }

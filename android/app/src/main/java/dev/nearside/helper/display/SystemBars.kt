@@ -28,8 +28,8 @@ import dev.nearside.helper.Log
  * running when the host starts and ends.
  */
 object SystemBars {
-    private const val PACKAGE = "dev.nearside"
-    private const val HOST = "$PACKAGE/$PACKAGE.phone.SystemBarsHost"
+    private const val PACKAGE = dev.nearside.Ids.PACKAGE
+    private const val HOST = "$PACKAGE/dev.nearside.phone.SystemBarsHost"
     private const val AUTHORITY = "$PACKAGE.bars"
     private const val ADD = 1    // as SystemBarsHost
     private const val REMOVE = 2

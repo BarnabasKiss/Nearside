@@ -883,7 +883,7 @@ public final class SyncEngine {
 
     /// Emptied at launch: only what the user drags out of it is kept (in their own folders).
     nonisolated static let photoCache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        .appendingPathComponent("dev.nearside.mac/Photos", isDirectory: true)
+        .appendingPathComponent(Flavor.isDev ? "dev.nearside.mac.dev/Photos" : "dev.nearside.mac/Photos", isDirectory: true)
 
     /// A screenshot just taken on the phone: into Downloads, like a file sent to the Mac.
     private func receiveScreenshot(_ photo: PhonePhoto) {

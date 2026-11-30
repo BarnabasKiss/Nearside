@@ -322,7 +322,7 @@ struct SettingsView: View {
                 Text("Nearside \(Self.version)")
                     .foregroundStyle(.secondary)
                 Spacer()
-                Button("Quit Nearside") { NSApp.terminate(nil) }
+                Button("Quit \(Flavor.appName)") { NSApp.terminate(nil) }
                     .keyboardShortcut("q")
             }
             .font(.system(size: 11))

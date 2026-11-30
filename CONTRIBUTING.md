@@ -29,8 +29,8 @@ A development loop on the Mac:
 
 ```sh
 (cd android && ./gradlew assembleDebug) && adb install -r android/app/build/outputs/apk/debug/app-debug.apk
-adb shell 'kill $(pidof nearside-helper)'     # the Mac starts the new helper
-(cd core && swift test) && (cd mac && swift test) && mac/scripts/bundle.sh && open mac/build/Nearside.app
+adb shell 'kill $(pidof nearside-helper-dev)' # the Mac starts the new helper
+(cd core && swift test) && (cd mac && swift test) && mac/scripts/bundle.sh && open "mac/build/Nearside Dev.app"
 ```
 
 The Mac app has test hooks driven by environment variables (`NEARSIDE_OPEN_APP`,

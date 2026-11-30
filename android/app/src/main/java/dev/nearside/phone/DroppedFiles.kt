@@ -25,7 +25,7 @@ import java.io.File
  */
 class DroppedFiles : ContentProvider() {
     companion object {
-        private const val AUTHORITY = "dev.nearside.dropped"
+        private const val AUTHORITY = "${dev.nearside.Ids.PACKAGE}.dropped"
         private const val TAG = "Nearside"
         private const val KEEP_MS = 24 * 3600 * 1000L
 

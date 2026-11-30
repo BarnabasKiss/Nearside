@@ -39,6 +39,13 @@ android {
         release {
             isMinifyEnabled = false
             if (releaseKeystore != null) signingConfig = signingConfigs.getByName("release")
+            manifestPlaceholders["appLabel"] = "Nearside"
+        }
+        // "Nearside Dev": installs beside the released app, with its own helper (Ids.kt), so a
+        // development build on the computer never replaces the phone app used day to day.
+        debug {
+            applicationIdSuffix = ".dev"
+            manifestPlaceholders["appLabel"] = "Nearside Dev"
         }
     }
 
@@ -50,6 +57,7 @@ android {
 
     buildFeatures {
         aidl = true // the app <-> helper Binder interfaces in src/main/aidl
+        buildConfig = true // BuildConfig.APPLICATION_ID, for Ids.kt
     }
 
     compileOptions {

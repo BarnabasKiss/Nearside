@@ -55,13 +55,28 @@ While working on the phone side:
 
 ```sh
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
-adb shell 'kill $(pidof nearside-helper)'     # the computer starts the new helper within seconds
+adb shell 'kill $(pidof nearside-helper-dev)'   # the computer starts the new helper within seconds
 ```
 
-The helper's log: `adb shell cat /data/local/tmp/nearside-helper.log`.
+The helper's log: `adb shell cat /data/local/tmp/nearside-helper-dev.log`.
 
-A phone whose app was installed from a release can't be updated in place by a debug build (Android
-requires the same signing key): the panel then offers **Reinstall**, which swaps it.
+## Development builds
+
+A debug build is **Nearside Dev**, a separate app from the released Nearside, on the phone and on
+the computer, so you can work on Nearside and still use the release every day:
+
+| | Released | Development |
+|---|---|---|
+| Phone app | `dev.nearside`, "Nearside" | `dev.nearside.dev`, "Nearside Dev" |
+| Helper process and sockets | `nearside-helper`, `nearside-display` | `nearside-helper-dev`, `nearside-display-dev` |
+| Mac app | `dev.nearside.mac`, Nearside.app | `dev.nearside.mac.dev`, Nearside Dev.app (brick icon) |
+| Settings, pairing, data | its own | its own |
+
+Both phone apps can be installed at once; each keeps its own permissions, so Nearside Dev is set
+up once like a new computer (pair, then the grants). On the Mac, opening one quits the other, and
+quitting Nearside Dev opens Nearside again. Nearside Dev has no automatic updates and no camera
+extension. The names live in `core/Sources/NearsideCore/Flavor.swift` and
+`android/app/src/main/java/dev/nearside/Ids.kt`, which must agree.
 
 ## The engine
 

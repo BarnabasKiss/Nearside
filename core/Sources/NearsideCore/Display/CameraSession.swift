@@ -36,7 +36,7 @@ public final class CameraSession: @unchecked Sendable {
         Task.detached { [self] in
             guard let ticket = await requestTicket() else { log.error("camera: no ticket from the phone"); onEnded?(); return }
             guard let adb = Native.current(),
-                  let stream = try? adb.open("localabstract:nearside-display", window: 2 * 1024 * 1024),
+                  let stream = try? adb.open(Flavor.displaySocket, window: 2 * 1024 * 1024),
                   (try? stream.write(DisplayWire.hello(role: .camera, session: id, ticket: ticket, token: token))) != nil else {
                 log.error("camera: couldn't open the stream to the phone")
                 onEnded?()

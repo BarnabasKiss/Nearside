@@ -28,7 +28,7 @@ public final class CallAudioSession: @unchecked Sendable {
     public func start() {
         Task.detached { [self] in
             guard let ticket = await requestTicket(), let adb = Native.current(),
-                  let stream = try? adb.open("localabstract:nearside-display", window: 256 * 1024),
+                  let stream = try? adb.open(Flavor.displaySocket, window: 256 * 1024),
                   (try? stream.write(DisplayWire.hello(role: .call, session: id, ticket: ticket, token: token))) != nil else {
                 NSLog("Nearside: call audio: couldn't reach the phone")
                 return ended()

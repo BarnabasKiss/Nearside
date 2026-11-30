@@ -115,7 +115,7 @@ class MainActivity : Activity() {
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), 0, 0, 0)
-            addView(text(26f, bold = true).apply { text = "Nearside" })
+            addView(text(26f, bold = true).apply { text = applicationInfo.loadLabel(packageManager) })
             addView(text(15f).apply { text = "Your phone, on your ${Desktop.name(this@MainActivity)}"; setTextColor(soft) })
         })
     }

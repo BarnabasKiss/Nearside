@@ -50,7 +50,9 @@ The build copies `NearsideBridge.dll`, FFmpeg's DLLs and `NearsideCamera.dll` (i
 `Nearside.exe`. The Swift runtime comes from the toolchain on `PATH` in a development build; a
 release bundles it. To let a development build install the phone app, copy the APK next to
 `Nearside.exe` as `phone-app.apk`, with its `versionCode` in `phone-app.version` (a release does
-this).
+this). A debug APK is the separate dev phone app, `dev.nearside.dev` (see
+[development.md](development.md#development-builds)): put an empty `phone-app.dev` file beside it
+too, so the engine looks for that app and its own helper.
 
 - The log is `%LOCALAPPDATA%\Nearside\nearside.log` (no phone content goes in it).
 - The engine's settings are Foundation's, in `%LOCALAPPDATA%\Nearside.exe.plist`; the app's own

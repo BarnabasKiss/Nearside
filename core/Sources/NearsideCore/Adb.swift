@@ -6,7 +6,7 @@ import NativeAdb
 /// Blocking: call it off the main thread. The `serial` parameters are kept for the callers'
 /// sake but there is only ever one phone, the pinned one.
 public enum Adb {
-    static let appPackage = "dev.nearside"
+    static var appPackage: String { Flavor.phonePackage }
 
     public struct Result: Sendable {
         public let code: Int32
@@ -81,7 +81,7 @@ public enum Adb {
     }
 
     private static func helperListed(_ ps: String) -> Bool {
-        ps.split(separator: "\n").contains { $0.split(whereSeparator: \.isWhitespace) == ["shell", "nearside-helper"] }
+        ps.split(separator: "\n").contains { $0.split(whereSeparator: \.isWhitespace) == ["shell", Substring(Flavor.helperName)] }
     }
 
     /// Launches the privileged helper in its own session so it outlives this adb connection.
@@ -90,7 +90,7 @@ public enum Adb {
         let command = """
         P=$(pm path \(appPackage) | head -1 | cut -d: -f2); \
         NEARSIDE_TOKEN=\(Token.value) CLASSPATH=$P setsid app_process / dev.nearside.helper.Main \
-        </dev/null >/data/local/tmp/nearside-helper.log 2>&1 &
+        </dev/null >/data/local/tmp/\(Flavor.helperName).log 2>&1 &
         """
         return shell(serial, command, timeout: 15)
     }
@@ -126,7 +126,7 @@ public enum Adb {
     /// A stream to the helper's abstract socket, over the pinned connection.
     static func openHelperStream() throws -> AdbStream {
         guard let adb = Native.current() else { throw AdbError.closed }
-        return try adb.open("localabstract:nearside-helper")
+        return try adb.open("localabstract:\(Flavor.helperName)")
     }
 
     /// Installs (or updates) the phone app.
@@ -174,7 +174,7 @@ public enum Adb {
         guard r.ok else {
             return r.out.contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE") ? .otherSignature : .failed(r.out)
         }
-        _ = shell(serial, "for p in $(pidof nearside-helper); do kill $p; done")
+        _ = shell(serial, "for p in $(pidof \(Flavor.helperName)); do kill $p; done")
         return .updated
     }
 
@@ -182,7 +182,7 @@ public enum Adb {
     /// install ours, grant the background permissions again.
     static func reinstallApp(pinned: String, apk: URL) -> Result {
         guard let serial = ensureConnected(pinned: pinned) else { return Result(code: -1, out: "not connected") }
-        _ = shell(serial, "for p in $(pidof nearside-helper); do kill $p; done; pm uninstall \(appPackage)")
+        _ = shell(serial, "for p in $(pidof \(Flavor.helperName)); do kill $p; done; pm uninstall \(appPackage)")
         let r = install(apk)
         guard r.ok else { return r }
         grantBackground(serial)
@@ -194,13 +194,13 @@ public enum Adb {
         _ = shell(serial, "pm grant \(appPackage) android.permission.WRITE_SECURE_SETTINGS")
         _ = shell(serial, "cmd deviceidle whitelist +\(appPackage)")
         // Launching once takes the app out of the "stopped" state so it gets BOOT_COMPLETED.
-        _ = shell(serial, "am start -n \(appPackage)/.MainActivity")
+        _ = shell(serial, "am start -n \(appPackage)/dev.nearside.MainActivity")
     }
 
     /// Grants or revokes the app's notification access (no settings screen needed).
     @discardableResult
     static func setNotificationAccess(_ serial: String, allowed: Bool) -> Bool {
-        let component = "\(appPackage)/\(appPackage).NotificationMirror"
+        let component = "\(appPackage)/dev.nearside.NotificationMirror"
         return shell(serial, "cmd notification \(allowed ? "allow_listener" : "disallow_listener") \(component)").ok
     }
 
@@ -244,7 +244,7 @@ public enum Adb {
     /// Mac screenshots, where the phone's gallery shows them.
     static let phoneScreenshots = "/sdcard/Pictures/Nearside"
     /// Files dropped on a phone-app window: the Nearside app serves them to the app (DroppedFiles).
-    static let appShareFolder = "/sdcard/Android/data/dev.nearside/files/shared"
+    static var appShareFolder: String { "/sdcard/Android/data/\(appPackage)/files/shared" }
 
     /// Single-quotes a string for the phone's shell.
     static func shellQuote(_ s: String) -> String {

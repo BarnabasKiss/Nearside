@@ -91,7 +91,7 @@ APKSIGNER="$(ls -d "$SDK"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -
 
 # --- Mac app: bundle, then sign with Developer ID and the hardened runtime. ------------
 echo "==> Bundling the Mac app $VERSION"
-APK="$APK" VERSION="$VERSION" UPDATES=1 "$MAC_DIR/scripts/bundle.sh"
+FLAVOR=release APK="$APK" VERSION="$VERSION" UPDATES=1 "$MAC_DIR/scripts/bundle.sh"
 BUILD="$(plutil -extract CFBundleVersion raw "$APP/Contents/Info.plist")"
 
 echo "==> Signing with $SIGN_ID"

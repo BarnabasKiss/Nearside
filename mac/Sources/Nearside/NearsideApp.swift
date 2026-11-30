@@ -36,15 +36,15 @@ enum NearsideMain {
             return item
         }
 
-        _ = submenu("Nearside", [
-            item("About Nearside", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
+        _ = submenu(Flavor.appName, [
+            item("About \(Flavor.appName)", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
         ] + (Updates.available ? [item("Check for Updates…", #selector(AppDelegate.checkForUpdates(_:)))] : []) + [
             .separator(),
-            item("Hide Nearside", #selector(NSApplication.hide(_:)), "h"),
+            item("Hide \(Flavor.appName)", #selector(NSApplication.hide(_:)), "h"),
             item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
             item("Show All", #selector(NSApplication.unhideAllApplications(_:))),
             .separator(),
-            item("Quit Nearside", #selector(NSApplication.terminate(_:)), "q"),
+            item("Quit \(Flavor.appName)", #selector(NSApplication.terminate(_:)), "q"),
         ])
         _ = submenu("File", [
             item("Open Phone App…", #selector(AppDelegate.showPhoneLauncher(_:)), "p", [.command, .option]),
@@ -97,6 +97,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let toast = ArrivalToastController()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        DevHandoff.takeOver()
         let engine = SyncEngine(apkURL: Bundle.main.url(forResource: "nearside", withExtension: "apk"))
         let toast = toast
         engine.onArrival = { [weak engine] item in
@@ -111,6 +112,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         snapshotSetupForTesting(engine)
         snapshotViewForTesting(engine)
     }
+
+    func applicationWillTerminate(_ notification: Notification) { DevHandoff.handBack() }
 
     @objc func showPhoneLauncher(_ sender: Any?) { statusItem?.phoneApps.showLauncher() }
 

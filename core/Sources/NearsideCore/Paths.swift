@@ -7,7 +7,7 @@ import Foundation
 
 public enum Paths {
     public static let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        .appendingPathComponent("Nearside")
+        .appendingPathComponent(Flavor.appName)
     public static let history = support.appendingPathComponent("history.json")
     static let token = support.appendingPathComponent("token")
 }

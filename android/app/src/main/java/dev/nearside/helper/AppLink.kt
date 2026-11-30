@@ -29,8 +29,8 @@ import java.util.concurrent.TimeUnit
  */
 @SuppressLint("PrivateApi", "DiscouragedPrivateApi")
 object AppLink {
-    private const val PACKAGE = "dev.nearside"
-    private const val AUTHORITY = "dev.nearside.link"
+    private const val PACKAGE = dev.nearside.Ids.PACKAGE
+    private const val AUTHORITY = "$PACKAGE.link"
     private const val MAX_MESSAGE = 1 shl 20
     /** Message types the helper owns; the app may not send these to the Mac. */
     /** Ends every app window (set by Main). */
@@ -185,7 +185,7 @@ object AppLink {
      * queued calls run right away.
      */
     private fun wake() {
-        val intent = Intent("dev.nearside.WAKE")
+        val intent = Intent("$PACKAGE.WAKE")
             .setPackage(PACKAGE)
             .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
         runCatching { FakeContext.instance.sendBroadcast(intent) }

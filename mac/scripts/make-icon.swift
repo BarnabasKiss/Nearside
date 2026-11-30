@@ -1,10 +1,12 @@
 // Draws Nearside's app icon (macOS icon grid: an 824 pt rounded square on a 1024 canvas) and
 // writes an .icns. Run from the repo:  swift mac/scripts/make-icon.swift mac/Resources/AppIcon.icns
+// Nearside Dev's, on a brick tile:   swift mac/scripts/make-icon.swift mac/Resources/AppIcon-Dev.icns --dev
 // The logo's geometry is shared: change it here, in mac/Sources/Nearside/Logo.swift and in the
 // phone app's android/app/src/main/res/drawable/ic_launcher_foreground.xml and ic_notification.xml.
 import AppKit
 
 let out = CommandLine.arguments.dropFirst().first ?? "AppIcon.icns"
+let dev = CommandLine.arguments.contains("--dev")
 
 func draw(_ size: CGFloat) -> NSBitmapImageRep {
     let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size), pixelsHigh: Int(size), bitsPerSample: 8,
@@ -17,7 +19,8 @@ func draw(_ size: CGFloat) -> NSBitmapImageRep {
 
     // Flat and minimal: a solid graphite tile, and the phone beside the Mac's screen in white,
     // close together (the "near side"). No gradients, no shadows.
-    NSColor(red: 0.11, green: 0.11, blue: 0.12, alpha: 1).setFill()
+    (dev ? NSColor(red: 0x9E / 255.0, green: 0x3A / 255.0, blue: 0x28 / 255.0, alpha: 1)
+         : NSColor(red: 0.11, green: 0.11, blue: 0.12, alpha: 1)).setFill()
     NSBezierPath(roundedRect: r(100, 100, 824, 824), xRadius: 185 * s, yRadius: 185 * s).fill()
     NSGraphicsContext.saveGraphicsState()
     NSColor.white.setFill()

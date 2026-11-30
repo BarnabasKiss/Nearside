@@ -2,14 +2,17 @@
 # For trying the camera extension (or anything that needs real signing) on this Mac: builds,
 # signs with the Developer ID, notarises (macOS won't load a system extension that isn't, even
 # here; a few minutes) and installs to /Applications/Nearside.app, replacing what's there. macOS
-# only loads camera extensions from /Applications. Uses release.sh's notary profile.
+# only loads camera extensions from /Applications. Uses release.sh's notary profile. It's the
+# released app (FLAVOR=release), so it needs a release-signed APK: release.sh's, or APK=<path>.
 #   mac/scripts/install-signed.sh
 set -euo pipefail
 MAC_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 SIGN_ID="${NEARSIDE_SIGN_ID:-$(security find-identity -v -p codesigning | awk -F'"' '/Developer ID Application/ {print $2; exit}')}"
 [[ -n "$SIGN_ID" ]] || { echo "error: no Developer ID Application identity" >&2; exit 1; }
 
-"$MAC_DIR/scripts/bundle.sh"
+APK="${APK:-$(dirname "$MAC_DIR")/android/app/build/outputs/apk/release/app-release.apk}"
+[[ -f "$APK" ]] || { echo "error: no release APK at $APK (run release.sh once, or set APK)" >&2; exit 1; }
+FLAVOR=release APK="$APK" "$MAC_DIR/scripts/bundle.sh"
 APP="$MAC_DIR/build/Nearside.app"
 "$MAC_DIR/scripts/sign-app.sh" "$APP" "$SIGN_ID" --timestamp
 

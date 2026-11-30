@@ -91,7 +91,7 @@ struct PanelView: View {
         VStack(spacing: 10) {
             HStack(spacing: 10) {
                 LogoTile(size: 26)
-                Text("Nearside")
+                Text(Flavor.appName)
                     .font(.system(size: 14, weight: .semibold))
                     .fixedSize()
                 Spacer(minLength: 8)

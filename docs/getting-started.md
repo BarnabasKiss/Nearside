@@ -56,8 +56,8 @@ git clone https://github.com/ramiejleh/Nearside.git
 cd Nearside
 export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 (cd android && ./gradlew assembleDebug)   # the phone app, bundled into the Mac app
-mac/scripts/bundle.sh                     # builds mac/build/Nearside.app
-open mac/build/Nearside.app
+mac/scripts/bundle.sh                     # builds mac/build/Nearside Dev.app
+open "mac/build/Nearside Dev.app"
 ```
 
 On Windows you need the Swift toolchain, the Visual Studio Build Tools and the .NET 10 SDK; see

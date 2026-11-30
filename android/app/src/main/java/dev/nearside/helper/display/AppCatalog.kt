@@ -25,7 +25,7 @@ object AppCatalog {
 
     private fun launchable(): List<ResolveInfo> =
         pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
-            .filter { it.activityInfo.packageName != "dev.nearside" }
+            .filter { !dev.nearside.Ids.isNearside(it.activityInfo.packageName) }
 
     private fun version(pkg: String) = runCatching { pm.getPackageInfo(pkg, 0).lastUpdateTime }.getOrDefault(0L)
 

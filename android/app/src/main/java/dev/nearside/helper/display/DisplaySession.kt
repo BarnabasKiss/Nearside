@@ -269,7 +269,7 @@ class DisplaySession(
      * opens — here.
      */
     private fun launchHome(toFront: Boolean) {
-        val intent = Intent().setClassName("dev.nearside", "dev.nearside.phone.HomeActivity")
+        val intent = Intent().setClassName(dev.nearside.Ids.PACKAGE, "dev.nearside.phone.HomeActivity")
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             .putExtra("dock", dock.toTypedArray())
             .putExtra("toFront", toFront)
@@ -291,7 +291,7 @@ class DisplaySession(
 
     /** The phone window: knows its home task; relaunches the home screen if it went. */
     private fun watchHome() {
-        val home = Hidden.rootTasks().firstOrNull { it.displayId == displayId && it.packageName == "dev.nearside" }
+        val home = Hidden.rootTasks().firstOrNull { it.displayId == displayId && it.packageName == dev.nearside.Ids.PACKAGE }
         if (home != null) {
             val found = homeTask != home.taskId
             if (found) Log.d("display session $id: home task ${home.taskId}")
@@ -1200,8 +1200,8 @@ class DisplaySession(
         audio.stop()
         // The phone window's home screen ends with it (releasing the display would otherwise move
         // it onto the phone); its apps go back like any window's.
-        if (isHome) onOurs.filter { it.taskId == homeTask || it.packageName == "dev.nearside" }.forEach { Hidden.removeTask(it.taskId) }
-        val apps = if (isHome) onOurs.filter { it.taskId != homeTask && it.packageName != "dev.nearside" } else onOurs
+        if (isHome) onOurs.filter { it.taskId == homeTask || it.packageName == dev.nearside.Ids.PACKAGE }.forEach { Hidden.removeTask(it.taskId) }
+        val apps = if (isHome) onOurs.filter { it.taskId != homeTask && it.packageName != dev.nearside.Ids.PACKAGE } else onOurs
         if (toPhone && apps.isNotEmpty()) matchPhone()
         if (toPhone) apps.forEach { Hidden.moveTask(it.taskId, 0, onTop = onTop) }
         runCatching { awake?.release() }

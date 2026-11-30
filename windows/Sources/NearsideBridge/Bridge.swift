@@ -57,6 +57,10 @@ public func nearside_start(_ apkPath: UnsafePointer<CChar>?, _ callback: Nearsid
     nonisolated(unsafe) let callback = callback // a C function pointer, called on this thread only
     MainActor.assumeIsolated {
         guard Bridge.engine == nil else { return }
+        // A debug APK is the dev phone app (dev.nearside.dev): phone-app.dev beside it says so.
+        if let apk, FileManager.default.fileExists(atPath: apk.deletingLastPathComponent().appendingPathComponent("phone-app.dev").path) {
+            Flavor.isDev = true
+        }
         Bridge.onEvent = callback
         // The engine's log lines, into the app's log file (from any thread: sent from this one).
         Log.sink = { line in DispatchQueue.main.async { MainActor.assumeIsolated { Bridge.emit("log", ["line": line]) } } }

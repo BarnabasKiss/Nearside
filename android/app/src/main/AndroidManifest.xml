@@ -30,7 +30,7 @@
 
     <application
         android:allowBackup="false"
-        android:label="Nearside"
+        android:label="${appLabel}"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:theme="@android:style/Theme.DeviceDefault">
@@ -50,7 +50,7 @@
             android:exported="true"
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL"
             android:excludeFromRecents="true"
-            android:taskAffinity="dev.nearside.phonehome"
+            android:taskAffinity="${applicationId}.phonehome"
             android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density"
             android:resizeableActivity="true"
@@ -91,7 +91,7 @@
             android:exported="true"
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL">
             <intent-filter>
-                <action android:name="dev.nearside.WAKE" />
+                <action android:name="${applicationId}.WAKE" />
             </intent-filter>
         </receiver>
 
@@ -112,19 +112,19 @@
         -->
         <provider
             android:name=".link.HelperLinkProvider"
-            android:authorities="dev.nearside.link"
+            android:authorities="${applicationId}.link"
             android:exported="true"
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
         <!-- Files dropped on a Mac window, served to the app they're shared with (a grant each). -->
         <provider
             android:name=".phone.DroppedFiles"
-            android:authorities="dev.nearside.dropped"
+            android:authorities="${applicationId}.dropped"
             android:exported="false"
             android:grantUriPermissions="true" />
         <!-- Hands the helper SystemBarsHost's Binder; in the host's process. -->
         <provider
             android:name=".phone.SystemBarsProvider"
-            android:authorities="dev.nearside.bars"
+            android:authorities="${applicationId}.bars"
             android:exported="true"
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
     </application>
@@ -133,6 +133,6 @@
          joins the app's running process (or starts it) without restarting the app. -->
     <instrumentation
         android:name=".phone.SystemBarsHost"
-        android:targetPackage="dev.nearside"
-        android:targetProcesses="dev.nearside" />
+        android:targetPackage="${applicationId}"
+        android:targetProcesses="${applicationId}" />
 </manifest>

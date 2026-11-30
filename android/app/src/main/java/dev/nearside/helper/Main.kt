@@ -36,7 +36,7 @@ import kotlin.system.exitProcess
  * tells the Mac whether that link is up.
  */
 object Main {
-    const val SOCKET_NAME = "nearside-helper"
+    val SOCKET_NAME = dev.nearside.Ids.HELPER
     private const val SHELL_UID = 2000
 
     private val io = Executors.newSingleThreadExecutor()
@@ -53,7 +53,7 @@ object Main {
 
     @JvmStatic
     fun main(args: Array<String>) {
-        setProcessName("nearside-helper")
+        setProcessName(dev.nearside.Ids.HELPER)
         Looper.prepareMainLooper()
         Workarounds.apply()
 

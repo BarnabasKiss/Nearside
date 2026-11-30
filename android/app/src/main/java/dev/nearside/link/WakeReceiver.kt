@@ -12,7 +12,7 @@ import android.content.Intent
  */
 class WakeReceiver : BroadcastReceiver() {
     companion object {
-        const val ACTION = "dev.nearside.WAKE"
+        const val ACTION = "${dev.nearside.Ids.PACKAGE}.WAKE"
     }
 
     override fun onReceive(context: Context, intent: Intent) = Unit
