@@ -125,6 +125,11 @@ public partial class App : Application
             ]));
             if (shot != null && UpdateWindow.Current is { } update) saved = Shots.SaveAsync(update, update.Content, shot);
         }
+        else if (line.Contains("--app-window"))
+        {
+            var window = PhoneWindow.ShowDemo("com.whatsapp", "WhatsApp");
+            if (shot != null) saved = Shots.SaveAsync(window, window.Content, shot);
+        }
         else if (line.Contains("--messages"))
         {
             OpenMessages();

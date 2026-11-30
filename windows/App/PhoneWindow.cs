@@ -105,6 +105,15 @@ public sealed class PhoneWindow : Window
         return window;
     }
 
+    /// Demo (--demo --app-window): an app's window with no phone behind it, to see its toolbar.
+    public static PhoneWindow ShowDemo(string package, string label)
+    {
+        var window = new PhoneWindow(VideoRouter.NextId(), label, package);
+        window.Place(keepTop: false);
+        window.Activate();
+        return window;
+    }
+
     private static unsafe JsonElement? OpenSession(string request)
     {
         var p = Native.SessionOpen(request);
@@ -139,9 +148,14 @@ public sealed class PhoneWindow : Window
         size = AppSettings.Get(SizeKey) is { } saved && Sizes.Contains(saved) ? saved : "phone";
 
         toolbar = new StackPanel { Orientation = Orientation.Vertical, Spacing = 4, Padding = new Thickness(4, 8, 4, 8), Width = ToolbarWidth };
-        // The phone window: the phone's own buttons, then sizes. An app's window: sizes and moving
-        // it to the phone only (Esc is still Back; Back on an app's first screen would close it).
-        if (package == null)
+        // The phone window: the phone's own buttons, then sizes. An app's window: Back (on the
+        // app's first screen it closes the app, as on the phone), sizes and moving it to the phone.
+        if (package != null)
+        {
+            toolbar.Children.Add(ToolButton("\uE72B", "Back (Esc)", () => Command("back")));
+            toolbar.Children.Add(Separator());
+        }
+        else
         {
             toolbar.Children.Add(ToolButton("\uE72B", "Back (Esc)", GoBack));
             toolbar.Children.Add(ToolButton("\uE80F", "Home", () => { recents?.Hide(); Command("home"); }));

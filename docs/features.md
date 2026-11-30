@@ -16,6 +16,8 @@ phone with its own home screen.
   - Nearside's own home screen with a dock.
   - Recents built from snapshots of your apps.
   - A notification panel (⌘3): open, reply, use a notification's buttons, or dismiss it.
+- **A Back button** beside every window, as well as ⌘[ (Esc on Windows). On an app's first
+  screen it closes the app, as on the phone.
 - **Phone, foldable and tablet sizes.** Apps lay themselves out for each, exactly as they would
   on that device.
 - **Input that feels native.** Trackpad scrolling with real flings, pinch, right-click and
