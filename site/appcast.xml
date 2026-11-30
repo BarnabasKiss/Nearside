@@ -8,6 +8,17 @@
     <language>en</language>
     <!-- releases: newest first -->
     <item>
+      <title>Nearside 0.3.7</title>
+      <pubDate>Mon, 30 Nov 2026 18:50:26 +0000</pubDate>
+      <sparkle:version>272</sparkle:version>
+      <sparkle:shortVersionString>0.3.7</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[<ul>
+<li>Phone-app windows have a Back button in their side panel, as well as Command-[. On an app's first screen it closes the app, as on the phone.</li>
+</ul>]]></description>
+      <enclosure url="https://github.com/ramiejleh/Nearside/releases/download/v0.3.7/Nearside-0.3.7.zip" type="application/octet-stream" sparkle:edSignature="UeIRvjaMty4y4Nlbv8lI+xdAH+aOuNu8JYWYfxEsx4kiJ7PlTbiRsB5Njl+tQ/tn/I1ktyjXHf+mhCQElLFVBA==" length="5004285"/>
+    </item>
+    <item>
       <title>Nearside 0.3.6</title>
       <pubDate>Sun, 29 Nov 2026 16:51:46 +0000</pubDate>
       <sparkle:version>268</sparkle:version>

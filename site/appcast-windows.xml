@@ -8,6 +8,18 @@
     <language>en</language>
     <!-- releases: newest first -->
     <item>
+      <title>Nearside 0.3.7</title>
+      <pubDate>Mon, 30 Nov 2026 19:00:00 +0000</pubDate>
+      <sparkle:version>272</sparkle:version>
+      <sparkle:shortVersionString>0.3.7</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>10.0.22000</sparkle:minimumSystemVersion>
+      <description><![CDATA[<style>:root{color-scheme:light dark}body{font:13px 'Segoe UI',sans-serif;margin:12px 16px;background:Canvas;color:CanvasText}ul{padding-left:18px;margin:0}li{margin:5px 0;line-height:1.4}</style><ul>
+<li>Phone-app windows have a Back button in their side panel, as well as Esc. On an app's first screen it closes the app, as on the phone.</li>
+</ul>]]></description>
+      <enclosure url="https://github.com/ramiejleh/Nearside/releases/download/v0.3.7/Nearside-0.3.7-arm64.exe" sparkle:os="windows-arm64" sparkle:installerArguments="/SILENT /SP- /NOCANCEL /RELAUNCH" type="application/octet-stream" sparkle:edSignature="4aGDGq59B3r/2nFtw2UDgRwBaH6iP9FCVt+JpZRqYaGnpRDXZvFhhBg9QO47rAn4B4c8Z9wkaH0PNtcwLJBtCg==" length="97952156"/>
+      <enclosure url="https://github.com/ramiejleh/Nearside/releases/download/v0.3.7/Nearside-0.3.7-x64.exe" sparkle:os="windows-x64" sparkle:installerArguments="/SILENT /SP- /NOCANCEL /RELAUNCH" type="application/octet-stream" sparkle:edSignature="4ZaYPumweKbdxRU+O1MAd7iXQ3JrhqfDBQJEWXvJGKdwrUNefpPttidTqR6qc02Y0IlzD1ipXtkj/xARhiB0Cw==" length="117183126"/>
+    </item>
+    <item>
       <title>Nearside 0.3.6</title>
       <pubDate>Sun, 29 Nov 2026 17:05:00 +0000</pubDate>
       <sparkle:version>268</sparkle:version>
