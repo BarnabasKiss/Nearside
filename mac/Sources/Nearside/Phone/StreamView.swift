@@ -93,8 +93,8 @@ final class MetalRenderer: @unchecked Sendable {
     func shownImage() -> CGImage? {
         guard let frame = lastFrame else { return nil }
         let full = CIImage(cvPixelBuffer: frame.image)
-        let crop = lock.withLock { crop }, h = Int(full.extent.height)
-        let top = min(max(crop.top, 0), h / 2), bottom = min(max(crop.bottom, 0), h / 4)
+        let shownCrop = lock.withLock { self.crop }, h = Int(full.extent.height)
+        let top = min(max(shownCrop.top, 0), h / 2), bottom = min(max(shownCrop.bottom, 0), h / 4)
         // CIImage's origin is bottom-left.
         let image = full.cropped(to: CGRect(x: 0, y: CGFloat(bottom), width: full.extent.width, height: full.extent.height - CGFloat(top + bottom)))
         return CIContext().createCGImage(image, from: image.extent, format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!)
@@ -178,8 +178,8 @@ final class MetalRenderer: @unchecked Sendable {
         guard let cache = textureCache, let drawable = layer.nextDrawable() else { return }
         let image = frame.image
         let w = CVPixelBufferGetWidth(image), h = CVPixelBufferGetHeight(image)
-        let crop = lock.withLock { crop }
-        let topRows = min(max(crop.top, 0), h / 2), bottomRows = min(max(crop.bottom, 0), h / 4)
+        let shownCrop = lock.withLock { self.crop } // not `crop`: Swift 6.3 can't infer a local read from its own name
+        let topRows = min(max(shownCrop.top, 0), h / 2), bottomRows = min(max(shownCrop.bottom, 0), h / 4)
         let cropRows = topRows + bottomRows
         // The shown part of the texture, from its first row to its last (0…1).
         var span = SIMD2<Float>(Float(topRows) / Float(h), Float(h - bottomRows) / Float(h))
