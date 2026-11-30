@@ -70,7 +70,8 @@ struct PhotoStrip: View {
     /// A promise of the file: Finder (or any app) asks for it on drop, and only then is it pulled.
     private func provider(for photo: PhonePhoto) -> NSItemProvider {
         let provider = NSItemProvider()
-        provider.suggestedName = photo.name
+        // Without the extension: macOS adds the type's own, which made "PXL_1.jpg.jpeg".
+        provider.suggestedName = (photo.name as NSString).deletingPathExtension
         let type = UTType(filenameExtension: (photo.name as NSString).pathExtension) ?? .image
         provider.registerFileRepresentation(forTypeIdentifier: type.identifier, fileOptions: [], visibility: .all) { done in
             Task { @MainActor in

@@ -861,7 +861,14 @@ public final class SyncEngine {
             // nothing can open it unmarked.
             let partial = folder.appendingPathComponent(".partial-\(UUID().uuidString)")
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            guard await Task.detached(operation: { Adb.pull(serial, remote: remote, to: partial) }).value else {
+            let used = Native.current()
+            var pulled = await Task.detached(operation: { Adb.pull(serial, remote: remote, to: partial) }).value
+            // The connection had died quietly (the phone's Wi-Fi asleep, a network change) and
+            // the app still looked connected: once it's back, once more, so a drag still delivers.
+            if !pulled, used.map({ !$0.isAlive }) ?? true, await self.reconnected(within: 15) {
+                pulled = await Task.detached(operation: { Adb.pull(serial, remote: remote, to: partial) }).value
+            }
+            guard pulled else {
                 try? FileManager.default.removeItem(at: partial)
                 return nil
             }
@@ -880,6 +887,16 @@ public final class SyncEngine {
     }
 
     @ObservationIgnored private var photoFetches: [Int64: Task<URL?, Never>] = [:]
+
+    /// Waits for a live connection to the phone again, up to `seconds`.
+    private func reconnected(within seconds: Double) async -> Bool {
+        let deadline = Date().addingTimeInterval(seconds)
+        while Date() < deadline {
+            if state == .connected, Native.current() != nil { return true }
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+        return false
+    }
 
     /// Emptied at launch: only what the user drags out of it is kept (in their own folders).
     nonisolated static let photoCache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
