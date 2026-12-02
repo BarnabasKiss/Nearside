@@ -48,6 +48,12 @@ class DisplaySession(
         /** Our windows' displays (a notification may be opened only onto one of them). */
         private val displays = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
         fun isOurs(displayId: Int) = displayId in displays
+        /**
+         * Apps the person allowed to see which apps are in computer windows (Undertow, say). Their
+         * own screens may show over a window's app (its pause before the app): the window shows
+         * them, and its app when they go, instead of taking the app as gone.
+         */
+        val guests: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
         private const val LAUNCH_TIMEOUT_MS = 10_000L
         /** An app moved to the phone has stopped and saved its state (or settled on top) by then. */
         private const val RESTART_AFTER_MS = 2_000L
@@ -585,6 +591,10 @@ class DisplaySession(
             appPkg?.let { pkg -> appTasksSeen = appTasksSeen + tasks.filter { it.packageName == pkg }.map { it.taskId } }
         }
         if (task?.displayId == displayId) {
+            if (!task.visible && tasks.any { it.displayId == displayId && it.visible && it.packageName in guests }) {
+                hiddenPolls = 0
+                return
+            }
             // Back on an app's first screen sends it to the background (Android 12+) instead of
             // closing it; on our display nothing is behind it, so the window would just go black.
             hiddenPolls = if (task.visible) 0 else hiddenPolls + 1
@@ -602,6 +612,33 @@ class DisplaySession(
         val reason = if (task != null) DisplayWire.GONE_MOVED else DisplayWire.GONE_EXITED
         Log.d("display session $id: task $taskId ${if (task != null) "moved to display ${task.displayId}" else "ended"}")
         ctl?.send(DisplayWire.TASK_GONE, byteArrayOf(reason.toByte()))
+    }
+
+    /** The apps on this window's display (not Nearside's own home screen). */
+    fun apps(): List<String> = Hidden.rootTasks()
+        .filter { it.displayId == displayId && it.taskId != homeTask && it.packageName != dev.nearside.Ids.PACKAGE }
+        .mapNotNull { it.packageName }.distinct()
+
+    /**
+     * An allowed app (see [guests]) ends [pkg]'s use of this window, as Undertow does when you let
+     * its pause pass: an app window closes (the app goes back to the phone, behind); in the phone
+     * window the app goes back to the phone and the window stays.
+     */
+    fun closeApp(pkg: String): Boolean {
+        val tasks = Hidden.rootTasks().filter { it.displayId == displayId && it.packageName == pkg }
+        if (closed || tasks.isEmpty()) return false
+        if (isHome) {
+            tasks.forEach { backToPhone(it.taskId, onTop = false) }
+        } else {
+            if (pkg != appPkg) return false
+            watcher.execute {
+                if (taskGone) return@execute
+                taskGone = true
+                Log.d("display session $id: $pkg closed by an allowed app")
+                ctl?.send(DisplayWire.TASK_GONE, byteArrayOf(DisplayWire.GONE_EXITED.toByte()))
+            }
+        }
+        return true
     }
 
     /** The window's app, and every task of it seen so far: a new one can be told apart. */

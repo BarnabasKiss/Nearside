@@ -403,6 +403,13 @@ class DisplayServer(
         if (others.isNotEmpty()) Log.d("budget: ${focused.size} in use, ${others.size} on screen at $share fps")
     }
 
+    /** The apps in our windows, as (package, display). */
+    fun apps(): List<Pair<String, Int>> = sessions.values.flatMap { s -> s.apps().map { it to s.displayId } }
+
+    /** Ends [pkg]'s use of the window on [displayId] (see [DisplaySession.closeApp]). */
+    fun closeApp(displayId: Int, pkg: String): Boolean =
+        sessions.values.firstOrNull { it.displayId == displayId }?.closeApp(pkg) ?: false
+
     /** Ends every session, apps back to the phone (the phone's "Stop" button, or a new Mac). */
     fun closeAll() = sessions.values.toList().forEach { it.close(toPhone = true) }
 

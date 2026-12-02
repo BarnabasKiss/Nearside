@@ -37,6 +37,10 @@ object AppLink {
     var stopApps: () -> Unit = {}
     /** Called each time the app (re)links, e.g. to re-post the apps-in-use notification. */
     var onLinked: () -> Unit = {}
+    /** The apps in computer windows, as (package, display) (set by Main). */
+    var computerApps: () -> List<Pair<String, Int>> = { emptyList() }
+    /** Ends an app's use of a computer window (set by Main). */
+    var closeComputerApp: (Int, String) -> Boolean = { _, _ -> false }
     var onUnlinked: () -> Unit = {}
     private val RESERVED = setOf("clip", "hello", "challenge", "auth", "hello-mac", "app", "file-ready", "call-number", "call-muted")
     /** Shared files wait here (shell-owned) until the Mac has pulled them over adb. */
@@ -83,6 +87,19 @@ object AppLink {
         }
 
         @Volatile private var wirelessCache: Pair<Long, Boolean>? = null
+
+        override fun computerApps(guest: String): String {
+            if (Binder.getCallingUid() != appUid) throw SecurityException("not the Nearside app")
+            dev.nearside.helper.display.DisplaySession.guests += guest
+            val list = org.json.JSONArray()
+            computerApps().forEach { (pkg, display) -> list.put(JSONObject().put("package", pkg).put("display", display)) }
+            return list.toString()
+        }
+
+        override fun closeComputerApp(displayId: Int, pkg: String): Boolean {
+            if (Binder.getCallingUid() != appUid) throw SecurityException("not the Nearside app")
+            return closeComputerApp(displayId, pkg)
+        }
 
         override fun isWirelessDebuggingOn(): Boolean {
             if (Binder.getCallingUid() != appUid) throw SecurityException("not the Nearside app")

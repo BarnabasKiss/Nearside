@@ -23,4 +23,11 @@ interface IHelper {
     boolean sendIntentOnDisplay(in PendingIntent intent, int displayId);
     /** Whether wireless debugging is on (apps can't read that setting; the shell can). */
     boolean isWirelessDebuggingOn();
+    /**
+     * The apps in computer windows, as a JSON array of {"package", "display"}, for [guest]: an app
+     * the person allowed to see them. Its own screens may then show over a window's app there.
+     */
+    String computerApps(String guest);
+    /** Ends [pkg]'s use of the computer window on [displayId]: it goes back to the phone, behind. */
+    boolean closeComputerApp(int displayId, String pkg);
 }

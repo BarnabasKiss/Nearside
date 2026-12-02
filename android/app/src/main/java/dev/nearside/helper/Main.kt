@@ -137,6 +137,8 @@ object Main {
             }.start()
         }
         AppLink.onLinked = { sendInUse() }
+        AppLink.computerApps = { displays.apps() }
+        AppLink.closeComputerApp = { display, pkg -> displays.closeApp(display, pkg) }
 
         AppLink.toMac = { msg -> client != null && send(msg) }
         AppLink.macConnected = { client != null }

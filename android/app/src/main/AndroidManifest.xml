@@ -2,6 +2,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- For focus apps such as Undertow: see which apps are in computer windows, and close one
+         (ComputerAppsProvider). Dangerous, so the person grants it on the phone, app by app. -->
+    <permission
+        android:name="${applicationId}.permission.COMPUTER_APPS"
+        android:label="see and close apps open on your computer through ${appLabel}"
+        android:protectionLevel="dangerous" />
+
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Granted once over ADB by the Mac during setup; lets the app re-enable wireless debugging. -->
@@ -115,6 +122,11 @@
             android:authorities="${applicationId}.link"
             android:exported="true"
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+        <!-- Which apps are in computer windows, for apps holding COMPUTER_APPS (checked in call()). -->
+        <provider
+            android:name=".link.ComputerAppsProvider"
+            android:authorities="${applicationId}.computer"
+            android:exported="true" />
         <!-- Files dropped on a Mac window, served to the app they're shared with (a grant each). -->
         <provider
             android:name=".phone.DroppedFiles"

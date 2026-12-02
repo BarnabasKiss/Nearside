@@ -259,6 +259,24 @@ mono PCM back (`MIC_AUDIO`). A computer that can't, or whose setting is off, sen
 and the window's apps record from the phone again. If an app's call screen opens as another task
 (WhatsApp, Messenger), the window follows it there and back.
 
+### Focus apps (which apps are in computer windows)
+Android tells an app such as a focus or screen-time app that another app came to the front, but
+not on which screen, so such an app would pause an app on the phone while it opens in a computer
+window. The phone app offers those apps, and only those the person allows, a small interface: the
+permission `dev.nearside.permission.COMPUTER_APPS` (`dev.nearside.dev.` for Nearside Dev) is
+*dangerous*, so the person grants it on the phone, app by app. With it, the provider
+`content://dev.nearside.computer` answers two calls:
+- `call("apps")`: `{"apps": [Bundle{"package", "display"}]}`, the apps in computer windows now.
+  The caller can then open its own screen there (`ActivityOptions.setLaunchDisplayId`). Its
+  screens may cover a window's app without the window closing; the window shows its app again
+  when they go.
+- `call("close", package, {"display": Int})`: ends that app's use of its window. An app window
+  closes ("was closed" on the computer) and the app goes back to the phone, behind whatever is
+  there; in the phone window, the app goes back to the phone and the window stays.
+
+Nothing else is shared: no window contents and no other app's data. Undertow uses it to open its
+pause in the window where the app is.
+
 ## Battery and idling
 
 Nearside should cost the phone nothing while nothing is open, and little while a window is.
