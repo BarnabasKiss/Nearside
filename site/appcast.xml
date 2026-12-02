@@ -8,6 +8,22 @@
     <language>en</language>
     <!-- releases: newest first -->
     <item>
+      <title>Nearside 0.4.0</title>
+      <pubDate>Wed, 02 Dec 2026 19:24:34 +0000</pubDate>
+      <sparkle:version>284</sparkle:version>
+      <sparkle:shortVersionString>0.4.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[<ul>
+<li>During a call on the Mac, the phone's microphone stays muted. Before, answering a call could turn it back on, so the other person heard both microphones.</li>
+<li>An app that goes back to the phone from a Mac window opens the keyboard again. Messenger, for one, could no longer show it until it was closed.</li>
+<li>If the Wi-Fi changes during setup, Nearside shows a new code and starts again on the new network, instead of failing with a connection error.</li>
+<li>The bell's menu in the panel stays open on the first click.</li>
+<li>If the phone is slow to answer just after it wakes, Nearside tries again: the panel no longer shows "timed out" in place of the phone's name, and recent photos no longer stay empty until the next reconnect.</li>
+<li>Dragging a photo out of the panel works even if the connection had dropped without notice, and the file keeps its own name (no more ".jpg.jpeg").</li>
+</ul>]]></description>
+      <enclosure url="https://github.com/ramiejleh/Nearside/releases/download/v0.4.0/Nearside-0.4.0.zip" type="application/octet-stream" sparkle:edSignature="QnuzSlJwGm0hdN7J73IdyUojJnD4JWWV5tl7Ne+Y9mnr1lMXSDd93a+JHv0YxJ4LwlUw1oFpS3tFPTshH65VDw==" length="5024253"/>
+    </item>
+    <item>
       <title>Nearside 0.3.7</title>
       <pubDate>Mon, 30 Nov 2026 18:50:26 +0000</pubDate>
       <sparkle:version>272</sparkle:version>
