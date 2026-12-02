@@ -9,8 +9,46 @@ permissions:
   contents: read
 
 jobs:
+  # Which parts a push or pull request touches; each job below runs only when its part (or this
+  # file) changed. The engine (core/) is built by the Mac and Windows apps, so it runs both.
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      core: ${{ steps.filter.outputs.core }}
+      mac: ${{ steps.filter.outputs.mac }}
+      windows: ${{ steps.filter.outputs.windows }}
+      android: ${{ steps.filter.outputs.android }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            ci: &ci
+              - .github/workflows/ci.yml
+            core:
+              - *ci
+              - core/**
+            mac:
+              - *ci
+              - core/**
+              - mac/**
+            windows:
+              - *ci
+              - core/**
+              - windows/**
+            android:
+              - *ci
+              - android/**
+
   mac:
     name: Mac app (swift test)
+    needs: changes
+    if: needs.changes.outputs.mac == 'true'
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v5
@@ -28,6 +66,8 @@ jobs:
   core-linux:
     # Keeps core/ portable beyond the two apps' systems.
     name: Engine on Linux (portability check)
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
     runs-on: ubuntu-latest
     container: swift:6.4.3
     steps:
@@ -38,6 +78,8 @@ jobs:
 
   windows:
     name: Windows (engine tests, bridge, camera, app)
+    needs: changes
+    if: needs.changes.outputs.windows == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
@@ -65,6 +107,8 @@ jobs:
 
   android:
     name: Phone app (assembleDebug)
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
