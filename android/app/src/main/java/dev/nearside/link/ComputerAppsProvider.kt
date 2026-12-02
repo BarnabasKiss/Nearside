@@ -10,7 +10,7 @@ import org.json.JSONArray
 
 /**
  * Tells apps the person allowed (the COMPUTER_APPS permission, granted on the phone) which apps
- * are open in computer windows, so a focus app such as Undertow can show its pause where the app
+ * are open in computer windows, so a focus or screen-time app can show its pause where the app
  * is instead of on the phone. Authority "<package>.computer":
  *   call("apps") → {"apps": [Bundle{"package", "display"}]}: the apps in computer windows now;
  *     the caller's own screens may then show over a window's app without the window closing.

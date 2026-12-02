@@ -49,7 +49,7 @@ class DisplaySession(
         private val displays = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
         fun isOurs(displayId: Int) = displayId in displays
         /**
-         * Apps the person allowed to see which apps are in computer windows (Undertow, say). Their
+         * Apps the person allowed to see which apps are in computer windows (a focus app, say). Their
          * own screens may show over a window's app (its pause before the app): the window shows
          * them, and its app when they go, instead of taking the app as gone.
          */
@@ -620,8 +620,8 @@ class DisplaySession(
         .mapNotNull { it.packageName }.distinct()
 
     /**
-     * An allowed app (see [guests]) ends [pkg]'s use of this window, as Undertow does when you let
-     * its pause pass: an app window closes (the app goes back to the phone, behind); in the phone
+     * An allowed app (see [guests]) ends [pkg]'s use of this window, as a focus app does when you
+     * let its pause pass: an app window closes (the app goes back to the phone, behind); in the phone
      * window the app goes back to the phone and the window stays.
      */
     fun closeApp(pkg: String): Boolean {

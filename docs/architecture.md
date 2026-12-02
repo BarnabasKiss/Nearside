@@ -260,7 +260,7 @@ and the window's apps record from the phone again. If an app's call screen opens
 (WhatsApp, Messenger), the window follows it there and back.
 
 ### Focus apps (which apps are in computer windows)
-Android tells an app such as a focus or screen-time app that another app came to the front, but
+Android tells a focus or screen-time app that another app came to the front, but
 not on which screen, so such an app would pause an app on the phone while it opens in a computer
 window. The phone app offers those apps, and only those the person allows, a small interface: the
 permission `dev.nearside.permission.COMPUTER_APPS` (`dev.nearside.dev.` for Nearside Dev) is
@@ -274,8 +274,8 @@ permission `dev.nearside.permission.COMPUTER_APPS` (`dev.nearside.dev.` for Near
   closes ("was closed" on the computer) and the app goes back to the phone, behind whatever is
   there; in the phone window, the app goes back to the phone and the window stays.
 
-Nothing else is shared: no window contents and no other app's data. Undertow uses it to open its
-pause in the window where the app is.
+Nothing else is shared: no window contents and no other app's data. A focus app can use it to open
+its pause or reminder in the window where the app is, instead of on the phone.
 
 ## Battery and idling
 
