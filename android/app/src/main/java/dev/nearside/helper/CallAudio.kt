@@ -24,10 +24,16 @@ import java.nio.ByteOrder
  *   uplink through the telephony output (what Pixel's Call Screen speaks through).
  * Meanwhile the phone's microphone is muted and its earpiece turned down; both come back when the
  * stream closes (the Mac moved the call to the phone, or went away) or the call ends.
+ *
+ * The mute is held, not set once: Telecom keeps its own mute state and writes it back (it unmutes
+ * when an incoming call is answered, and again on some audio-route changes), which would put the
+ * phone's microphone into the call alongside the Mac's.
  */
 object CallAudio {
     private const val KBPS = 32
     private const val FRAME_MS = 20
+    /** How often the phone's microphone mute is checked (and put back) while the call is here. */
+    private const val MUTE_CHECK_MS = 100L
 
     @Volatile var active = false
         private set
@@ -124,14 +130,30 @@ object CallAudio {
         }
     }
 
+    /** Something else (Telecom, the dialer) unmuted the phone's microphone: mute it again. */
+    private fun keepPhoneMicMuted() {
+        val audio = Calls.audio ?: return
+        runCatching {
+            if (active && !audio.isMicrophoneMute) {
+                audio.isMicrophoneMute = true
+                Log.d("call audio: the phone's microphone was unmuted; muted it again")
+            }
+        }
+    }
+
     /** Their voice, to the Mac, until the stream closes or the call ends. */
     private fun downlink(c: DisplayWire.Conn, record: AudioRecord, codec: MediaCodec, rate: Int) {
         val frame = ShortArray(rate * FRAME_MS / 1000)
         val info = MediaCodec.BufferInfo()
         var checked = SystemClock.uptimeMillis()
+        var muteChecked = 0L
         try {
             while (!c.isClosed) {
                 val n = record.read(frame, 0, frame.size)
+                if (SystemClock.uptimeMillis() - muteChecked >= MUTE_CHECK_MS) {
+                    muteChecked = SystemClock.uptimeMillis()
+                    keepPhoneMicMuted()
+                }
                 if (n <= 0) { Thread.sleep(FRAME_MS.toLong()); continue }
                 val now = SystemClock.uptimeMillis()
                 if (now - checked > 1000) {
