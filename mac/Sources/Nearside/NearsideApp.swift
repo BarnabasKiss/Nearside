@@ -396,8 +396,30 @@ final class StatusItemController: NSObject {
     }
 
     private func show() {
-        guard let button = item.button, !popover.isShown else { return }
+        guard item.button != nil, !popover.isShown else { return }
+        if NSApp.isActive { return present() }
+        // Activation is asynchronous on recent macOS. Shown before it lands, the panel's first
+        // click (the bell's menu) opened and was closed again when it did. So the panel waits for
+        // it, briefly: if it never comes, the panel shows anyway.
+        guard activation == nil else { return }
+        activation = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification,
+                                                            object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.present() }
+        }
         NSApp.activate()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+            if self?.activation != nil { self?.present() } // still waiting
+        }
+    }
+
+    private var activation: NSObjectProtocol?
+
+    private func present() {
+        if let activation {
+            NotificationCenter.default.removeObserver(activation)
+            self.activation = nil
+        }
+        guard let button = item.button, !popover.isShown else { return }
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
     }
