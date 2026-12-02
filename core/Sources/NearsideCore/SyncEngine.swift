@@ -522,9 +522,35 @@ public final class SyncEngine {
     private func adopt(_ phone: Adb.Phone) {
         adbSerial = phone.serial
         if let model = phone.model {
-            phoneName = model
-            defaults.set(model, forKey: "phoneName")
+            setPhoneName(model)
+        } else {
+            // The phone was too slow to say (just after waking): ask again once it's connected.
+            let serial = phone.serial
+            Task {
+                if let model = await onPhone(serial: serial, { Adb.model(serial) }) { setPhoneName(model) }
+            }
         }
+    }
+
+    private func setPhoneName(_ model: String) {
+        phoneName = model
+        defaults.set(model, forKey: "phoneName")
+    }
+
+    /// Runs a command for setting up the phone, off the main thread. The phone can be slow to
+    /// answer just after it wakes, so one that fails is tried twice more, 5 s apart, while the
+    /// same phone stays connected and `stillWanted` holds (a setting changed meanwhile has its
+    /// own run). nil when it never worked.
+    private func onPhone<T: Sendable>(serial: String, stillWanted: @escaping @MainActor () -> Bool = { true },
+                                      _ work: @escaping @Sendable () -> T?) async -> T? {
+        for attempt in 0..<3 {
+            if attempt > 0 {
+                try? await Task.sleep(for: .seconds(5))
+                guard state == .connected, adbSerial == serial, stillWanted() else { return nil }
+            }
+            if let result = await Task.detached(operation: work).value { return result }
+        }
+        return nil
     }
 
     // MARK: Phone-app requests (see PhoneApps.swift)
@@ -585,8 +611,9 @@ public final class SyncEngine {
             applyNotificationAccess()
             if let serial = adbSerial {
                 Task {
-                    await Task.detached { Adb.grantPostNotifications(serial); Adb.grantPhoneStatus(serial) }.value
-                    clipboardToastHidden = await Task.detached { Adb.clipboardToastHidden(serial) }.value
+                    _ = await onPhone(serial: serial) { Adb.grantPostNotifications(serial) ? true : nil }
+                    _ = await onPhone(serial: serial) { Adb.grantPhoneStatus(serial) ? true : nil }
+                    clipboardToastHidden = await onPhone(serial: serial) { Adb.clipboardToastHidden(serial) }
                 }
             }
             applySmsAccess()
@@ -840,11 +867,17 @@ public final class SyncEngine {
 
     // MARK: Photos
 
+    private var photoAccessWanted: Bool { recentPhotos || screenshotsToMac }
+
     /// The phone app may read photos while the strip or screenshot hand-off needs them.
     private func applyPhotoAccess() {
-        let allowed = recentPhotos || screenshotsToMac
+        let allowed = photoAccessWanted
         guard state == .connected, let serial = adbSerial else { return }
-        Task { await Task.detached { Adb.setPhotoAccess(serial, allowed: allowed) }.value }
+        Task {
+            _ = await onPhone(serial: serial, stillWanted: { [weak self] in self?.photoAccessWanted == allowed }) {
+                Adb.setPhotoAccess(serial, allowed: allowed) ? true : nil
+            }
+        }
     }
 
     /// Pulls a phone photo into a cache folder (for a drag or a preview). The files are the
@@ -948,8 +981,10 @@ public final class SyncEngine {
         guard state == .connected, let serial = adbSerial else { return }
         let open = messages.isOpen
         Task {
-            await Task.detached { Adb.setSmsAccess(serial, allowed: allowed) }.value
-            if allowed && open { messages.refresh() }
+            let done = await onPhone(serial: serial, stillWanted: { [weak self] in self?.textMessages == allowed }) {
+                Adb.setSmsAccess(serial, allowed: allowed) ? true : nil
+            }
+            if done == true, allowed && open { messages.refresh() }
         }
     }
 
@@ -959,7 +994,11 @@ public final class SyncEngine {
         let allowed = mirrorNotifications
         if allowed { notifications.activate() }
         guard state == .connected, let serial = adbSerial else { return }
-        Task.detached { Adb.setNotificationAccess(serial, allowed: allowed) }
+        Task {
+            _ = await onPhone(serial: serial, stillWanted: { [weak self] in self?.mirrorNotifications == allowed }) {
+                Adb.setNotificationAccess(serial, allowed: allowed) ? true : nil
+            }
+        }
     }
 
     private func macCopied(_ text: String) {

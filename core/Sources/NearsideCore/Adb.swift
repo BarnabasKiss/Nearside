@@ -24,6 +24,12 @@ public enum Adb {
         }
     }
 
+    /// The phone's model ("Pixel 9 Pro"), the name the panel shows. nil when it couldn't be read.
+    static func model(_ serial: String) -> String? {
+        let r = shell(serial, "getprop ro.product.model")
+        return r.ok && !r.out.isEmpty ? r.out : nil
+    }
+
     /// The pairing service a phone advertises after scanning our QR code: "ip:port" for `adb pair`.
     static func pairingEndpoint(named name: String) -> String? {
         Discovery.browse(Discovery.pairingType, timeout: 1).first { $0.name == name }.flatMap(Native.address)
@@ -31,8 +37,8 @@ public enum Adb {
 
     /// The phone's hardware serial, used to pin the one phone we paired with.
     static func hardwareSerial(_ serial: String) -> String? {
-        let out = shell(serial, "getprop ro.serialno").out
-        return out.isEmpty ? nil : out
+        let r = shell(serial, "getprop ro.serialno")
+        return r.ok && !r.out.isEmpty ? r.out : nil
     }
 
     /// Pairs with the phone's "Pair device" screen. On success: its serial (from the GUID in
@@ -111,9 +117,11 @@ public enum Adb {
     static func prepareHelper(pinned: String) -> Phone? {
         guard let serial = ensureConnected(pinned: pinned) else { return nil }
         let dir = "/data/local/tmp/nearside-macs", file = "\(dir)/\(Token.id)"
-        let out = shell(serial, "mkdir -p \(dir) && chmod 700 \(dir) && umask 077 && "
+        let r = shell(serial, "mkdir -p \(dir) && chmod 700 \(dir) && umask 077 && "
             + "{ [ \"$(cat \(file) 2>/dev/null)\" = \(Token.value) ] || printf %s \(Token.value) > \(file); }; "
-            + "getprop ro.product.model; ps -A -o USER,NAME").out
+            + "getprop ro.product.model; ps -A -o USER,NAME")
+        // When the command fails, `out` is the error ("timed out"), which became the phone's name.
+        let out = r.ok ? r.out : ""
         let model = out.split(separator: "\n", omittingEmptySubsequences: false).first.map(String.init)
         if !helperListed(out) {
             _ = startHelper(serial)
@@ -205,27 +213,27 @@ public enum Adb {
     }
 
     /// Lets the phone app post "Received from your Mac" notifications.
-    static func grantPostNotifications(_ serial: String) {
-        _ = shell(serial, "pm grant \(appPackage) android.permission.POST_NOTIFICATIONS")
+    static func grantPostNotifications(_ serial: String) -> Bool {
+        shell(serial, "pm grant \(appPackage) android.permission.POST_NOTIFICATIONS").ok
     }
 
     /// Lets the phone app read the network type (5G, LTE) for the Mac's phone status.
-    static func grantPhoneStatus(_ serial: String) {
-        _ = shell(serial, "pm grant \(appPackage) android.permission.READ_PHONE_STATE")
+    static func grantPhoneStatus(_ serial: String) -> Bool {
+        shell(serial, "pm grant \(appPackage) android.permission.READ_PHONE_STATE").ok
     }
 
     /// Grants or revokes the phone app's access to photos (for the panel's recent photos).
-    static func setPhotoAccess(_ serial: String, allowed: Bool) {
-        _ = shell(serial, "pm \(allowed ? "grant" : "revoke") \(appPackage) android.permission.READ_MEDIA_IMAGES")
+    static func setPhotoAccess(_ serial: String, allowed: Bool) -> Bool {
+        shell(serial, "pm \(allowed ? "grant" : "revoke") \(appPackage) android.permission.READ_MEDIA_IMAGES").ok
     }
 
     /// Grants or revokes reading/sending SMS and reading contacts (for names in Messages).
-    static func setSmsAccess(_ serial: String, allowed: Bool) {
+    static func setSmsAccess(_ serial: String, allowed: Bool) -> Bool {
         let verb = allowed ? "grant" : "revoke"
         var commands = ["READ_SMS", "SEND_SMS", "READ_CONTACTS"].map { "pm \(verb) \(appPackage) android.permission.\($0)" }
         // Without this app-op Android silently ignores our writes (marking texts read).
         commands.append("appops set \(appPackage) WRITE_SMS \(allowed ? "allow" : "default")")
-        _ = shell(serial, commands.joined(separator: "; "))
+        return shell(serial, commands.joined(separator: "; ")).ok
     }
 
     /// Android's "<app> pasted from your clipboard" toast is a phone-wide setting
