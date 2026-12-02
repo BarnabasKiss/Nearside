@@ -8,6 +8,19 @@
     <language>en</language>
     <!-- releases: newest first -->
     <item>
+      <title>Nearside 0.5.0</title>
+      <pubDate>Wed, 02 Dec 2026 20:30:00 +0000</pubDate>
+      <sparkle:version>288</sparkle:version>
+      <sparkle:shortVersionString>0.5.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>10.0.22000</sparkle:minimumSystemVersion>
+      <description><![CDATA[<style>:root{color-scheme:light dark}body{font:13px 'Segoe UI',sans-serif;margin:12px 16px;background:Canvas;color:CanvasText}ul{padding-left:18px;margin:0}li{margin:5px 0;line-height:1.4}</style><ul>
+<li>Apps on your phone that help you focus or limit screen time can now work with Nearside. Once you allow one on the phone, it can see which apps are open on your PC, and its reminders or pauses appear in that app's window instead of on the phone.</li>
+<li>A screen such an app shows over a window's app no longer closes the window; your app comes back when it goes.</li>
+</ul>]]></description>
+      <enclosure url="https://github.com/ramiejleh/Nearside/releases/download/v0.5.0/Nearside-0.5.0-arm64.exe" sparkle:os="windows-arm64" sparkle:installerArguments="/SILENT /SP- /NOCANCEL /RELAUNCH" type="application/octet-stream" sparkle:edSignature="e5RSHRTpgiguQP/VMaKrM3c44vlc3EsAHuSAXJy/SRpFJ846DKz+RX4PcfY9Rp+uJtGmy10D3TiPdq5RwBDUAA==" length="97975094"/>
+      <enclosure url="https://github.com/ramiejleh/Nearside/releases/download/v0.5.0/Nearside-0.5.0-x64.exe" sparkle:os="windows-x64" sparkle:installerArguments="/SILENT /SP- /NOCANCEL /RELAUNCH" type="application/octet-stream" sparkle:edSignature="DHGMYR9o4r17pVgbHgIPOjJhKisyu2o+7um6PTvy9PhvljggQvNJNUAjpmNVz7wI233BcUBQi0JECRW2/m5+Aw==" length="117211168"/>
+    </item>
+    <item>
       <title>Nearside 0.4.0</title>
       <pubDate>Wed, 02 Dec 2026 19:40:00 +0000</pubDate>
       <sparkle:version>284</sparkle:version>
