@@ -454,6 +454,7 @@ public final class SyncEngine {
     @ObservationIgnored private var movingToUSB = false
     @ObservationIgnored private var loggedConnection = ""
     @ObservationIgnored private let connectionLog = Log("connection")
+    @ObservationIgnored private let setupLog = Log("setup")
 
     /// The phone plugged in while connected over Wi-Fi: move to the cable. The helper link and
     /// any open windows drop and resume on it within a second or two. (Unplugging needs nothing:
@@ -1147,7 +1148,7 @@ public final class SyncEngine {
                 phoneSerial = paired.serial
                 pairedHost = paired.host
             case .failure(let error):
-                setupSteps[0].status = .failed(error.message)
+                failStep(0, error.message)
                 return
             }
             setupSteps[0].status = .done
@@ -1178,7 +1179,7 @@ public final class SyncEngine {
             setupSteps[4].status = .running
             let phone = await Task.detached { Adb.prepareHelper(pinned: phoneSerial) }.value
             guard let phone else {
-                setupSteps[4].status = .failed("The clipboard helper didn't start. Make sure Wireless debugging is still on.")
+                failStep(4, "The clipboard helper didn't start. Make sure Wireless debugging is still on.")
                 return
             }
             setupSteps[4].status = .done
@@ -1194,11 +1195,17 @@ public final class SyncEngine {
     private func runStep(_ index: Int, _ work: @escaping @Sendable () -> String?) async -> Bool {
         setupSteps[index].status = .running
         if let error = await Task.detached(operation: work).value {
-            setupSteps[index].status = .failed(error)
+            failStep(index, error)
             return false
         }
         setupSteps[index].status = .done
         return true
+    }
+
+    /// Shows a setup step's error, and keeps it in the log: without it, a failed setup leaves no trace.
+    private func failStep(_ index: Int, _ message: String) {
+        setupSteps[index].status = .failed(message)
+        setupLog.notice("setup step \"\(setupSteps[index].title)\" failed: \(message)")
     }
 
     nonisolated private static func friendly(_ adbOutput: String) -> String {
