@@ -7,7 +7,7 @@ final class TCPSocket: Channel, @unchecked Sendable {
     let fd: SOCKET
 
     /// Winsock needs starting once per process.
-    private static let started: Bool = {
+    static let started: Bool = {
         var data = WSADATA()
         return WSAStartup(0x0202, &data) == 0
     }()

@@ -54,6 +54,9 @@ enum Native {
         return true
     }
 
+    /// Which network this computer is on (see LocalNetwork); nil offline.
+    static func localNetwork() -> String? { LocalNetwork.current() }
+
     static func disconnect() {
         let old = lock.withLock { () -> AdbConnection? in
             defer { connection = nil }

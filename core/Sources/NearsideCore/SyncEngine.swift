@@ -1081,6 +1081,11 @@ public final class SyncEngine {
     /// The QR code currently offered for "Pair device with QR code"; nil when not listening.
     public private(set) var qrPairing: QRPairing?
     private var qrTask: Task<Void, Never>?
+    private var networkTask: Task<Void, Never>?
+    /// Goes up each time the network changes while the setup screen is up.
+    private var setupNetworkChanges = 0
+    /// Its value when the setup that's running started.
+    private var setupStartedAt = 0
 
     /// Shows a QR code and waits for the phone to scan it, then runs the full setup.
     /// A failed attempt gets a fresh code (each one works once). Runs until stopped or set up.
@@ -1100,12 +1105,41 @@ public final class SyncEngine {
             qrTask = nil
             qrPairing = nil
         }
+        // Moving to another Wi-Fi during setup (often to the phone's) starts it again there.
+        networkTask = Task {
+            var network = await Task.detached { Native.localNetwork() }.value
+            while !Task.isCancelled, state == .needsSetup {
+                try? await Task.sleep(for: .seconds(2))
+                let now = await Task.detached { Native.localNetwork() }.value
+                guard now != network, !Task.isCancelled else { continue }
+                defer { network = now }
+                guard network != nil, now != nil else { continue } // offline for a moment: same code
+                networkChangedDuringSetup()
+            }
+            networkTask = nil
+        }
     }
 
     public func stopQRPairing() {
         qrTask?.cancel()
         qrTask = nil
+        networkTask?.cancel()
+        networkTask = nil
         qrPairing = nil
+    }
+
+    /// A new network: a new code, and a setup in progress stops (its connection was on the old
+    /// network) so the next scan starts it again on this one.
+    private func networkChangedDuringSetup() {
+        setupNetworkChanges += 1
+        setupLog.notice("the network changed during setup; starting again")
+        if isPairing {
+            // A connection from the old network fails now instead of when TCP gives up on it.
+            Task.detached { _ = Native.dropIfNetworkChanged() }
+        } else {
+            setupSteps = []
+            if qrTask != nil { qrPairing = QRPairing.random() }
+        }
     }
 
     /// One-time setup from the phone's "Pair device with pairing code" screen.
@@ -1117,6 +1151,7 @@ public final class SyncEngine {
     private func runSetup(hostPort: String, code: String) async {
         guard !isPairing else { return }
         isPairing = true
+        setupStartedAt = setupNetworkChanges
         link.disconnect()
         // Forget the old pairing first, so a failed attempt can't leave a half-paired state.
         defaults.set(false, forKey: "setupComplete")
@@ -1204,6 +1239,9 @@ public final class SyncEngine {
 
     /// Shows a setup step's error, and keeps it in the log: without it, a failed setup leaves no trace.
     private func failStep(_ index: Int, _ message: String) {
+        let message = setupNetworkChanges != setupStartedAt
+            ? "The Wi-Fi changed, so setup stopped. Scan the new code, or type a new pairing code, to start again on this Wi-Fi."
+            : message
         setupSteps[index].status = .failed(message)
         setupLog.notice("setup step \"\(setupSteps[index].title)\" failed: \(message)")
     }
