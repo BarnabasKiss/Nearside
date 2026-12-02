@@ -2,7 +2,7 @@ import Foundation
 #if os(Windows)
 import WinSDK
 private typealias SockLen = Int32
-#else
+#elseif canImport(Darwin)
 private typealias SockLen = socklen_t
 #endif
 
@@ -18,7 +18,7 @@ public enum LocalNetwork {
         var to = sockaddr_in()
         to.sin_family = ADDRESS_FAMILY(AF_INET)
         to.sin_addr.S_un.S_addr = UInt32(0xC000_0201).bigEndian // a documentation address: never reached
-        #else
+        #elseif canImport(Darwin)
         let fd = socket(AF_INET, SOCK_DGRAM, 0)
         guard fd >= 0 else { return nil }
         defer { close(fd) }
@@ -26,7 +26,10 @@ public enum LocalNetwork {
         to.sin_family = sa_family_t(AF_INET)
         to.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
         to.sin_addr.s_addr = UInt32(0xC000_0201).bigEndian // a documentation address: never reached
+        #else
+        return nil // no sockets here (the Linux portability build): the same as offline
         #endif
+        #if os(Windows) || canImport(Darwin)
         to.sin_port = UInt16(9).bigEndian
         let size = SockLen(MemoryLayout<sockaddr_in>.size)
         let connected = withUnsafePointer(to: &to) {
@@ -42,5 +45,6 @@ public enum LocalNetwork {
         var text = [CChar](repeating: 0, count: 16)
         guard inet_ntop(AF_INET, &local.sin_addr, &text, 16) != nil else { return nil }
         return String(cString: text)
+        #endif
     }
 }
