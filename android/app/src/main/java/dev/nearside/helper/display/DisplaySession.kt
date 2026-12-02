@@ -625,7 +625,9 @@ class DisplaySession(
      * window the app goes back to the phone and the window stays.
      */
     fun closeApp(pkg: String): Boolean {
-        val tasks = Hidden.rootTasks().filter { it.displayId == displayId && it.packageName == pkg }
+        // Only an app apps() lists: never Nearside's own home screen in the phone window.
+        if (pkg == dev.nearside.Ids.PACKAGE) return false
+        val tasks = Hidden.rootTasks().filter { it.displayId == displayId && it.packageName == pkg && it.taskId != homeTask }
         if (closed || tasks.isEmpty()) return false
         if (isHome) {
             tasks.forEach { backToPhone(it.taskId, onTop = false) }
