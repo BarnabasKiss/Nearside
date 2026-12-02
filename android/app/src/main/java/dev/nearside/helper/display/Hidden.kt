@@ -180,6 +180,31 @@ object Hidden {
         result >= 0
     }.onFailure { Log.d("startActivityFromRecents failed: ${it.cause ?: it}") }.getOrDefault(false)
 
+    private val taskOrganizer by lazy {
+        val windows = activityTasks.javaClass.getMethod("getWindowOrganizerController").invoke(activityTasks)!!
+        windows.javaClass.getMethod("getTaskOrganizerController").invoke(windows)!!
+    }
+
+    private fun rootTaskInfo(taskId: Int): Any? =
+        (getAllRootTaskInfos.invoke(activityTasks) as List<*>).firstOrNull { it != null && field(it, "taskId") == taskId }
+
+    /** The configuration changes the task's top activity handles itself (ActivityInfo.configChanges). */
+    fun topActivityConfigChanges(taskId: Int): Int? = runCatching {
+        rootTaskInfo(taskId)?.let { (field(it, "topActivityInfo") as? android.content.pm.ActivityInfo)?.configChanges }
+    }.onFailure { Log.d("topActivityInfo failed: ${it.cause ?: it}") }.getOrNull()
+
+    /**
+     * Restarts the task's top activity in a new process, from its saved state: what the "restart"
+     * button of an app in size compatibility mode does. In the background, the process just ends
+     * and the activity comes back from its saved state when it's next shown.
+     */
+    fun restartTopActivity(taskId: Int): Boolean = runCatching {
+        val token = rootTaskInfo(taskId)?.let { field(it, "token") } ?: return false
+        taskOrganizer.javaClass.getMethod("restartTaskTopActivityProcessIfVisible",
+            Class.forName("android.window.WindowContainerToken")).invoke(taskOrganizer, token)
+        true
+    }.onFailure { Log.d("restartTaskTopActivityProcessIfVisible failed: ${it.cause ?: it}") }.getOrDefault(false)
+
     /** Moves a task to a display; onTop=false slides it under whatever is showing there. */
     fun moveTask(taskId: Int, displayId: Int, onTop: Boolean): Boolean {
         try {

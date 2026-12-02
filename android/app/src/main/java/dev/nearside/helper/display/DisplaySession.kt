@@ -49,6 +49,8 @@ class DisplaySession(
         private val displays = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
         fun isOurs(displayId: Int) = displayId in displays
         private const val LAUNCH_TIMEOUT_MS = 10_000L
+        /** An app moved to the phone has stopped and saved its state (or settled on top) by then. */
+        private const val RESTART_AFTER_MS = 2_000L
         /** How long after a notification opens the window follows its app into another task. */
         private const val FOLLOW_MS = 4_000L
         private const val FPS_DROP_DELAY_MS = 3_000L
@@ -502,7 +504,7 @@ class DisplaySession(
         if (power?.isInteractive != true) return Log.d("display session $id: task $task restarted with the phone's screen off; staying")
         Log.d("display session $id: task $task opened on the phone; moving it there")
         matchPhone() // the phone window is phone-sized already: nothing to do there
-        Hidden.moveTask(task, 0, onTop = true)
+        backToPhone(task, onTop = true)
         if (!isHome) watcher.execute { runCatching { watchTasks() } } // tell the Mac now, not at the next poll
     }
 
@@ -524,6 +526,26 @@ class DisplaySession(
         Log.d("display session $id: phone-sized (${nw}x$nh@$dpi) before going back")
         Thread.sleep(400) // the app's relayout
     }.onFailure { Log.d("display session $id: couldn't match the phone's size: $it") }
+
+    /**
+     * Moves an app to the phone. An app that handles the move itself (no density change to make
+     * Android restart it, or it declares density changes as its own) keeps what it set up for this
+     * window, keyboard included: Messenger's text fields kept asking for the keyboard on the gone
+     * display and never got it on the phone. Those are restarted from their saved state, once
+     * they've stopped (and saved it) or settled on top.
+     */
+    private fun backToPhone(task: Int, onTop: Boolean) {
+        val handles = Hidden.topActivityConfigChanges(task)
+        if (!Hidden.moveTask(task, 0, onTop)) return
+        val keepsSetup = handles != null && (dpi == phoneDensity() || handles and android.content.pm.ActivityInfo.CONFIG_DENSITY != 0)
+        if (!keepsSetup) return
+        Thread {
+            Thread.sleep(RESTART_AFTER_MS)
+            if (Hidden.rootTasks().any { it.taskId == task && it.displayId == 0 } && Hidden.restartTopActivity(task)) {
+                Log.d("display session $id: restarted task $task, which kept its window's setup on the phone")
+            }
+        }.apply { isDaemon = true }.start()
+    }
 
     private var fallbackPolls = 0
     private val watchQueued = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -1203,7 +1225,7 @@ class DisplaySession(
         if (isHome) onOurs.filter { it.taskId == homeTask || it.packageName == dev.nearside.Ids.PACKAGE }.forEach { Hidden.removeTask(it.taskId) }
         val apps = if (isHome) onOurs.filter { it.taskId != homeTask && it.packageName != dev.nearside.Ids.PACKAGE } else onOurs
         if (toPhone && apps.isNotEmpty()) matchPhone()
-        if (toPhone) apps.forEach { Hidden.moveTask(it.taskId, 0, onTop = onTop) }
+        if (toPhone) apps.forEach { backToPhone(it.taskId, onTop) }
         runCatching { awake?.release() }
         runCatching { keyboard?.close() }
         touchscreen?.let { PhoneDevice.closeInput(it) }
