@@ -143,8 +143,10 @@
     <!-- The phone's system bars on the helper's displays, with the shell's permissions. Started
          by the helper with `am instrument` (no-restart) only while phone-app windows need it: it
          joins the app's running process (or starts it) without restarting the app. -->
+    <!-- Fully qualified: a relative name here is resolved against the application id, which the
+         dev build changes (dev.nearside.dev), and Android then can't find the class. -->
     <instrumentation
-        android:name=".phone.SystemBarsHost"
+        android:name="dev.nearside.phone.SystemBarsHost"
         android:targetPackage="${applicationId}"
         android:targetProcesses="${applicationId}" />
 </manifest>
