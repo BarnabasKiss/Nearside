@@ -73,12 +73,20 @@ public protocol SystemNotifications: AnyObject {
     func activate()
     func show(key: String, package: String, app: String, title: String, text: String,
               iconPNG: Data?, actions: [PhoneNotification.Action], quiet: Bool)
-    func showLocal(id: String, title: String, body: String)
+    /// One of this app's own. With [button], it has that button, which does as a click does
+    /// (`onOpen` with [id]).
+    func showLocal(id: String, title: String, body: String, button: String?)
     func remove(key: String)
     /// Notices ones cleared on this computer (and dismisses them on the phone).
     func reconcile()
     func keepOnly(_ keys: Set<String>)
     func removeAll()
+}
+
+extension SystemNotifications {
+    public func showLocal(id: String, title: String, body: String) {
+        showLocal(id: id, title: title, body: body, button: nil)
+    }
 }
 
 /// A decoded picture. The platform's own type (a CVPixelBuffer on the Mac) is behind it.

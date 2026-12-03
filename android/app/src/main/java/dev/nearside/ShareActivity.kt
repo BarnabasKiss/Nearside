@@ -43,7 +43,7 @@ class ShareActivity : Activity() {
     }
 
     /**
-     * A link opens in the computer's browser; other text goes on its clipboard. The computer
+     * A link is offered on the computer (a notification with Open); other text goes on its clipboard. The computer
      * decides which (only an http or https link opens); this only picks the words to show.
      */
     private fun sendText(text: String, to: String, name: String?) {
@@ -57,7 +57,7 @@ class ShareActivity : Activity() {
         val link = links.size == 1 && text.length - links[0].value.length <= 200
         done(when {
             !sent -> "Couldn't send to $where"
-            link -> "Opening on $where…"
+            link -> "Link sent to $where"
             else -> "Copied to $where"
         })
     }

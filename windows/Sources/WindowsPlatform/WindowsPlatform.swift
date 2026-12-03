@@ -177,7 +177,7 @@ extension WindowsClipboard {
               iconPNG: Data?, actions: [PhoneNotification.Action], quiet: Bool) {
         print("notification from \(app)\(quiet ? " (quiet)" : "")") // contents not printed: they're personal
     }
-    func showLocal(id: String, title: String, body: String) { print("local notification: \(title)") }
+    func showLocal(id: String, title: String, body: String, button: String?) { print("local notification: \(title)") }
     func remove(key: String) {}
     func reconcile() {}
     func keepOnly(_ keys: Set<String>) {}

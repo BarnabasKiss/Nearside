@@ -22,8 +22,10 @@ final class BridgeNotifications: SystemNotifications {
         Bridge.emit("notify", fields)
     }
 
-    func showLocal(id: String, title: String, body: String) {
-        Bridge.emit("notifyLocal", ["id": id, "title": title, "body": body])
+    func showLocal(id: String, title: String, body: String, button: String?) {
+        var fields: [String: Any] = ["id": id, "title": title, "body": body]
+        if let button { fields["button"] = button }
+        Bridge.emit("notifyLocal", fields)
     }
 
     func remove(key: String) { Bridge.emit("notifyRemove", ["key": key]) }

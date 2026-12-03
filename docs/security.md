@@ -201,9 +201,12 @@ The phone side and the link are the same as with a Mac. What's specific to the P
 
 - Any foreground phone app can invoke "Send to computer" with a file of its choosing (Android's share
   sheet doesn't tell the target who started it). The notification and quarantine contain this.
-  The same goes for a link: one opens in the computer's browser by itself, so only http and https
-  links do (`SharedText.link`, checked again on Windows before it's handed to the shell);
-  `file:`, `javascript:` and apps' own links are treated as text and only put on the clipboard.
+  The same goes for a link, so, as a security choice, a shared link never opens by itself: the
+  computer shows it in a notification, and it opens only when you click it or its Open button.
+  Only links the computer offered can be opened that way (it keeps them by the notification's
+  random key), and only http and https links are offered (`SharedText.link`, checked again on
+  Windows before it's handed to the shell); `file:`, `javascript:` and apps' own links are
+  treated as text and only put on the clipboard.
 - The helper can read and control any media session on the phone (the shell may, as
   `cmd media_session` does). It does so only while a computer shows Now playing, and sends only
   what's playing: the title, artist, app, position and cover.

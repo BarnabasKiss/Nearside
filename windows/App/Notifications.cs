@@ -226,12 +226,17 @@ internal sealed class Notifications
         var id = e.GetProperty("id").GetString()!;
         try
         {
-            var notification = new AppNotificationBuilder()
+            var builder = new AppNotificationBuilder()
                 .AddArgument("key", Arg(id))
                 .AddArgument("local", "1")
                 .AddText(Clean(e.GetProperty("title").GetString(), 200))
-                .AddText(Clean(e.GetProperty("body").GetString(), 1000))
-                .BuildNotification();
+                .AddText(Clean(e.GetProperty("body").GetString(), 1000));
+            // Its button does as a click does.
+            if (e.TryGetProperty("button", out var button) && button.GetString() is { Length: > 0 } title)
+            {
+                builder.AddButton(new AppNotificationButton(Label(title)).AddArgument("key", Arg(id)).AddArgument("local", "1"));
+            }
+            var notification = builder.BuildNotification();
             notification.Tag = Tag(id);
             notification.Group = LocalGroup;
             AppNotificationManager.Default.Show(notification);
@@ -295,6 +300,8 @@ internal sealed class Notifications
         // The engine treats "file:" keys as files it saved (a click reveals them): only our own
         // notifications may carry one.
         if (key.StartsWith("file:", StringComparison.Ordinal) && !args.ContainsKey("local")) return;
+        // The same for "link:" (a link shared from the phone, opened by a click).
+        if (key.StartsWith("link:", StringComparison.Ordinal) && !args.ContainsKey("local")) return;
         if (args.TryGetValue("mute", out var mutedPackage))
         {
             EngineHost.Command("setAppMuted", new { package = mutedPackage, muted = true });

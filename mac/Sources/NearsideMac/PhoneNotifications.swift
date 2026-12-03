@@ -61,6 +61,8 @@ public final class PhoneNotifications: NSObject, SystemNotifications, UNUserNoti
 
     /// Our own notifications: no phone buttons, no "Open on Mac".
     private static let localCategory = "local"
+    /// The button of one of our own: does as a click does.
+    nonisolated private static let localButton = "local-button"
 
     public func activate() {
         _ = category(for: [])
@@ -106,11 +108,23 @@ public final class PhoneNotifications: NSObject, SystemNotifications, UNUserNoti
     }
 
     /// A notification of our own (e.g. "Received photo.jpg"); not tracked as a phone notification.
-    public func showLocal(id: String, title: String, body: String) {
+    public func showLocal(id: String, title: String, body: String, button: String?) {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
         content.categoryIdentifier = Self.localCategory
+        if let button {
+            // One category per button title (Nearside's own few, never a phone app's).
+            let category = "local:" + button
+            if categories[category] == nil {
+                categories[category] = UNNotificationCategory(
+                    identifier: category,
+                    actions: [UNNotificationAction(identifier: Self.localButton, title: button, options: [.foreground])],
+                    intentIdentifiers: [], options: [.customDismissAction])
+                center.setNotificationCategories(Set(categories.values))
+            }
+            content.categoryIdentifier = category
+        }
         center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
     }
 
@@ -202,7 +216,7 @@ public final class PhoneNotifications: NSObject, SystemNotifications, UNUserNoti
             await dismissed(key)
         } else if action == Self.openOnMac || (action == UNNotificationDefaultActionIdentifier && clickOpensOnMac && !pkg.isEmpty) {
             await openedOnMac(key, pkg, app)
-        } else if action == UNNotificationDefaultActionIdentifier {
+        } else if action == UNNotificationDefaultActionIdentifier || action == Self.localButton {
             await opened(key)
         } else if action.hasPrefix("a"), let index = Int(action.dropFirst()) {
             let text = (response as? UNTextInputNotificationResponse)?.userText

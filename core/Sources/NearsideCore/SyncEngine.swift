@@ -421,7 +421,8 @@ public final class SyncEngine {
 
     /// The phone's "Stop" on its apps-open notification: close every phone-app window.
     public var onPhoneAppsStop: (() -> Void)?
-    /// A web link shared from the phone (http or https only, see `SharedText`): open it here.
+    /// A web link shared from the phone (http or https only, see `SharedText`), after a click on
+    /// its notification: open it here.
     public var onOpenLink: ((URL) -> Void)?
     /// A phone notification to open in a Mac window: (key, package, app name).
     public var onOpenNotificationOnMac: ((String, String, String) -> Void)?
@@ -479,10 +480,17 @@ public final class SyncEngine {
             self.link.send(message)
         }
         notifications.onDismiss = { [weak self] key in
+            guard let self else { return }
+            if key.hasPrefix(Self.linkNotificationPrefix) { offeredLinks[key] = nil; return }
             guard !key.hasPrefix(Self.fileNotificationPrefix) else { return } // ours, not the phone's
-            self?.link.send(["t": "notif-dismiss", "key": key])
+            link.send(["t": "notif-dismiss", "key": key])
         }
         notifications.onOpen = { [weak self] key in
+            if key.hasPrefix(Self.linkNotificationPrefix) {
+                // Only a link this computer offered (its notification's key), once.
+                if let url = self?.offeredLinks.removeValue(forKey: key) { self?.onOpenLink?(url) }
+                return
+            }
             if key.hasPrefix(Self.fileNotificationPrefix) {
                 let path = String(key.dropFirst(Self.fileNotificationPrefix.count))
                 Platforms.current.reveal(URL(fileURLWithPath: path))
@@ -801,8 +809,7 @@ public final class SyncEngine {
             guard state == .connected, !demoContent, let text = message["text"] as? String,
                   !text.isEmpty, text.count <= 100_000 else { return }
             if let url = SharedText.link(in: text) {
-                connectionLog.notice("a link shared from the phone; opening it")
-                onOpenLink?(url)
+                offerLink(url)
                 return
             }
             receivedClip = (text, Date()) // not sent back as a copy made here
@@ -947,6 +954,21 @@ public final class SyncEngine {
     // MARK: Files
 
     private static let fileNotificationPrefix = "file:"
+    private static let linkNotificationPrefix = "link:"
+    /// Links shared from the phone, offered in a notification and not opened yet (by its key).
+    private var offeredLinks: [String: URL] = [:]
+
+    /// A link shared from the phone: a notification with an Open button, not opened by itself.
+    /// A security choice: any app on the phone can start a share, so a web page only opens on
+    /// this computer when the person here says so.
+    private func offerLink(_ url: URL) {
+        let key = Self.linkNotificationPrefix + UUID().uuidString
+        if offeredLinks.count >= 20, let any = offeredLinks.keys.first { offeredLinks[any] = nil } // kept bounded
+        offeredLinks[key] = url
+        connectionLog.notice("a link shared from the phone; offered in a notification")
+        notifications.showLocal(id: key, title: "Link from \(phoneName)",
+                                body: "\(url.host ?? "")\n\(String(url.absoluteString.prefix(300)))", button: "Open")
+    }
 
     /// Sends files to the phone's Download/Nearside folder, one after another.
     public func sendFiles(_ urls: [URL]) {

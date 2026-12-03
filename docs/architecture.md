@@ -233,9 +233,11 @@ network's capabilities).
 
 ### Links and text from the phone
 "Send to computer" with no files sends `{"t":"shared-text","text"}` (up to 100,000 characters,
-`"to"` one computer when the phone is shared). The computer opens it in the default browser when
-it's one http or https link, with at most a short title around it (`SharedText.link`); anything
-else goes on its clipboard and history, with the arrival toast.
+`"to"` one computer when the phone is shared). When it's one http or https link, with at most a
+short title around it (`SharedText.link`), the computer shows a notification with an Open button
+(key `link:` and a random id); a click on it or the button opens the link in the default
+browser. It never opens by itself: see [security.md](security.md). Anything else goes on the
+clipboard and history, with the arrival toast.
 
 ## On Windows
 
