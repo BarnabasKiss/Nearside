@@ -8,6 +8,21 @@
     <language>en</language>
     <!-- releases: newest first -->
     <item>
+      <title>Nearside 0.6.0</title>
+      <pubDate>Thu, 03 Dec 2026 13:53:53 GMT</pubDate>
+      <sparkle:version>305</sparkle:version>
+      <sparkle:shortVersionString>0.6.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>10.0.22000</sparkle:minimumSystemVersion>
+      <description><![CDATA[<style>:root{color-scheme:light dark}body{font:13px 'Segoe UI',sans-serif;margin:12px 16px;background:Canvas;color:CanvasText}ul{padding-left:18px;margin:0}li{margin:5px 0;line-height:1.4}</style><ul>
+<li>New and experimental: use your phone on several computers at once. Turn it on in Settings, under Phone; it applies to every computer paired with the phone. The clipboard is shared by all of them, notifications and texts show on each, and calls ring on every computer, with the sound going to the one that answers. An app opened on another computer moves there, and its window here says where it went, with Bring Back.</li>
+<li>When your phone can't be reached, the panel now says why and what to try, with Try again, and a way to set the phone up again if nothing else helps. Nearside also recovers by itself from more problems, such as the phone app having been removed.</li>
+<li>If setup stops after your phone is paired, Try again carries on from there without a new code.</li>
+<li>Clicking a phone notification now opens it in a window on this PC. A new setting, under Notifications, can make it open on the phone instead.</li>
+</ul>]]></description>
+      <enclosure url="https://github.com/ramiejleh/Nearside/releases/download/v0.6.0/Nearside-0.6.0-arm64.exe" sparkle:os="windows-arm64" sparkle:installerArguments="/SILENT /SP- /NOCANCEL /RELAUNCH" type="application/octet-stream" sparkle:edSignature="JyM1dCWrW70N2liS8bIropiH2c7ofqdV8C9jg9gqMdTNVo7052LsCkzLIw5plv5HaT0bjUkuyL2oDkJOrVS4BQ==" length="98014006"/>
+      <enclosure url="https://github.com/ramiejleh/Nearside/releases/download/v0.6.0/Nearside-0.6.0-x64.exe" sparkle:os="windows-x64" sparkle:installerArguments="/SILENT /SP- /NOCANCEL /RELAUNCH" type="application/octet-stream" sparkle:edSignature="MVkwZuBQ+qtSkwzDQQ6OoH8/InlKv64D+6W+Yg18cJjDUc9D4W76fGsxCrrDanl3NQsRSAwFIO+yLnxHK79cBQ==" length="117253567"/>
+    </item>
+    <item>
       <title>Nearside 0.5.0</title>
       <pubDate>Wed, 02 Dec 2026 20:30:00 +0000</pubDate>
       <sparkle:version>288</sparkle:version>
