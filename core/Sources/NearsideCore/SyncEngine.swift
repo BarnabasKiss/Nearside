@@ -41,8 +41,9 @@ public final class SyncEngine {
             }
         }
 
-        /// Only setting the phone up again gets past it.
-        public var needsSetup: Bool { self == .notTrusted || self == .otherPhone }
+        /// Only setting the phone up again gets past it. Never `otherPhone`: that comes from a
+        /// device that hasn't proven anything, and mustn't steer anyone into re-pairing.
+        public var needsSetup: Bool { self == .notTrusted }
 
         /// What the panel says while looking for the phone: a title and what to do.
         /// `computer` is "Mac" or "PC".
@@ -67,8 +68,8 @@ public final class SyncEngine {
                 ("\(phone) no longer accepts this \(computer)",
                  "The phone has forgotten this \(computer), for example because it was removed from Wireless debugging's paired devices. Set it up again to pair them.")
             case .otherPhone:
-                ("\(phone) has changed",
-                 "A device answers as \(phone) but with a different identity, as after a factory reset, so Nearside doesn't connect to it. If you reset the phone, set it up again.")
+                ("Another device answers as \(phone)",
+                 "A device on this network answers as \(phone) but isn't the phone this \(computer) paired with, so Nearside doesn't connect to it. If you reset your phone, set it up again below.")
             }
         }
     }
@@ -113,7 +114,7 @@ public final class SyncEngine {
     private func noteProblem(_ problem: ConnectProblem) {
         problemStreak = problem == lastProblem ? problemStreak + 1 : 1
         lastProblem = problem
-        if !problem.needsSetup || problemStreak >= 2 { searchProblem = problem }
+        if problem.rank < ConnectProblem.notTrusted.rank || problemStreak >= 2 { searchProblem = problem }
         if problemStreak == 1 { connectionLog.notice("can't reach the phone: \(problem.rawValue)") }
     }
     @ObservationIgnored private var lastProblem: ConnectProblem?
@@ -1300,11 +1301,13 @@ public final class SyncEngine {
     private var pairedPhone: PairedPhone?
 
     /// The step setup stopped at, if it can pick up there ("Try Again"); nil when it needs a
-    /// new code (it failed at pairing, or the Wi-Fi changed since).
+    /// new code: it failed at pairing, the Wi-Fi changed since, or it failed while pinning the
+    /// phone's key. The key is only ever pinned seconds after a code-checked pairing, so that
+    /// step never runs again without a fresh pairing.
     public var resumableSetupStep: Int? {
         guard !isPairing, state == .needsSetup, pairedPhone != nil, setupNetworkChanges == setupStartedAt,
               let failed = setupSteps.firstIndex(where: { if case .failed = $0.status { true } else { false } }),
-              failed > 0 else { return nil }
+              failed > 1 else { return nil }
         return failed
     }
 

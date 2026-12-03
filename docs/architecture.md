@@ -59,14 +59,17 @@ than depending on either.
 - The computer updates the phone app when its bundled copy is newer (versionCode = commit count).
 - **When it can't connect**, the panel says why, from what the last try saw: the phone isn't on
   this network, the computer is offline, the network keeps devices apart, the phone no longer
-  accepts this computer's key, or a device answers as the phone with another key. The last two
-  only clear by setting the phone up again, so they show once they repeat. Opening the panel or
+  accepts this computer's key, or a device answers as the phone with another key. Both key
+  problems show only once they repeat. Only the first (the pinned phone itself refusing) puts
+  **Set Up Again** first: a device with another key has proven nothing, so it never steers anyone
+  into re-pairing. Opening the panel or
   **Try Again** looks at once. A helper that runs but doesn't answer three times in a row is
   stopped and started again, and a phone app that was uninstalled is installed again (once a
   launch).
 - **Setup** tries each step after pairing a second time before showing it as failed. The phone
   already trusts the computer by then, so **Try Again** carries on from the failed step without a
-  new code (unless the Wi-Fi changed).
+  new code (unless the Wi-Fi changed). Pinning the phone's key is the exception: it only happens
+  seconds after a code-checked pairing, so a failure there needs a new code.
 
 ### App ⇄ helper link
 

@@ -104,15 +104,8 @@ final class TLSChannel: Channel, @unchecked Sendable {
             SSL_CTX_free(ctx)
             throw AdbError.tls("handshake failed (\(reason))")
         }
-        // TLS 1.3 doesn't tell the client its certificate was rejected; adbd speaks first on
-        // success, so peek one byte, as adb does.
-        var byte: UInt8 = 0
-        guard !peekAfterHandshake || SSL_peek(ssl, &byte, 1) > 0 else {
-            let reason = Self.errorString()
-            SSL_free(ssl)
-            SSL_CTX_free(ctx)
-            throw AdbError.keyRejected(reason)
-        }
+        // The phone's identity first: a device that isn't the pinned phone is reported as such,
+        // never as "the phone rejected this computer" (which leads to setting it up again).
         let peerKey: Data? = SSL_get_peer_certificate(ssl).flatMap { peer in
             defer { X509_free(peer) }
             return publicKeySHA256(peer)
@@ -121,6 +114,15 @@ final class TLSChannel: Channel, @unchecked Sendable {
             SSL_free(ssl)
             SSL_CTX_free(ctx)
             throw AdbError.wrongPhone
+        }
+        // TLS 1.3 doesn't tell the client its certificate was rejected; adbd speaks first on
+        // success, so peek one byte, as adb does.
+        var byte: UInt8 = 0
+        guard !peekAfterHandshake || SSL_peek(ssl, &byte, 1) > 0 else {
+            let reason = Self.errorString()
+            SSL_free(ssl)
+            SSL_CTX_free(ctx)
+            throw AdbError.keyRejected(reason)
         }
         peerKeySHA256 = peerKey
         socket.setNonBlocking()
