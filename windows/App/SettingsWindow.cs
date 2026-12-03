@@ -96,8 +96,8 @@ public sealed class SettingsWindow : Window
     };
     private readonly Choice sharedPhone = new()
     {
-        Title = "Use this phone on several computers at once",
-        Text = "Applies to every computer paired with this phone, and to all their windows and sessions. Off, the phone works with one computer at a time.",
+        Title = "Use this phone on several computers at once (experimental)",
+        Text = "Applies to every computer paired with this phone, and to all their windows and sessions. Off, the phone works with one computer at a time. While it's on, Nearside logs more about it, so problems can be found.",
     };
     private readonly TextBlock alsoConnected = new() { FontSize = 13, TextWrapping = TextWrapping.Wrap };
     private Border? alsoConnectedRow;

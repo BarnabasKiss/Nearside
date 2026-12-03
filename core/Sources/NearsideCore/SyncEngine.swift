@@ -357,11 +357,15 @@ public final class SyncEngine {
     public private(set) var sharedPhone: Bool?
     /// The other computers connected to the phone now (their names), while it's shared.
     public private(set) var otherComputers: [String] = []
+    /// Sharing is experimental: while it's on, what it does is logged (names and counts, never
+    /// clipboard or notification content).
+    @ObservationIgnored private let sharingLog = Log("sharing")
 
     /// Turns sharing on or off for the phone, and so for every computer paired with it. Off with
     /// others connected: this computer keeps the phone and they lose it, as when one takes it over.
     public func setSharedPhone(_ on: Bool) {
         guard state == .connected else { return }
+        sharingLog.notice("turned \(on ? "on" : "off") here")
         sharedPhone = on
         link.send(["t": "set-shared", "on": on])
     }
@@ -727,6 +731,7 @@ public final class SyncEngine {
             state = .connected
             inUseOn = nil // the phone is ours again
             sharedPhone = message["shared"] as? Bool ?? false
+            if sharedPhone == true { sharingLog.notice("connected; the phone is shared") }
             // On every connection, so a setting changed while the phone was away reaches it.
             applyPhotoAccess()
             sendNotificationFilter() // this computer's muted apps (the phone keeps the last list)
@@ -773,8 +778,13 @@ public final class SyncEngine {
             onPhoneAppsStop?()
         case "shared":
             sharedPhone = message["on"] as? Bool ?? false
+            sharingLog.notice("the phone is \(sharedPhone == true ? "shared now" : "no longer shared")")
         case "computers":
-            otherComputers = message["names"] as? [String] ?? []
+            let names = message["names"] as? [String] ?? []
+            if names != otherComputers, sharedPhone == true || !names.isEmpty {
+                sharingLog.notice("\(names.count) other computer(s) connected\(names.isEmpty ? "" : ": \(names.joined(separator: ", "))")")
+            }
+            otherComputers = names
         case "busy", "taken-over":
             // Another Mac uses the phone now: wait (politely) instead of taking it back.
             inUseOn = (message["by"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "another Mac"
@@ -788,7 +798,10 @@ public final class SyncEngine {
             guard state == .connected, clipboardSync, !demoContent, let text = message["text"] as? String, !text.isEmpty else { return }
             // Already the newest here (the same clip again, as another computer echoes it): no new
             // item, no toast.
-            guard history.items.first?.text != text else { return }
+            guard history.items.first?.text != text else {
+                if sharedPhone == true { sharingLog.notice("a clip this computer has already came again; ignored") }
+                return
+            }
             receivedClip = (text, Date())
             pasteboard.write(text)
             let item = history.add(text, source: .android)
@@ -1145,7 +1158,10 @@ public final class SyncEngine {
         // Nothing is kept while the phone isn't connected (the panel shows no history then), or
         // while clipboard sync is off.
         guard state == .connected, clipboardSync, !demoContent else { return }
-        if let received = receivedClip, received.text == text, Date().timeIntervalSince(received.at) < 3 { return }
+        if let received = receivedClip, received.text == text, Date().timeIntervalSince(received.at) < 3 {
+            if sharedPhone == true { sharingLog.notice("not sending back the clip just received") }
+            return
+        }
         history.add(text, source: .mac)
         persist()
         if state == .connected {

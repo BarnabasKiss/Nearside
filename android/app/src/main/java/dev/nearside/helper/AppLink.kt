@@ -143,6 +143,7 @@ object AppLink {
                         staged.outputStream().use { input.copyTo(it, 256 * 1024) }
                     }
                     pending[id] = recipients.toSet()
+                    if (recipients.size > 1 || to.isNotEmpty()) Computers.trace("file to ${recipients.size} computer(s)")
                     for (computer in recipients) {
                         toMac(JSONObject().put("t", "file-ready").put("id", id).put("name", safe)
                             .put("size", staged.length()).put("path", staged.path).put("to", computer))

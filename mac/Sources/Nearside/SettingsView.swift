@@ -286,8 +286,8 @@ struct SettingsView: View {
                         if engine.state != .needsSetup {
                             // Kept on the phone: the same switch shows on every computer paired with it.
                             Toggle(isOn: Binding(get: { engine.sharedPhone ?? false }, set: { engine.setSharedPhone($0) })) {
-                                Text("Use this phone on several computers at once")
-                                Text("Applies to every computer paired with this phone, and to all their windows and sessions. Off, the phone works with one computer at a time.")
+                                Text("Use this phone on several computers at once (experimental)")
+                                Text("Applies to every computer paired with this phone, and to all their windows and sessions. Off, the phone works with one computer at a time. While it's on, Nearside logs more about it, so problems can be found.")
                             }
                             .disabled(engine.state != .connected || engine.sharedPhone == nil)
                             if engine.sharedPhone == true, !engine.otherComputers.isEmpty {

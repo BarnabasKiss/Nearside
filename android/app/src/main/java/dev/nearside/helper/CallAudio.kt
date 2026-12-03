@@ -47,6 +47,7 @@ object CallAudio {
     /** A computer's call stream ([token]: whose): takes over from any earlier one, any computer's. */
     fun attach(c: DisplayWire.Conn, token: String) {
         synchronized(this) {
+            if (conn != null && owner != token) Computers.trace("the call's sound moves to another computer")
             conn?.close()
             conn = c
             owner = token

@@ -59,6 +59,14 @@ object Computers {
         broadcast(JSONObject().put("t", "shared").put("on", on))
     }
 
+    /**
+     * Sharing is experimental: while it's on, the helper's log says what goes where (counts,
+     * kinds and computer names; never what was copied or what a notification says).
+     */
+    fun trace(line: String) {
+        if (shared) Log.d("shared: $line")
+    }
+
     // MARK: Sending
 
     /** To one computer. A computer that can't be written to is hung up on (its link then ends). */
@@ -127,6 +135,9 @@ object Computers {
             else -> all.toList()
         }
         targets.forEach { sendTo(it, msg) }
+        if (all.size > 1 && (to != null || targets.size != all.size) && type != "photo-thumb") {
+            trace("$type to ${targets.joinToString { it.name }.ifEmpty { "nobody" }}${if (to != null) " (a reply)" else ""}")
+        }
         return all.isNotEmpty()
     }
 
@@ -174,6 +185,7 @@ object Computers {
         if (c !in all) return
         val (notes, ongoing) = synchronized(notifications) { notifications.values.toList() to calls.values.toList() }
         val sent = notes.filter { it.optString("pkg") !in c.muted }
+        trace("${c.name} joined: sent it ${sent.size} notifications (of ${notes.size}), ${ongoing.size} calls${if (status != null) ", the status" else ""}")
         sent.forEach { sendTo(c, again(it)) }
         sendTo(c, JSONObject().put("t", "notif-active").put("keys", JSONArray().apply { sent.forEach { put(it.optString("key")) } }))
         ongoing.forEach { sendTo(c, it) }
@@ -203,6 +215,9 @@ object Computers {
         // Unmuted here, but sent all along for the others: what's showing comes here, quietly.
         val back = (before - packages) - sharedBefore
         cached.filter { it.optString("pkg") in back }.forEach { sendTo(c, again(it)) }
+        if (gone.isNotEmpty() || back.isNotEmpty() || sharedNow != sharedBefore) {
+            trace("${c.name} mutes ${packages.size} apps (${sharedNow.size} muted by all): took back ${gone.size} apps' notifications, sent ${back.size} apps' again")
+        }
     }
 
     /** The computers left changed: the apps every one of them mutes may have too. */
@@ -217,6 +232,7 @@ object Computers {
     /** The app watches photos while any computer wants them. */
     fun photosWatch(c: Computer, on: Boolean) {
         c.watchesPhotos = on
+        trace("${c.name} ${if (on) "watches" else "stopped watching"} photos (${all.count { it.watchesPhotos }} watching)")
         if (on) AppLink.deliver(JSONObject().put("t", "photos-watch").put("on", true).put("from", c.id))
         else if (all.none { it.watchesPhotos }) AppLink.deliver(JSONObject().put("t", "photos-watch").put("on", false))
     }

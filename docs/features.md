@@ -129,7 +129,9 @@ Return sends, Shift-Return starts a new line. RCS chats stay in Google Messages.
   computer restarts the helper. You do nothing.
 - **One computer at a time**, unless you choose otherwise. If your Mac has the phone, the PC
   shows where it is, with **Connect** to take it over, and the other way round.
-- **Several computers at once:** Settings, **Use this phone on several computers at once**. The
+- **Several computers at once (experimental):** Settings, **Use this phone on several computers
+  at once**. While it's on, the computers and the phone's helper log more about what goes where
+  (names and counts, never what was copied or what a notification says). The
   switch is kept on the phone, so it applies to every computer paired with it. Then:
   - The clipboard is one for the phone and all of them, and notifications, texts and the
     phone's status show on each. Each computer mutes notification apps for itself.

@@ -89,7 +89,10 @@ object Main {
             if (text == lastSent && now - lastSentAt < 1000) return@addPrimaryClipChangedListener
             lastSent = text
             lastSentAt = now
-            if (text == lastShared) return@addPrimaryClipChangedListener // everyone has it already
+            if (text == lastShared) { // everyone has it already
+                Computers.trace("phone clip is one everyone has; not sent")
+                return@addPrimaryClipChangedListener
+            }
             lastShared = text
             Log.d("clip changed (${text.length} chars)")
             send(JSONObject().put("t", "clip").put("text", text).put("ts", System.currentTimeMillis()))
@@ -270,7 +273,10 @@ object Main {
                     "photos-watch" -> Computers.photosWatch(computer, msg.optBoolean("on"))
                     "clip" -> {
                         val text = msg.optString("text")
-                        if (text == lastShared) return@forEachLine // an echo of what it was sent
+                        if (text == lastShared) { // an echo of what it was sent
+                            Computers.trace("clip from \"$macName\" is one everyone has; not passed on")
+                            return@forEachLine
+                        }
                         lastShared = text
                         Log.d("set clip from Mac (${text.length} chars, ${System.currentTimeMillis() - msg.optLong("ts")} ms)")
                         main.post {
@@ -281,7 +287,9 @@ object Main {
                         }
                         // One clipboard for the phone and every computer.
                         val passOn = JSONObject().put("t", "clip").put("text", text).put("ts", msg.optLong("ts", System.currentTimeMillis()))
-                        Computers.all.filter { it !== computer }.forEach { Computers.sendTo(it, passOn) }
+                        val others = Computers.all.filter { it !== computer }
+                        others.forEach { Computers.sendTo(it, passOn) }
+                        if (others.isNotEmpty()) Computers.trace("clip (${text.length} chars) from \"$macName\" passed on to ${others.size} other computer(s)")
                     }
                     else -> if (type.startsWith("display-")) handleDisplay(msg, computer)
                         else AppLink.deliver(msg.put("from", computer.id)) // the app's features; it answers "to" us
