@@ -38,21 +38,27 @@ object CallAudio {
     @Volatile var active = false
         private set
     @Volatile private var conn: DisplayWire.Conn? = null
+    /** The token of the computer the call's sound is on. */
+    @Volatile private var owner: String? = null
 
     /** One at a time: a new stream starts after the previous one has fully put things back. */
     private val runner = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "call-audio") }
 
-    /** The Mac's call stream: takes over from any earlier one. */
-    fun attach(c: DisplayWire.Conn) {
+    /** A computer's call stream ([token]: whose): takes over from any earlier one, any computer's. */
+    fun attach(c: DisplayWire.Conn, token: String) {
         synchronized(this) {
             conn?.close()
             conn = c
+            owner = token
         }
         runner.execute { run(c) }
     }
 
     /** The Mac that opened it went (or another took the phone): the call goes back to the phone. */
     fun stop() = synchronized(this) { conn?.close() }
+
+    /** Computer [token] went (or lost the phone): the call goes back to the phone if its sound was there. */
+    fun stopFor(token: String) = synchronized(this) { if (owner == token) conn?.close() }
 
     private fun inCall(): Boolean =
         @Suppress("DEPRECATION") runCatching { Calls.telephony!!.callState == TelephonyManager.CALL_STATE_OFFHOOK }.getOrDefault(false)

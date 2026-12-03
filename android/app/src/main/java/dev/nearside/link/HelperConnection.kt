@@ -62,6 +62,15 @@ object HelperConnection {
         PhoneStatus.macConnectionChanged(appContext, macConnected)
     }
 
+    /**
+     * An answer to [request] from a computer: only to that computer (several may be connected).
+     * The helper adds "from" to what a computer sends; "to" sends the answer back to it.
+     */
+    fun reply(request: JSONObject, msg: JSONObject): Boolean {
+        request.optString("from").takeIf { it.isNotEmpty() }?.let { msg.put("to", it) }
+        return send(msg)
+    }
+
     /** True when the message reached a connected Mac. */
     fun send(msg: JSONObject): Boolean = try {
         helper?.sendToMac(msg.toString()) == true
@@ -75,7 +84,7 @@ object HelperConnection {
             // Health check for the whole Mac → helper → app → helper → Mac path.
             // Which kind of computer is connected (the helper says on each connection), for the wording.
             "desktop" -> context?.let { dev.nearside.Desktop.set(it, msg.optString("kind")) }
-            "ping" -> send(JSONObject().put("t", "pong").put("id", msg.opt("id")))
+            "ping" -> reply(msg, JSONObject().put("t", "pong").put("id", msg.opt("id")))
             "notif-dismiss" -> NotificationMirror.instance?.dismiss(msg.optString("key"))
             "notif-filter" -> NotificationMirror.setMuted(
                 msg.optJSONArray("muted")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotEmpty() }.toSet() }.orEmpty())

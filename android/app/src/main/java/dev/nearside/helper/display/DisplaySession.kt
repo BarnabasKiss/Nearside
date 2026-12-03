@@ -32,6 +32,8 @@ class DisplaySession(
     val id: String,
     private val server: DisplayServer,
     open: DisplayWire.Open,
+    /** The token of the computer whose window this is. */
+    val owner: String,
 ) {
     companion object {
         // PUBLIC | OWN_CONTENT_ONLY | SUPPORTS_TOUCH | TRUSTED | OWN_DISPLAY_GROUP | ALWAYS_UNLOCKED |
@@ -609,9 +611,20 @@ class DisplaySession(
         taskGone = true
         // Moved elsewhere (into Home, another window, back onto the phone): its sound follows it.
         if (task != null && !isHome) releaseSound()
-        val reason = if (task != null) DisplayWire.GONE_MOVED else DisplayWire.GONE_EXITED
         Log.d("display session $id: task $taskId ${if (task != null) "moved to display ${task.displayId}" else "ended"}")
+        // Into another computer's window (the phone is shared): that computer's name goes with it.
+        val elsewhere = task?.let { server.ownerOf(it.displayId) }?.takeIf { it != owner }
+        if (elsewhere != null) return movedTo(server.computerName(elsewhere))
+        val reason = if (task != null) DisplayWire.GONE_MOVED else DisplayWire.GONE_EXITED
         ctl?.send(DisplayWire.TASK_GONE, byteArrayOf(reason.toByte()))
+    }
+
+    /** This window's app (or, for the phone window, the window itself) went to computer [name]. */
+    fun movedTo(name: String?) {
+        Log.d("display session $id: went to another computer")
+        val payload = if (name == null) byteArrayOf(DisplayWire.GONE_MOVED.toByte())
+            else byteArrayOf(DisplayWire.GONE_TO_COMPUTER.toByte()) + name.toByteArray(Charsets.UTF_8)
+        ctl?.send(DisplayWire.TASK_GONE, payload)
     }
 
     /** The apps on this window's display (not Nearside's own home screen). */

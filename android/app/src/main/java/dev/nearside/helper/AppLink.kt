@@ -50,6 +50,10 @@ object AppLink {
     /** Relays to the Mac; false when no Mac is connected. Set by [Main]. */
     lateinit var toMac: (JSONObject) -> Boolean
     lateinit var macConnected: () -> Boolean
+    /** The connected computers, as (id, name). Set by [Main]. */
+    var computers: () -> List<Pair<String, String>> = { emptyList() }
+    /** Staged files still to be pulled, by id: how many computers it went to and haven't yet. */
+    private val pending = java.util.concurrent.ConcurrentHashMap<String, Int>()
 
     @Volatile private var app: IAppCallback? = null
     /** The connected computer's kind ("mac" or "pc", from its hello): the app words its text by it. */
@@ -114,9 +118,21 @@ object AppLink {
                 .also { wirelessCache = now to it }
         }
 
-        override fun sendFile(name: String, fd: ParcelFileDescriptor): Boolean {
+        override fun sendFile(name: String, fd: ParcelFileDescriptor): Boolean = sendFileTo(name, fd, "")
+
+        override fun computers(): String {
+            if (Binder.getCallingUid() != appUid) throw SecurityException("not the Nearside app")
+            val list = org.json.JSONArray()
+            AppLink.computers().forEach { (id, name) -> list.put(JSONObject().put("id", id).put("name", name)) }
+            return list.toString()
+        }
+
+        override fun sendFileTo(name: String, fd: ParcelFileDescriptor, to: String): Boolean {
             if (Binder.getCallingUid() != appUid) throw SecurityException("not the Nearside app")
             if (!macConnected()) return false
+            // To one computer, or (empty) to every one connected.
+            val recipients = AppLink.computers().map { it.first }.filter { to.isEmpty() || it == to }
+            if (recipients.isEmpty()) return false
             val id = UUID.randomUUID().toString()
             val safe = safeName(name)
             val copy = ParcelFileDescriptor.dup(fd.fileDescriptor) // the app closes its fd on return
@@ -126,8 +142,11 @@ object AppLink {
                     ParcelFileDescriptor.AutoCloseInputStream(copy).use { input ->
                         staged.outputStream().use { input.copyTo(it, 256 * 1024) }
                     }
-                    toMac(JSONObject().put("t", "file-ready").put("id", id).put("name", safe)
-                        .put("size", staged.length()).put("path", staged.path))
+                    pending[id] = recipients.size
+                    for (computer in recipients) {
+                        toMac(JSONObject().put("t", "file-ready").put("id", id).put("name", safe)
+                            .put("size", staged.length()).put("path", staged.path).put("to", computer))
+                    }
                 }.onFailure {
                     Log.d("staging $safe failed: $it")
                     staged.delete()
@@ -164,8 +183,11 @@ object AppLink {
     /** A Mac message the helper doesn't handle itself goes to the app. */
     fun deliver(msg: JSONObject) {
         if (msg.optString("t") == "file-pulled") { // ours, not the app's
+            // Deleted once every computer it went to has it.
             val id = msg.optString("id")
-            if (id.matches(Regex("[0-9a-f-]{36}"))) File(STAGING, id).delete()
+            if (!id.matches(Regex("[0-9a-f-]{36}"))) return
+            val left = pending.compute(id) { _, n -> if (n == null || n <= 1) null else n - 1 }
+            if (left == null) File(STAGING, id).delete()
             return
         }
         val target = app
@@ -215,6 +237,13 @@ object AppLink {
         } catch (_: RemoteException) {
         }
         if (connected) tellDesktop()
+    }
+
+    /** Which kind of computer is connected ("mac", "pc"), or "computers" for several. */
+    fun desktopChanged(kind: String) {
+        if (kind == desktop) return
+        desktop = kind
+        if (macConnected()) tellDesktop()
     }
 
     private fun tellDesktop() {

@@ -33,6 +33,8 @@ object CameraStream {
     private const val KBPS = 8_000
 
     private val open = HashSet<DisplayWire.Conn>() // under its own lock
+    /** Whose each stream is (computer tokens), under the same lock: one computer at a time. */
+    private val owners = HashMap<DisplayWire.Conn, String>()
     /** The camera turned on (true) or off: the phone's in-use notification says so. Set by Main. */
     var onChanged: (Boolean) -> Unit = {}
     val isOn get() = synchronized(open) { open.isNotEmpty() }
@@ -41,16 +43,25 @@ object CameraStream {
     /** After the phone's Stop, no camera for a while, whatever a Mac asks (uptime ms). */
     @Volatile private var refusedUntil = 0L
 
-    fun attach(conn: DisplayWire.Conn, canStart: Boolean) {
+    fun attach(conn: DisplayWire.Conn, canStart: Boolean, token: String) {
         if (!canStart) { Log.d("camera: refused, the phone app isn't running to show it"); return conn.close() }
         // Checked and registered together (Stop takes the same lock), so a Stop racing this still wins.
+        // Another computer's camera stops: one computer at a time.
+        var others = emptyList<DisplayWire.Conn>()
         val first = synchronized(open) {
-            if (android.os.SystemClock.uptimeMillis() < refusedUntil) null else { open.add(conn); open.size == 1 }
+            if (android.os.SystemClock.uptimeMillis() < refusedUntil) null else {
+                others = owners.filterValues { it != token }.keys.toList()
+                open.add(conn)
+                owners[conn] = token
+                open.size == 1
+            }
         } ?: run { Log.d("camera: refused, stopped on the phone"); return conn.close() }
+        if (others.isNotEmpty()) Log.d("camera: moving to another computer")
+        others.forEach { it.close() }
         if (first) onChanged(true)
         Thread({
             try { run(conn) } catch (e: Exception) { Log.d("camera: failed: $e"); conn.close() } finally {
-                val last = synchronized(open) { open.remove(conn); open.isEmpty() }
+                val last = synchronized(open) { open.remove(conn); owners.remove(conn); open.isEmpty() }
                 if (last) onChanged(false)
             }
         }, "camera").start()
@@ -58,6 +69,9 @@ object CameraStream {
 
     /** The Mac that opened it went, or another took the phone: the camera turns off. */
     fun stopAll() = synchronized(open) { open.toList() }.forEach { it.close() }
+
+    /** Computer [token] went (or lost the phone): its camera streams end. */
+    fun stopFor(token: String) = synchronized(open) { owners.filterValues { it == token }.keys.toList() }.forEach { it.close() }
 
     /** The phone's Stop: off, and refused for 30 s (the Mac waits for the app to start it anew). */
     fun stoppedOnPhone() = synchronized(open) {

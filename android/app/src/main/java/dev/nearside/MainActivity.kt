@@ -146,7 +146,7 @@ class MainActivity : Activity() {
             "On, so your ${Desktop.name(this@MainActivity)} can reach this phone over Wi-Fi.",
             if (wireless == null) "Shown once your ${Desktop.name(this@MainActivity)} has connected." else "Off. Your ${Desktop.name(this@MainActivity)} reconnects over USB, or turn it on in Developer options.")
         row("Linked to the helper", linked,
-            "Your ${Desktop.name(this@MainActivity)}'s helper is running on this phone.", "It starts when your ${Desktop.name(this@MainActivity)} connects.")
+            "The helper started by your ${Desktop.name(this@MainActivity)} is running on this phone.", "It starts when your ${Desktop.name(this@MainActivity)} connects.")
         row("Notifications", NotificationMirror.instance != null,
             "Your notifications show on your ${Desktop.name(this@MainActivity)}.", "Allow notification access so they can.",
             action = "Allow" to { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) })

@@ -13,10 +13,8 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
-import java.io.Writer
 import java.security.MessageDigest
 import java.security.SecureRandom
-import java.util.concurrent.Executors
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 import kotlin.system.exitProcess
@@ -39,11 +37,8 @@ object Main {
     val SOCKET_NAME = dev.nearside.Ids.HELPER
     private const val SHELL_UID = 2000
 
-    private val io = Executors.newSingleThreadExecutor()
-    @Volatile private var client: Writer? = null
-    /** The Mac using the phone now (see [serve]): its id, name and socket. */
-    private class Owner(val id: String, val name: String, val token: String, val socket: LocalSocket, val writer: Writer)
-    @Volatile private var owner: Owner? = null
+    /** Takeovers and joins, one at a time. */
+    private val joinLock = Any()
     /** The Mac's last clip and when it was set here: its echo (Android fires twice) isn't sent back. */
     @Volatile private var lastSetByMac: String? = null
     @Volatile private var lastSetByMacAt = 0L
@@ -118,6 +113,7 @@ object Main {
         // show that: no app link (no notification) means no new sessions, and a relink re-posts it.
         displays = DisplayServer(canNotify = { AppLink.isLinked }) { _ -> sendInUse() }
             .also { it.start() } // the app list and the system-bars host start when first needed
+        displays.computerName = { token -> Computers.byToken(token)?.name }
         dev.nearside.helper.display.CameraStream.onChanged = { sendInUse() }
         AppLink.stopApps = { // the phone's Stop: everything the Mac uses on it
             displays.closeAll()
@@ -140,10 +136,11 @@ object Main {
         AppLink.computerApps = { displays.apps() }
         AppLink.closeComputerApp = { display, pkg -> displays.closeApp(display, pkg) }
 
-        AppLink.toMac = { msg -> client != null && send(msg) }
-        AppLink.macConnected = { client != null }
-        Calls.toMac = { msg -> client != null && send(msg) }
-        Calls.macConnected = { client != null }
+        AppLink.toMac = { msg -> Computers.fromApp(msg) }
+        AppLink.macConnected = { Computers.all.isNotEmpty() }
+        AppLink.computers = { Computers.all.map { it.id to it.name } }
+        Calls.toMac = { msg -> Computers.broadcast(msg) }
+        Calls.macConnected = { Computers.all.isNotEmpty() }
         AppLink.start()
 
         Thread({ acceptLoop(server, token, clipboard, main) }, "accept").start()
@@ -172,16 +169,18 @@ object Main {
      * The Mac sends nothing sensitive until it has verified our proof, so an app squatting
      * our socket name learns nothing.
      *
-     * One Mac at a time. Another Mac connecting takes the phone over: the first one's app
-     * windows close (their apps go back to the phone) and it's told {"t":"taken-over","by"}. A
-     * Mac that was taken over connects "passive": then it's only answered {"t":"busy","by"}
-     * while another Mac has the phone, so two Macs never take it from each other in turn.
+     * One Mac at a time, unless the phone is shared (see [Computers.shared]). Not shared, another
+     * Mac connecting takes the phone over: the first one's app windows close (their apps go back
+     * to the phone) and it's told {"t":"taken-over","by"}. A Mac that was taken over connects
+     * "passive": then it's only answered {"t":"busy","by"} while another Mac has the phone, so
+     * two Macs never take it from each other in turn. Shared, every Mac joins the others.
      */
     private fun serve(socket: LocalSocket, starterToken: String, clipboard: ClipboardManager, main: Handler) {
         val macId: String
         val macName: String
         val desktopKind: String
         val token: String
+        val passive: Boolean
         try {
             socket.soTimeout = 5000
             val out = socket.outputStream
@@ -208,30 +207,7 @@ object Main {
                 return
             }
             socket.soTimeout = 0
-            val current = owner
-            if (current != null && current.id != macId) {
-                if (hello.optBoolean("passive")) { // waiting for the phone to be free
-                    out.write("${JSONObject().put("t", "busy").put("by", current.name)}\n".toByteArray())
-                    out.flush()
-                    socket.close()
-                    return
-                }
-                Log.d("Mac \"$macName\" takes the phone over from \"${current.name}\"")
-                io.execute { // after anything still queued for it
-                    runCatching {
-                        current.writer.write("${JSONObject().put("t", "taken-over").put("by", macName)}\n")
-                        current.writer.flush()
-                    }
-                    // Shut down first: a close alone doesn't wake its reader thread.
-                    runCatching { current.socket.shutdownInput() }
-                    runCatching { current.socket.shutdownOutput() }
-                    runCatching { current.socket.close() }
-                }
-                displays.closeAll() // its windows' apps go back to the phone
-                displays.dropTickets(current.token)
-                dev.nearside.helper.CallAudio.stop()
-                dev.nearside.helper.display.CameraStream.stopAll()
-            }
+            passive = hello.optBoolean("passive")
         } catch (e: Exception) {
             Log.d("Mac hello refused: ${e.message}")
             runCatching { socket.close() }
@@ -239,57 +215,126 @@ object Main {
         }
 
         val writer = socket.outputStream.bufferedWriter()
-        owner = Owner(macId, macName, token, socket, writer)
-        client = writer // one Mac at a time; the newest wins
-        Log.d("Mac connected (\"$macName\")")
-        send(JSONObject().put("t", "hello").put("sdk", android.os.Build.VERSION.SDK_INT))
-        send(JSONObject().put("t", "app").put("linked", AppLink.isLinked))
-        AppLink.desktop = desktopKind
-        AppLink.macConnectionChanged(true)
-        Calls.macConnectionChanged(true)
+        val computer = Computers.Computer(macId, macName, desktopKind, token, socket, writer)
+        val first = synchronized(joinLock) {
+            // The same computer again, before its old link was noticed gone: the new one replaces it.
+            Computers.all.filter { it.id == macId }.forEach { old ->
+                Computers.all.remove(old)
+                Computers.hangUp(old)
+            }
+            val others = Computers.all.toList()
+            if (others.isNotEmpty() && !Computers.shared) {
+                if (passive) { // waiting for the phone to be free
+                    runCatching {
+                        writer.write("${JSONObject().put("t", "busy").put("by", others.first().name)}\n")
+                        writer.flush()
+                    }
+                    runCatching { socket.close() }
+                    return
+                }
+                Log.d("Mac \"$macName\" takes the phone over from ${others.joinToString { "\"${it.name}\"" }}")
+                takeOver(others, macName)
+            }
+            Computers.all.add(computer)
+            Computers.all.size == 1
+        }
+        Log.d("Mac connected (\"$macName\"${if (first) "" else ", alongside ${Computers.all.size - 1} other computer(s)"})")
+        Computers.sendTo(computer, JSONObject().put("t", "hello").put("sdk", android.os.Build.VERSION.SDK_INT).put("shared", Computers.shared))
+        Computers.sendTo(computer, JSONObject().put("t", "app").put("linked", AppLink.isLinked))
+        Computers.tellWhoIsConnected()
+        if (first) {
+            AppLink.macConnectionChanged(true)
+            Calls.macConnectionChanged(true)
+        } else {
+            Computers.joined(computer)
+        }
         try {
             socket.inputStream.bufferedReader().forEachLine { line ->
                 val msg = runCatching { JSONObject(line) }.getOrNull() ?: return@forEachLine
-                val type = msg.optString("t")
-                if (type.startsWith("display-")) {
-                    handleDisplay(msg, token)
-                } else if (type == "call-place" || type == "call-mute") {
-                    Calls.handle(msg)
-                } else if (type != "clip") {
-                    AppLink.deliver(msg) // everything else is for the app's features
-                } else {
-                    val text = msg.optString("text")
-                    Log.d("set clip from Mac (${text.length} chars, ${System.currentTimeMillis() - msg.optLong("ts")} ms)")
-                    main.post {
-                        lastSetByMac = text
-                        lastSetByMacAt = System.currentTimeMillis()
-                        clipboard.setPrimaryClip(ClipData.newPlainText("Nearside", text))
-                        dev.nearside.helper.display.PhoneDevice.setClipEverywhere(text)
+                when (val type = msg.optString("t")) {
+                    "call-place", "call-mute" -> Calls.handle(msg)
+                    "set-shared" -> setShared(computer, msg.optBoolean("on"))
+                    "notif-filter" -> Computers.filterChanged(computer,
+                        msg.optJSONArray("muted")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotEmpty() }.toSet() }.orEmpty())
+                    "photos-watch" -> Computers.photosWatch(computer, msg.optBoolean("on"))
+                    "clip" -> {
+                        val text = msg.optString("text")
+                        Log.d("set clip from Mac (${text.length} chars, ${System.currentTimeMillis() - msg.optLong("ts")} ms)")
+                        main.post {
+                            lastSetByMac = text
+                            lastSetByMacAt = System.currentTimeMillis()
+                            clipboard.setPrimaryClip(ClipData.newPlainText("Nearside", text))
+                            dev.nearside.helper.display.PhoneDevice.setClipEverywhere(text)
+                        }
+                        // One clipboard for the phone and every computer.
+                        val passOn = JSONObject().put("t", "clip").put("text", text).put("ts", msg.optLong("ts", System.currentTimeMillis()))
+                        Computers.all.filter { it !== computer }.forEach { Computers.sendTo(it, passOn) }
                     }
+                    else -> if (type.startsWith("display-")) handleDisplay(msg, computer)
+                        else AppLink.deliver(msg.put("from", computer.id)) // the app's features; it answers "to" us
                 }
             }
         } catch (_: IOException) {
         } finally {
-            // The call's sound and the camera are this Mac's: they don't outlive its link, however
-            // it ended (a failed write may already have cleared `client`).
-            if (owner?.writer === writer || client === writer) {
-                CallAudio.stop()
-                dev.nearside.helper.display.CameraStream.stopAll()
+            val wasConnected = synchronized(joinLock) { Computers.all.remove(computer) }
+            // The call's sound, the camera and window tickets are this computer's: they don't
+            // outlive its link (unless it's connected again on a newer one).
+            if (Computers.byToken(token) == null) {
+                CallAudio.stopFor(token)
+                dev.nearside.helper.display.CameraStream.stopFor(token)
                 displays.dropTickets(token)
             }
-            if (client === writer) {
-                client = null
-                AppLink.macConnectionChanged(false)
-                Calls.macConnectionChanged(false)
+            if (wasConnected) {
+                Computers.left(computer)
+                if (Computers.all.isEmpty()) {
+                    Computers.forget()
+                    AppLink.macConnectionChanged(false)
+                    Calls.macConnectionChanged(false)
+                } else {
+                    Computers.refilter()
+                    Computers.tellWhoIsConnected()
+                }
             }
-            if (owner?.writer === writer) owner = null
             runCatching { socket.close() }
-            Log.d("Mac disconnected")
+            Log.d("Mac disconnected (\"$macName\")")
         }
     }
 
+    /**
+     * [victims] lose the phone to [byName]: they're told, their windows close (the apps go back to
+     * the phone), and their call sound and camera stop. Under [joinLock].
+     */
+    private fun takeOver(victims: List<Computers.Computer>, byName: String) {
+        for (v in victims) {
+            Computers.all.remove(v)
+            Computers.hangUp(v, JSONObject().put("t", "taken-over").put("by", byName))
+            displays.closeFor(v.token)
+            displays.dropTickets(v.token)
+            CallAudio.stopFor(v.token)
+            dev.nearside.helper.display.CameraStream.stopFor(v.token)
+        }
+    }
+
+    /**
+     * A computer turned sharing on or off for the whole phone. Off with others connected: the one
+     * that turned it off keeps the phone; the others are taken over, as by a new connection.
+     */
+    private fun setShared(computer: Computers.Computer, on: Boolean) {
+        synchronized(joinLock) {
+            Computers.setShared(on)
+            if (on) return
+            val others = Computers.all.filter { it !== computer }
+            if (others.isEmpty()) return
+            takeOver(others, computer.name)
+        }
+        Computers.refilter()
+        Computers.tellWhoIsConnected()
+    }
+
     /** Phone-apps requests on the control link (the streams themselves use nearside-display). */
-    private fun handleDisplay(msg: JSONObject, token: String) {
+    private fun handleDisplay(msg: JSONObject, computer: Computers.Computer) {
+        val token = computer.token
+        fun send(reply: JSONObject) = Computers.sendTo(computer, reply)
         when (msg.optString("t")) {
             "display-ticket" -> send(JSONObject().put("t", "display-ticket").put("req", msg.opt("req"))
                 .put("ticket", displays.issueTicket(token) ?: JSONObject.NULL))
@@ -325,19 +370,8 @@ object Main {
             .put("camera", dev.nearside.helper.display.CameraStream.isOn))
     }
 
-    private fun send(msg: JSONObject): Boolean {
-        val w = client ?: return false
-        io.execute {
-            try {
-                w.write(msg.toString())
-                w.write("\n")
-                w.flush()
-            } catch (_: IOException) {
-                if (client === w) client = null
-            }
-        }
-        return true
-    }
+    /** To every connected computer. */
+    private fun send(msg: JSONObject): Boolean = Computers.broadcast(msg)
 
     private fun hmacHex(key: String, message: String): String {
         val mac = Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(key.toByteArray(), "HmacSHA256")) }

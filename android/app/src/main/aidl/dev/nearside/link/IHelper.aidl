@@ -30,4 +30,8 @@ interface IHelper {
     String computerApps(String guest);
     /** Ends [pkg]'s use of the computer window on [displayId]: it goes back to the phone, behind. */
     boolean closeComputerApp(int displayId, String pkg);
+    /** The connected computers, as a JSON array of {"id", "name"} (several while the phone is shared). */
+    String computers();
+    /** As sendFile, to computer [to] (an id from computers()); empty: to every one connected. */
+    boolean sendFileTo(String name, in ParcelFileDescriptor fd, String to);
 }

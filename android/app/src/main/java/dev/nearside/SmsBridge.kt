@@ -62,7 +62,7 @@ object SmsBridge {
                     else -> null
                 }
             }.getOrElse { JSONObject().put("t", "sms-error").put("req", req).put("reason", it.message ?: "failed") }
-            reply?.let(HelperConnection::send)
+            reply?.let { HelperConnection.reply(msg, it) }
         }
     }
 

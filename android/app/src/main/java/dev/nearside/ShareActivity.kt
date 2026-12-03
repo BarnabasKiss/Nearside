@@ -1,35 +1,59 @@
 package dev.nearside
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.widget.Toast
 import dev.nearside.link.HelperConnection
+import org.json.JSONArray
 
-/** "Send to computer" in the share sheet. No UI: hands the files to the helper and closes. */
+/**
+ * "Send to computer" in the share sheet: hands the files to the helper and closes. With several
+ * computers connected (the phone is shared), it asks which one first, or all of them.
+ */
 class ShareActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val uris = sharedUris(intent).filter(::isForeign)
         val helper = HelperConnection.helper
-        val message = when {
-            uris.isEmpty() -> "Nothing to send"
-            helper == null || !HelperConnection.macConnected -> "Your ${Desktop.name(this)} isn't connected"
-            else -> {
-                val sent = uris.count { uri ->
-                    runCatching {
-                        contentResolver.openFileDescriptor(uri, "r")?.use { fd -> helper.sendFile(displayName(uri), fd) } == true
-                    }.onFailure { android.util.Log.w("Nearside", "can't send $uri: $it") }.getOrDefault(false)
-                }
-                when (sent) {
-                    0 -> "Couldn't send to your ${Desktop.name(this)}"
-                    1 -> "Sending to your ${Desktop.name(this)}…"
-                    else -> "Sending $sent files to your ${Desktop.name(this)}…"
-                }
+        if (uris.isEmpty()) return done("Nothing to send")
+        if (helper == null || !HelperConnection.macConnected) return done("Your ${Desktop.name(this)} isn't connected")
+        val computers = runCatching {
+            val list = JSONArray(helper.computers())
+            (0 until list.length()).map { list.getJSONObject(it).let { c -> c.optString("id") to c.optString("name") } }
+        }.getOrDefault(emptyList())
+        if (computers.size < 2) return send(uris, "", null)
+        val names = computers.map { it.second } + "All of them"
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(if (uris.size == 1) "Send to" else "Send ${uris.size} files to")
+            .setItems(names.toTypedArray()) { _, which ->
+                val chosen = computers.getOrNull(which)
+                send(uris, chosen?.first ?: "", chosen?.second)
             }
+            .setOnCancelListener { finish() }
+            .show()
+    }
+
+    /** Sends to computer [to] (named [name]), or with [to] empty to every connected one. */
+    private fun send(uris: List<Uri>, to: String, name: String?) {
+        val helper = HelperConnection.helper ?: return done("Your ${Desktop.name(this)} isn't connected")
+        val where = name ?: "your ${Desktop.name(this)}"
+        val sent = uris.count { uri ->
+            runCatching {
+                contentResolver.openFileDescriptor(uri, "r")?.use { fd -> helper.sendFileTo(displayName(uri), fd, to) } == true
+            }.onFailure { android.util.Log.w("Nearside", "can't send $uri: $it") }.getOrDefault(false)
         }
+        done(when (sent) {
+            0 -> "Couldn't send to $where"
+            1 -> "Sending to $where…"
+            else -> "Sending $sent files to $where…"
+        })
+    }
+
+    private fun done(message: String) {
         android.util.Log.i("Nearside", "share: $message")
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
         finish()

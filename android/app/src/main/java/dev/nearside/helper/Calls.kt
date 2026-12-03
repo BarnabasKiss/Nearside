@@ -66,6 +66,16 @@ object Calls {
         }.onFailure { Log.d("call state unavailable: ${it.cause ?: it}") }
     }
 
+    /** A computer joining others: who's ringing (if anyone) and whether the call is muted. */
+    fun replayTo(send: (JSONObject) -> Unit) = Handler(Looper.getMainLooper()).post {
+        ringing?.let { number ->
+            send(JSONObject().put("t", "call-number").put("number", number)
+                .put("dialer", runCatching { telecom?.defaultDialerPackage }.getOrNull() ?: JSONObject.NULL))
+        }
+        send(JSONObject().put("t", "call-muted")
+            .put("on", if (CallAudio.active) mutedByMac else runCatching { audio!!.isMicrophoneMute }.getOrDefault(mutedByMac)))
+    }
+
     /**
      * The Mac went away with the call muted: unmuting now would let the other side hear you
      * without warning. Keep it until nothing on the phone is in a call (cellular or VoIP).

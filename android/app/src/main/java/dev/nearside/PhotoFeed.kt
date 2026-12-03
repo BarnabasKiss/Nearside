@@ -40,7 +40,7 @@ object PhotoFeed {
             "photos-watch" -> if (msg.optBoolean("on")) watch(context) else stop(context)
             "photos-thumbs" -> {
                 val ids = msg.optJSONArray("ids") ?: JSONArray()
-                for (i in 0 until minOf(ids.length(), COUNT)) thumbnail(context, ids.optLong(i))
+                for (i in 0 until minOf(ids.length(), COUNT)) thumbnail(context, ids.optLong(i), msg)
             }
         }
     }
@@ -109,13 +109,14 @@ object PhotoFeed {
         HelperConnection.send(JSONObject().put("t", "photos").put("items", items))
     }
 
-    private fun thumbnail(context: Context, id: Long) {
+    /** [request]: the computer's ask; the thumbnail goes back to that computer only. */
+    private fun thumbnail(context: Context, id: Long, request: JSONObject) {
         if (!allowed(context)) return
         val jpeg = runCatching {
             val bitmap = context.contentResolver.loadThumbnail(ContentUris.withAppendedId(collection, id), Size(THUMB_PX, THUMB_PX), null)
             ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
         }.onFailure { android.util.Log.i("Nearside", "photos: no thumbnail for $id: $it") }.getOrNull() ?: return
-        if (!HelperConnection.send(JSONObject().put("t", "photo-thumb").put("id", id)
+        if (!HelperConnection.reply(request, JSONObject().put("t", "photo-thumb").put("id", id)
             .put("jpeg", Base64.encodeToString(jpeg, Base64.NO_WRAP)))) {
             android.util.Log.i("Nearside", "photos: thumbnail $id (${jpeg.size} bytes) not sent")
         }

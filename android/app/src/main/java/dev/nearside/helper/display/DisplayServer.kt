@@ -77,6 +77,8 @@ object DisplayWire {
     const val VIS_FOCUSED = 0; const val VIS_HIDDEN = 1; const val VIS_VISIBLE = 2
     const val MOUSE_HOVER = 0; const val MOUSE_EXIT = 1; const val MOUSE_SECONDARY_DOWN = 2; const val MOUSE_SECONDARY_UP = 3
     const val GONE_EXITED = 0; const val GONE_MOVED = 1
+    /** Moved into another computer's window; the reason is followed by that computer's name (UTF-8). */
+    const val GONE_TO_COMPUTER = 2
     const val ERR_NOT_FOUND = 1; const val ERR_LAUNCH = 2; const val ERR_NO_SESSION = 3; const val ERR_BUSY = 4
     const val VERSION = 2
     /** Video codec, in OPEN and CAMERA_OPEN: the Mac asks for HEVC; a PC may ask for H.264 (it decodes everywhere). */
@@ -293,9 +295,9 @@ class DisplayServer(
             // Mac sends input or trusts any video: HMAC over the same values, server-labelled.
             conn.send(DisplayWire.HELLO, hmac(t.token, "nearside-display-server:$role:$sid:$ticket"))
             when (role) {
-                DisplayWire.ROLE_CONTROL -> control(conn, sid)
-                DisplayWire.ROLE_CALL -> { conn.setTimeout(0); dev.nearside.helper.CallAudio.attach(conn) }
-                DisplayWire.ROLE_CAMERA -> CameraStream.attach(conn, canStart = canNotify())
+                DisplayWire.ROLE_CONTROL -> control(conn, sid, t.token)
+                DisplayWire.ROLE_CALL -> { conn.setTimeout(0); dev.nearside.helper.CallAudio.attach(conn, t.token) }
+                DisplayWire.ROLE_CAMERA -> CameraStream.attach(conn, canStart = canNotify(), token = t.token)
                 DisplayWire.ROLE_VIDEO, DisplayWire.ROLE_AUDIO -> {
                     // The control stream's OPEN may still be starting the session.
                     var session = sessions[sid]
@@ -312,7 +314,8 @@ class DisplayServer(
         }
     }
 
-    private fun control(conn: DisplayWire.Conn, sid: String) {
+    /** [token]: the computer opening or resuming the window (see [DisplaySession.owner]). */
+    private fun control(conn: DisplayWire.Conn, sid: String, token: String) {
         val (type, body) = conn.read() ?: return conn.close()
         // The Mac pings at least every 5 s: 15 s of silence means it's gone (it may have vanished
         // without closing anything: Wi-Fi off, asleep), and the session's grace period starts.
@@ -338,9 +341,12 @@ class DisplayServer(
                 // One phone window: our home screen is a single task, and a second window (or one
                 // left waiting for a Mac that went) would pull it back and forth between displays.
                 if (open.target == DisplayWire.HOME_TARGET) {
-                    sessions.values.filter { it.isHome }.forEach { it.close(toPhone = true) }
+                    sessions.values.filter { it.isHome }.forEach { home ->
+                        if (home.owner != token) home.movedTo(computerName(token))
+                        home.close(toPhone = true)
+                    }
                 }
-                val session = DisplaySession(sid, this, open)
+                val session = DisplaySession(sid, this, open, token)
                 sessions[sid] = session
                 TaskEvents.listen(true)
                 watchdog(true)
@@ -412,6 +418,15 @@ class DisplayServer(
 
     /** Ends every session, apps back to the phone (the phone's "Stop" button, or a new Mac). */
     fun closeAll() = sessions.values.toList().forEach { it.close(toPhone = true) }
+
+    /** Computer [token]'s windows close (it went, or lost the phone): their apps go back to the phone. */
+    fun closeFor(token: String) = sessions.values.filter { it.owner == token }.forEach { it.close(toPhone = true) }
+
+    /** A computer's name by its token (set by Main): where a window's app went. */
+    var computerName: (String) -> String? = { null }
+
+    /** The computer whose window shows display [displayId], if any. */
+    fun ownerOf(displayId: Int): String? = sessions.values.firstOrNull { it.displayId == displayId && !it.isClosed }?.owner
 
     private fun hmac(token: String, message: String): ByteArray =
         Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(token.toByteArray(), "HmacSHA256")) }
