@@ -37,6 +37,16 @@ public sealed class SettingsWindow : Window
         Title = "Ring on this PC",
         Text = "A soft ring while a call comes in.",
     };
+    private readonly Choice nowPlaying = new()
+    {
+        Title = "Now playing",
+        Text = "What's playing on the phone, in the panel, with play, pause and skip.",
+    };
+    private readonly Choice mediaKeys = new()
+    {
+        Title = "Use this PC's media keys and media controls",
+        Text = "While your phone plays, the play and skip keys and Windows' media controls control it. A minute after it stops, they're this PC's again.",
+    };
     private readonly Choice screenshots = new()
     {
         Title = "New phone screenshots go to this PC",
@@ -127,6 +137,8 @@ public sealed class SettingsWindow : Window
         texts.Toggled += on => EngineHost.Command("set", new { key = "textMessages", value = on });
         calls.Toggled += on => EngineHost.Command("set", new { key = "showCalls", value = on });
         ring.Toggled += on => EngineHost.Command("set", new { key = "ringHere", value = on });
+        nowPlaying.Toggled += on => EngineHost.Command("set", new { key = "mediaControls", value = on });
+        mediaKeys.Toggled += on => EngineHost.Command("set", new { key = "mediaKeys", value = on });
         screenshots.Toggled += on => EngineHost.Command("set", new { key = "screenshotsToPC", value = on });
         recentPhotos.Toggled += on => EngineHost.Command("set", new { key = "recentPhotos", value = on });
         screenshotsToPhone.Toggled += on => EngineHost.Command("set", new { key = "screenshotsToPhone", value = on });
@@ -204,6 +216,7 @@ public sealed class SettingsWindow : Window
         page.Children.Add(recentPhotos);
         page.Children.Add(texts);
         page.Children.Add(calls);
+        page.Children.Add(nowPlaying);
         page.Children.Add(new TextBlock
         {
             Text = "Turned off, a feature leaves the panel and nothing of it crosses between your devices.",
@@ -214,6 +227,8 @@ public sealed class SettingsWindow : Window
         page.Children.Add(Row("Clicking a notification opens it", "Either way, “Open on PC” in a notification opens it in a window here.", notificationClick));
         page.Children.Add(Header("Calls"));
         page.Children.Add(ring);
+        page.Children.Add(Header("Now playing"));
+        page.Children.Add(mediaKeys);
         page.Children.Add(Header("Screenshots"));
         page.Children.Add(screenshots);
         page.Children.Add(screenshotsToPhone);
@@ -281,6 +296,9 @@ public sealed class SettingsWindow : Window
         recentPhotos.IsOn = s.Settings.RecentPhotos;
         screenshotsToPhone.IsOn = s.Settings.ScreenshotsToPhone;
         battery.IsOn = s.Settings.LowBatteryAlert;
+        nowPlaying.IsOn = s.Settings.MediaControls;
+        mediaKeys.IsOn = s.Settings.MediaKeys;
+        mediaKeys.CanChange = s.Settings.MediaControls;
         startup.IsOn = Startup.IsOn;
         var limit = Array.IndexOf(Limits, s.Settings.HistoryLimit);
         if (limit >= 0 && historyLimit.SelectedIndex != limit) historyLimit.SelectedIndex = limit;

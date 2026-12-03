@@ -227,6 +227,29 @@ public final class SyncEngine {
     /// Calls on the phone (from its call notifications, so they need notification mirroring).
     public let calls = PhoneCalls()
 
+    /// What's playing on the phone, with its controls.
+    public let media = PhoneMedia()
+
+    /// Show what's playing on the phone (the panel's Now Playing).
+    public var mediaControls: Bool {
+        didSet {
+            defaults.set(mediaControls, forKey: "mediaControls")
+            if !mediaControls { media.clear() }
+            sendMediaWatch()
+        }
+    }
+
+    /// While the phone plays, the computer's own media controls and keys control it (Control
+    /// Center and the play key on a Mac, the media overlay on Windows). The apps do that part.
+    public var mediaKeys: Bool {
+        didSet { defaults.set(mediaKeys, forKey: "mediaKeys") }
+    }
+
+    private func sendMediaWatch() {
+        guard state == .connected else { return }
+        link.send(["t": "media-watch", "on": mediaControls])
+    }
+
     /// Show incoming calls on the Mac, with Answer and Decline.
     public var showCalls: Bool {
         didSet {
@@ -398,6 +421,8 @@ public final class SyncEngine {
 
     /// The phone's "Stop" on its apps-open notification: close every phone-app window.
     public var onPhoneAppsStop: (() -> Void)?
+    /// A web link shared from the phone (http or https only, see `SharedText`): open it here.
+    public var onOpenLink: ((URL) -> Void)?
     /// A phone notification to open in a Mac window: (key, package, app name).
     public var onOpenNotificationOnMac: ((String, String, String) -> Void)?
 
@@ -420,6 +445,8 @@ public final class SyncEngine {
         screenshotsToPhone = defaults.bool(forKey: "screenshotsToPhone")
         showCalls = defaults.object(forKey: "showCalls") as? Bool ?? true
         ringOnMac = defaults.object(forKey: "ringOnMac") as? Bool ?? true
+        mediaControls = defaults.object(forKey: "mediaControls") as? Bool ?? true
+        mediaKeys = defaults.object(forKey: "mediaKeys") as? Bool ?? true
         // Set up = completed the pairing flow, which is the only place a phone (its serial and
         // its key) gets pinned. A setup from before key pinning has no key: it pairs once more.
         let paired = defaults.bool(forKey: "setupComplete") && defaults.string(forKey: "phoneSerial") != nil
@@ -474,6 +501,7 @@ public final class SyncEngine {
         try? FileManager.default.removeItem(at: Self.photoCache)
         photos.send = { [weak self] in self?.link.send($0) }
         calls.send = { [weak self] in self?.link.send($0) }
+        media.send = { [weak self] in self?.link.send($0) }
         calls.onAudioRoute = { [weak self] in self?.routeCallAudio(toMac: $0) }
         photos.onNewScreenshot = { [weak self] in self?.receiveScreenshot($0) }
         if screenshotsToMac { photos.setWatching("screenshots", true) }
@@ -483,6 +511,7 @@ public final class SyncEngine {
             guard let self, state == .connected else { return }
             photos.connectionLost()
             calls.connectionLost()
+            media.clear()
             state = .searching
             appLinked = false
             phoneStatus = nil // sent again when the phone is back
@@ -735,6 +764,7 @@ public final class SyncEngine {
             // On every connection, so a setting changed while the phone was away reaches it.
             applyPhotoAccess()
             sendNotificationFilter() // this computer's muted apps (the phone keeps the last list)
+            if mediaControls { sendMediaWatch() }
             guard !grantsApplied else {
                 // Texts may have changed while the phone was away (its observer only reports to a Mac).
                 if textMessages, messages.isOpen { messages.refresh() }
@@ -763,6 +793,24 @@ public final class SyncEngine {
             if recentPhotos || screenshotsToMac { photos.handle(message) }
         case "call", "call-ended", "call-number", "call-muted":
             if showCalls, mirrorNotifications { calls.handle(message) }
+        case "media":
+            if mediaControls { media.handle(message) }
+        case "shared-text":
+            // Sent on purpose from the phone's share sheet: a link opens, other text is ready to
+            // paste (even with clipboard sync off).
+            guard state == .connected, !demoContent, let text = message["text"] as? String,
+                  !text.isEmpty, text.count <= 100_000 else { return }
+            if let url = SharedText.link(in: text) {
+                connectionLog.notice("a link shared from the phone; opening it")
+                onOpenLink?(url)
+                return
+            }
+            receivedClip = (text, Date()) // not sent back as a copy made here
+            pasteboard.write(text)
+            let item = history.add(text, source: .android)
+            unseenIDs.insert(item.id)
+            persist()
+            onArrival?(item)
         case "phone-status":
             guard let status = PhoneStatus(message: message) else { return }
             phoneStatus = status

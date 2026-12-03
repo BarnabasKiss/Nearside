@@ -181,7 +181,8 @@
                 </InfoBar>
             </StackPanel>
 
-            <ItemsControl x:Name="TransferList" Grid.Row="1" Margin="10,8,10,0">
+            <StackPanel Grid.Row="1">
+            <ItemsControl x:Name="TransferList" Margin="10,8,10,0">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="local:TransferRow">
                         <Grid Padding="10,8" Margin="0,0,0,4" ColumnSpacing="10" CornerRadius="6"
@@ -209,6 +210,48 @@
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+
+            <!-- What's playing on the phone: click the cover or title to open its app here. -->
+            <Grid x:Name="MediaRow" Padding="8,8,10,0" ColumnSpacing="6" Visibility="Collapsed">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Button x:Name="MediaOpen" Style="{ThemeResource SubtleButtonStyle}" Padding="4" Click="OnMediaOpen"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
+                    <Grid ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Width="36" Height="36" CornerRadius="6" Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                            <Grid>
+                                <FontIcon Glyph="&#xE8D6;" FontSize="14" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <Image x:Name="MediaArtImage" Stretch="UniformToFill" />
+                            </Grid>
+                        </Border>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock x:Name="MediaTitle" FontSize="12.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="MediaSubtitle" FontSize="11" TextTrimming="CharacterEllipsis"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                    </Grid>
+                </Button>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                    <Button x:Name="MediaPrev" Style="{ThemeResource SubtleButtonStyle}" Click="OnMediaPrev"
+                            ToolTipService.ToolTip="Previous" AutomationProperties.Name="Previous">
+                        <FontIcon Glyph="&#xE892;" FontSize="12" />
+                    </Button>
+                    <Button x:Name="MediaPlay" Style="{ThemeResource SubtleButtonStyle}" Click="OnMediaPlay">
+                        <FontIcon x:Name="MediaPlayIcon" Glyph="&#xE768;" FontSize="15" />
+                    </Button>
+                    <Button x:Name="MediaNext" Style="{ThemeResource SubtleButtonStyle}" Click="OnMediaNext"
+                            ToolTipService.ToolTip="Next" AutomationProperties.Name="Next">
+                        <FontIcon Glyph="&#xE893;" FontSize="12" />
+                    </Button>
+                </StackPanel>
+            </Grid>
+            </StackPanel>
 
             <ScrollViewer x:Name="PhotoScroller" Grid.Row="2" Margin="0,8,0,0" Visibility="Collapsed"
                           HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" HorizontalScrollMode="Enabled" VerticalScrollMode="Disabled">

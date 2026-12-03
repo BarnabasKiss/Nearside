@@ -104,6 +104,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         engine.onArrival = { [weak engine] item in
             toast.show(item, from: engine?.phoneName ?? "Phone")
         }
+        // A link shared from the phone (http or https only): in the default browser.
+        engine.onOpenLink = { url in NSWorkspace.shared.open(url) }
         engine.start()
         self.engine = engine
         statusItem = StatusItemController(engine: engine)
@@ -187,7 +189,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             RingingCard(engine: engine, key: "demo", onResize: {})
             InCallCard(engine: engine, key: "demo2")
         }.padding(20)), NSSize(width: 400, height: 200))
-        default: (AnyView(PanelView(engine: engine, openMessages: {}, openSetup: {}, openApps: {})), NSSize(width: 380, height: 540))
+        default: (AnyView(PanelView(engine: engine, openMessages: {}, openSetup: {}, openApps: {}, openApp: { _ in })),NSSize(width: 380, height: 540))
         }
         let dark = env["NEARSIDE_TEST_DARK"] == "1"
         // NEARSIDE_TEST_DEMO=1: sample notifications, clips and photos (nothing of yours), and
@@ -329,6 +331,7 @@ final class StatusItemController: NSObject {
     private lazy var setupWindow = SetupWindowController(engine: engine)
     private(set) lazy var phoneApps = PhoneWindowManager(engine: engine)
     private var callPanel: CallPanelController?
+    private var nowPlaying: MacNowPlaying?
 
     init(engine: SyncEngine) {
         self.engine = engine
@@ -345,6 +348,9 @@ final class StatusItemController: NSObject {
         }, openApps: { [weak self] in
             self?.popover.performClose(nil)
             self?.phoneApps.showLauncher()
+        }, openApp: { [weak self] package in
+            self?.popover.performClose(nil)
+            self?.phoneApps.open(package: package)
         }).tint(Theme.accent))
         popover.contentSize = NSSize(width: 380, height: 540)
 
@@ -381,6 +387,7 @@ final class StatusItemController: NSObject {
             self?.phoneApps.openNotification(key: key, package: pkg, label: app)
         }
         callPanel = CallPanelController(engine: engine, anchor: { [weak button] in button?.window?.frame })
+        nowPlaying = MacNowPlaying(engine: engine)
         if Webcam.available { Webcam.start(engine: engine) }
         _ = phoneApps // its hot key (⌥⌘P) works from launch
 

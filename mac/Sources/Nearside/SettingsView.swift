@@ -68,6 +68,10 @@ struct SettingsView: View {
                              : "Needs Notifications on: calls come from the phone's call notification.")
                     }
                     .disabled(!engine.mirrorNotifications)
+                    Toggle(isOn: Binding(get: { engine.mediaControls }, set: { engine.mediaControls = $0 })) {
+                        Label("Now playing", systemImage: "play.circle")
+                        Text("What's playing on the phone, in the panel, with play, pause and skip.")
+                    }
                 } header: {
                     Text("Features")
                 } footer: {
@@ -93,6 +97,14 @@ struct SettingsView: View {
                         Text("A soft ring while a call comes in.")
                     }
                     .disabled(!engine.mirrorNotifications || !engine.showCalls)
+                }
+
+                Section("Now playing") {
+                    Toggle(isOn: Binding(get: { engine.mediaKeys }, set: { engine.mediaKeys = $0 })) {
+                        Text("Use the Mac's media keys and Control Center")
+                        Text("While your phone plays, the play and skip keys control it. A minute after it stops, they're the Mac's again.")
+                    }
+                    .disabled(!engine.mediaControls)
                 }
 
                 Section("Phone apps") {

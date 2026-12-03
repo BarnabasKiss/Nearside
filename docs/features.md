@@ -88,6 +88,16 @@ the camera extension once).
 The menu bar shows your phone's battery, signal and network (5G, LTE) while it's connected,
 and tells you once when its battery runs low.
 
+## Now playing
+
+What's playing on your phone (music, a podcast, a video) shows in the panel with its cover, and
+play, pause and skip. Click the cover or title to open the app in a window.
+
+While the phone plays, the computer's own media controls are the phone's: the play and skip keys,
+Control Center's Now Playing on a Mac, and the media controls by the volume on Windows. A minute
+after it stops, they go back to the computer's own players. **Settings → Now playing** turns that
+off, and **Settings → Features → Now playing** turns the whole feature off.
+
 ## Notifications
 
 Your phone's notifications appear as native macOS or Windows notifications, with their buttons
@@ -116,7 +126,8 @@ Return sends, Shift-Return starts a new line. RCS chats stay in Google Messages.
   while you drag toward the top of the screen. On Windows, drop them on the panel. A transfers
   list shows progress.
 - **To the computer:** use **Send to computer** in Android's share sheet. Files land in your
-  Downloads.
+  Downloads. Share a link (from Chrome, say) and it opens in the computer's browser; share some
+  text and it's on the computer's clipboard, ready to paste.
 - **Into an app:** drop files onto a phone app's window to share them straight into that app.
 
 ## Wi-Fi, USB and more than one computer

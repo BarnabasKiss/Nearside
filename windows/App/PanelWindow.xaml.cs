@@ -192,7 +192,7 @@ public sealed partial class PanelWindow : Window
         SetUpNowButton.Visibility = needsSetup ? Visibility.Visible : Visibility.Collapsed;
         TroubleView.Visibility = !inUse && !needsSetup ? Visibility.Visible : Visibility.Collapsed;
         if (TroubleConfirm.Visibility != Visibility.Visible) TroubleText.Text = $"Having trouble finding your {phone}? You can set it up again.";
-        foreach (var part in new FrameworkElement[] { TransferList, PhotoScroller, Tabs, NotificationsHost, SearchRow, HistoryList, EmptyHistory, HistoryFooter })
+        foreach (var part in new FrameworkElement[] { TransferList, MediaRow, PhotoScroller, Tabs, NotificationsHost, SearchRow, HistoryList, EmptyHistory, HistoryFooter })
         {
             if (!s.Connected) part.Visibility = Visibility.Collapsed;
         }
@@ -221,6 +221,7 @@ public sealed partial class PanelWindow : Window
         Sync(transfers, s.Transfers.Select(t => new TransferRow(t, phone)).ToList());
         TransferList.Visibility = transfers.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
+        RenderMedia(s);
         RenderPhotos(s);
 
         // Notifications | Clipboard: only the features that are on (Settings → Features), tabs when both are.
@@ -263,6 +264,52 @@ public sealed partial class PanelWindow : Window
         ClearButton.IsEnabled = count > 0;
         ClearQuestion.Text = $"Delete all {Items(count)}?";
     }
+
+    // MARK: Now playing
+
+    private string? mediaArtShown;
+
+    /// What's playing on the phone, with play, pause and skip.
+    private void RenderMedia(Snapshot s)
+    {
+        var now = s.Media;
+        MediaRow.Visibility = now != null ? Visibility.Visible : Visibility.Collapsed;
+        if (now == null) return;
+        MediaTitle.Text = now.Title;
+        MediaSubtitle.Text = string.Join(" – ", new[] { now.Artist, now.App }.Where(t => t.Length > 0));
+        var open = now.App.Length > 0 ? $"Open {now.App} on this PC" : "Open on this PC";
+        ToolTipService.SetToolTip(MediaOpen, open);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(MediaOpen, $"{now.Title}. {open}");
+        MediaPrev.Visibility = now.Can.Contains("prev") ? Visibility.Visible : Visibility.Collapsed;
+        MediaNext.Visibility = now.Can.Contains("next") ? Visibility.Visible : Visibility.Collapsed;
+        MediaPlayIcon.Glyph = now.Playing ? "" : "";
+        var play = now.Playing ? "Pause" : "Play";
+        ToolTipService.SetToolTip(MediaPlay, play);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(MediaPlay, play);
+        if (now.ArtId == mediaArtShown) return;
+        mediaArtShown = now.ArtId;
+        if (MediaArt.For(now.ArtId) is { } jpeg)
+        {
+            var image = new BitmapImage { DecodePixelHeight = 72 };
+            MediaArtImage.Source = image;
+            _ = SetSourceAsync(image, jpeg);
+        }
+        else
+        {
+            MediaArtImage.Source = null;
+        }
+    }
+
+    private void OnMediaOpen(object sender, RoutedEventArgs e)
+    {
+        if (EngineHost.Current.Media is not { } now || now.Package.Length == 0) return;
+        HidePanel();
+        EngineHost.Command("openPackage", new { package = now.Package });
+    }
+
+    private void OnMediaPlay(object sender, RoutedEventArgs e) => EngineHost.Command("media", new { @do = "toggle" });
+    private void OnMediaPrev(object sender, RoutedEventArgs e) => EngineHost.Command("media", new { @do = "prev" });
+    private void OnMediaNext(object sender, RoutedEventArgs e) => EngineHost.Command("media", new { @do = "next" });
 
     // MARK: Photos
 

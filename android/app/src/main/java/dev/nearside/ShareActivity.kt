@@ -9,33 +9,62 @@ import android.provider.OpenableColumns
 import android.widget.Toast
 import dev.nearside.link.HelperConnection
 import org.json.JSONArray
+import org.json.JSONObject
 
 /**
- * "Send to computer" in the share sheet: hands the files to the helper and closes. With several
+ * "Send to computer" in the share sheet: hands the files (or a link, or some text) to the helper
+ * and closes. With several
  * computers connected (the phone is shared), it asks which one first, or all of them.
  */
 class ShareActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val uris = sharedUris(intent).filter(::isForeign)
+        // A link or some text (from Chrome's Share, say) when there are no files.
+        val text = if (uris.isEmpty()) sharedText(intent) else null
         val helper = HelperConnection.helper
-        if (uris.isEmpty()) return done("Nothing to send")
+        if (uris.isEmpty() && text == null) return done("Nothing to send")
         if (helper == null || !HelperConnection.macConnected) return done("Your ${Desktop.name(this)} isn't connected")
         val computers = runCatching {
             val list = JSONArray(helper.computers())
             (0 until list.length()).map { list.getJSONObject(it).let { c -> c.optString("id") to c.optString("name") } }
         }.getOrDefault(emptyList())
-        if (computers.size < 2) return send(uris, "", null)
+        fun go(to: String, name: String?) = if (text != null) sendText(text, to, name) else send(uris, to, name)
+        if (computers.size < 2) return go("", null)
         val names = computers.map { it.second } + "All of them"
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle(if (uris.size == 1) "Send to" else "Send ${uris.size} files to")
+            .setTitle(if (text != null || uris.size == 1) "Send to" else "Send ${uris.size} files to")
             .setItems(names.toTypedArray()) { _, which ->
                 val chosen = computers.getOrNull(which)
-                send(uris, chosen?.first ?: "", chosen?.second)
+                go(chosen?.first ?: "", chosen?.second)
             }
             .setOnCancelListener { finish() }
             .show()
     }
+
+    /**
+     * A link opens in the computer's browser; other text goes on its clipboard. The computer
+     * decides which (only an http or https link opens); this only picks the words to show.
+     */
+    private fun sendText(text: String, to: String, name: String?) {
+        val helper = HelperConnection.helper ?: return done("Your ${Desktop.name(this)} isn't connected")
+        val where = name ?: "your ${Desktop.name(this)}"
+        val msg = JSONObject().put("t", "shared-text").put("text", text)
+        if (to.isNotEmpty()) msg.put("to", to)
+        val sent = runCatching { helper.sendToMac(msg.toString()) }.getOrDefault(false)
+        // As SharedText.link on the computer: one link, with at most a title around it.
+        val links = Regex("""https?://\S+""", RegexOption.IGNORE_CASE).findAll(text).toList()
+        val link = links.size == 1 && text.length - links[0].value.length <= 200
+        done(when {
+            !sent -> "Couldn't send to $where"
+            link -> "Opening on $where…"
+            else -> "Copied to $where"
+        })
+    }
+
+    private fun sharedText(intent: Intent): String? =
+        intent.takeIf { it.action == Intent.ACTION_SEND }?.getCharSequenceExtra(Intent.EXTRA_TEXT)
+            ?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.take(MAX_TEXT)
 
     /** Sends to computer [to] (named [name]), or with [to] empty to every connected one. */
     private fun send(uris: List<Uri>, to: String, name: String?) {
@@ -83,4 +112,9 @@ class ShareActivity : Activity() {
                 if (c.moveToFirst()) c.getString(0) else null
             }
         }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: "file"
+
+    private companion object {
+        /** Characters of shared text sent at most (a page of it, not a book). */
+        const val MAX_TEXT = 100_000
+    }
 }

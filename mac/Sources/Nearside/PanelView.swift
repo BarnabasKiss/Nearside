@@ -8,6 +8,8 @@ struct PanelView: View {
     let openMessages: () -> Void
     let openSetup: () -> Void
     let openApps: () -> Void
+    /// Opens a phone app (by package) in a window.
+    let openApp: (String) -> Void
     /// Phone clips that were unseen when the panel opened; they keep their "New" tag while open.
     @State private var highlighted: Set<UUID> = []
     @State private var showingSettings = false
@@ -38,6 +40,10 @@ struct PanelView: View {
                             if let until = engine.notificationsMutedUntil { MutedBanner(until: until) { engine.unmuteNotifications() } }
                             if engine.usbInUse { USBInUseBanner() }
                             if !engine.transfers.isEmpty { TransfersView(engine: engine) }
+                            if let now = engine.media.nowPlaying {
+                                NowPlayingRow(media: engine.media, now: now, openApp: openApp)
+                                Divider()
+                            }
                             if engine.recentPhotos, !engine.photos.items.isEmpty {
                                 PhotoStrip(engine: engine)
                                 Divider()

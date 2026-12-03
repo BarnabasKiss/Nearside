@@ -28,6 +28,8 @@ enum Snapshot {
                 "ringHere": engine.ringOnMac,
                 "historyLimit": engine.historyLimit,
                 "lowBatteryAlert": engine.lowBatteryAlert,
+                "mediaControls": engine.mediaControls,
+                "mediaKeys": engine.mediaKeys,
                 "frameRate": PhoneFrameRate.current,
                 "quality": PhoneQuality.current.rawValue,
                 "enterSends": UserDefaults.standard.object(forKey: KeyMap.enterSendsKey) as? Bool ?? true,
@@ -61,6 +63,14 @@ enum Snapshot {
             if let signal = status.signal { p["signal"] = signal }
             if let network = status.network { p["network"] = network }
             s["phoneStatus"] = p
+        }
+        if let now = engine.media.nowPlaying {
+            // The cover's bytes come from nearside_media_art, read again when artId changes.
+            var m: [String: Any] = ["package": now.package, "app": now.app, "title": now.title, "artist": now.artist,
+                                    "playing": now.playing, "position": now.position(at: Date()), "duration": now.duration,
+                                    "rate": now.rate, "can": now.can.map(\.rawValue)]
+            if engine.media.art != nil, let id = now.artID { m["artId"] = id }
+            s["media"] = m
         }
         if engine.messages.isOpen { s["messages"] = messages(engine.messages) }
         s["calls"] = calls(engine)

@@ -87,6 +87,7 @@ public func nearside_start(_ apkPath: UnsafePointer<CChar>?, _ callback: Nearsid
         Platforms.current = platform
         let engine = SyncEngine(apkURL: apk)
         engine.onArrival = { item in Bridge.emit("clip", ["id": item.id.uuidString]) }
+        engine.onOpenLink = { url in Bridge.emit("openLink", ["url": url.absoluteString]) }
         engine.onShareFailed = { package, accepts in Sessions.shareFailed(package: package, accepts: accepts) }
         // "Open on PC" in a notification: its app in a window, opening that notification.
         engine.onOpenNotificationOnMac = { key, package, app in
@@ -170,6 +171,16 @@ public func nearside_debug() -> UnsafeMutablePointer<CChar>? {
 @_cdecl("nearside_photo_thumbnail")
 public func nearside_photo_thumbnail(_ id: Int64, _ length: UnsafeMutablePointer<Int32>) -> UnsafeMutableRawPointer? {
     let data = MainActor.assumeIsolated { Bridge.engine?.photos.thumbnails[id] }
+    guard let data, let copy = malloc(data.count) else { length.pointee = 0; return nil }
+    data.copyBytes(to: copy.assumingMemoryBound(to: UInt8.self), count: data.count)
+    length.pointee = Int32(data.count)
+    return copy
+}
+
+/// The cover of what's playing on the phone (JPEG); free it with nearside_free. Null if none.
+@_cdecl("nearside_media_art")
+public func nearside_media_art(_ length: UnsafeMutablePointer<Int32>) -> UnsafeMutableRawPointer? {
+    let data = MainActor.assumeIsolated { Bridge.engine?.media.art }
     guard let data, let copy = malloc(data.count) else { length.pointee = 0; return nil }
     data.copyBytes(to: copy.assumingMemoryBound(to: UInt8.self), count: data.count)
     length.pointee = Int32(data.count)

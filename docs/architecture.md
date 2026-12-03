@@ -215,6 +215,28 @@ network's capabilities).
   phone is charging.
 - **Permission:** the network type needs `READ_PHONE_STATE`, which the computer grants over adb.
 
+### Now playing
+- **On the phone:** the helper (`Media`, as shell) reads the media sessions the same way
+  `cmd media_session` does, only while a computer asks (`{"t":"media-watch","on":true}`; any
+  computer that asks is enough). It shows the session playing, else the most recent one with
+  something loaded: a callback on that session, and a check every 2 s for another one.
+- **To the computer:**
+  `{"t":"media","pkg","app","title","artist","playing","pos","dur","rate","can":[…],"artId"}`, or
+  `{"t":"media","none":true}`. It's sent when more than the position changes; the position
+  counts from when it arrives. The cover (JPEG, at most 300 px) comes as `"art"` once per
+  `artId`, and whole to a computer that starts watching.
+- **From the computer:** `{"t":"media-cmd","do":"play"|"pause"|"toggle"|"next"|"prev"|"seek","pos"}`
+  presses the session's own transport controls.
+- **On the computer:** `PhoneMedia` keeps it for the panel's row. While the phone plays (and
+  Settings allows it), the Mac's `MPNowPlayingInfoCenter` and remote commands, or Windows'
+  `SystemMediaTransportControls`, show and control it; they're let go a minute after it stops.
+
+### Links and text from the phone
+"Send to computer" with no files sends `{"t":"shared-text","text"}` (up to 100,000 characters,
+`"to"` one computer when the phone is shared). The computer opens it in the default browser when
+it's one http or https link, with at most a short title around it (`SharedText.link`); anything
+else goes on its clipboard and history, with the arrival toast.
+
 ## On Windows
 
 The phone and the protocol are the same; a PC is another paired desktop (it says `"os":

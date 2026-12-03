@@ -35,6 +35,8 @@ object Computers {
         /** It joined others: what it missed is sent once its filter is known. */
         @Volatile var catchUpPending = false
         @Volatile var watchesPhotos = false
+        /** It shows what's playing on the phone ("media-watch"). */
+        @Volatile var watchesMedia = false
     }
 
     val all = CopyOnWriteArrayList<Computer>()
@@ -240,5 +242,19 @@ object Computers {
     /** [c] left: the photos it watched stop if nobody else does. */
     fun left(c: Computer) {
         if (c.watchesPhotos && all.none { it.watchesPhotos }) AppLink.deliver(JSONObject().put("t", "photos-watch").put("on", false))
+        dev.nearside.helper.display.Media.update()
     }
+
+    /**
+     * What's playing is watched (by the helper itself) while any computer shows it. One that
+     * starts gets the whole state, cover art and all; changes go to every one watching.
+     */
+    fun mediaWatch(c: Computer, on: Boolean) {
+        c.watchesMedia = on
+        val media = dev.nearside.helper.display.Media
+        media.update()
+        if (on) media.snapshot { if (c.watchesMedia && c in all) sendTo(c, it) }
+    }
+
+    fun mediaChanged(msg: JSONObject) = all.filter { it.watchesMedia }.forEach { sendTo(it, msg) }
 }

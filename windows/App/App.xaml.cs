@@ -15,6 +15,7 @@ public partial class App : Application
     private Notifications? notifications;
     private CallCard? calls;
     private Video.CameraFeed? camera;
+    private SystemMedia? media;
     private DispatcherQueue? queue;
 
     public App()
@@ -59,6 +60,7 @@ public partial class App : Application
         Audio.MicRouter.Install();
         camera = new Video.CameraFeed(queue) { TestPattern = line.Contains("--camera-test") };
         camera.Start();
+        media = new SystemMedia(queue);
         Updates.Start(queue, Quit);
 #if NEARSIDE_UPDATE_TEST
         if (line.Contains("--install-update")) Updates.CheckAndInstall();
@@ -74,6 +76,14 @@ public partial class App : Application
             else if (name == "openInWindow")
             {
                 _ = PhoneWindow.OpenAsync(e.GetProperty("package").GetString(), null, e.GetProperty("app").GetString(), e.GetProperty("key").GetString());
+            }
+            else if (name == "openLink" && e.GetProperty("url").GetString() is { } link
+                     && Uri.TryCreate(link, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
+            {
+                // A link shared from the phone, in the default browser (the engine checked it's a
+                // web link; checked again, as it's handed to the shell).
+                Log.Info("a link shared from the phone: opening it");
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
             }
         };
         PhoneAppShortcuts.Start();

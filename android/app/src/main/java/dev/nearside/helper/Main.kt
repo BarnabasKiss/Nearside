@@ -119,6 +119,9 @@ object Main {
                 send(JSONObject().put("t", "clip").put("text", text).put("ts", System.currentTimeMillis()))
             }
         }
+        // What's playing, for the computers that show it.
+        dev.nearside.helper.display.Media.wanted = { Computers.all.any { it.watchesMedia } }
+        dev.nearside.helper.display.Media.onChange = Computers::mediaChanged
         dev.nearside.helper.display.PhoneClipboard.get = {
             clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
         }
@@ -271,6 +274,8 @@ object Main {
                     "notif-filter" -> Computers.filterChanged(computer,
                         msg.optJSONArray("muted")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotEmpty() }.toSet() }.orEmpty())
                     "photos-watch" -> Computers.photosWatch(computer, msg.optBoolean("on"))
+                    "media-watch" -> Computers.mediaWatch(computer, msg.optBoolean("on"))
+                    "media-cmd" -> dev.nearside.helper.display.Media.command(msg)
                     "clip" -> {
                         val text = msg.optString("text")
                         if (text == lastShared) { // an echo of what it was sent

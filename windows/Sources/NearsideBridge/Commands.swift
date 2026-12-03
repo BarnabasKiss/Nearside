@@ -81,7 +81,17 @@ enum Commands {
             }
         case "callMute": engine.calls.setMuted(c["on"] as? Bool ?? false)
         case "callAudio": engine.calls.moveAudio(toMac: c["here"] as? Bool ?? false)
-        case "callPlace": if let number = c["number"] as? String { engine.calls.place(number) }
+        case "media":
+            switch c["do"] as? String {
+            case "play": engine.media.play()
+            case "pause": engine.media.pause()
+            case "toggle": engine.media.toggle()
+            case "next": engine.media.next()
+            case "prev": engine.media.previous()
+            case "seek": if let seconds = (c["position"] as? NSNumber)?.doubleValue { engine.media.seek(to: seconds) }
+            default: break
+            }
+        case "callPlace":if let number = c["number"] as? String { engine.calls.place(number) }
         // The Messages window.
         case "messagesOpen": engine.messages.isOpen = c["open"] as? Bool ?? false
         case "messagesActive": engine.messages.isActive = c["active"] as? Bool ?? false
@@ -161,6 +171,8 @@ enum Commands {
             case "showCalls": engine.showCalls = on
             case "ringHere": engine.ringOnMac = on
             case "lowBatteryAlert": engine.lowBatteryAlert = on
+            case "mediaControls": engine.mediaControls = on
+            case "mediaKeys": engine.mediaKeys = on
             case "enterSends": UserDefaults.standard.set(on, forKey: KeyMap.enterSendsKey) // read at each Enter
             default: break
             }

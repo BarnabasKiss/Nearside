@@ -37,6 +37,8 @@ public sealed record Snapshot
     public string? QrPayload { get; init; }
     public bool? ClipboardToastHidden { get; init; }
     public PhoneStatus? PhoneStatus { get; init; }
+    /// What's playing on the phone, while Now playing is on.
+    public NowPlaying? Media { get; init; }
     public PhoneAppProblem? PhoneAppProblem { get; init; }
     public List<Clip> History { get; init; } = [];
     public List<string> Unseen { get; init; } = [];
@@ -69,6 +71,22 @@ public sealed record AwayView(string Problem, bool NeedsSetup, string Title, str
 
 public sealed record PhoneStatus(int Battery, bool Charging, bool Wifi, int? Signal, string? Network);
 
+/// Position and duration in seconds (duration 0: unknown). The cover's bytes: Native.MediaArt, read
+/// again when ArtId changes.
+public sealed record NowPlaying
+{
+    public string Package { get; init; } = "";
+    public string App { get; init; } = "";
+    public string Title { get; init; } = "";
+    public string Artist { get; init; } = "";
+    public bool Playing { get; init; }
+    public double Position { get; init; }
+    public double Duration { get; init; }
+    public double Rate { get; init; } = 1;
+    public List<string> Can { get; init; } = [];
+    public string? ArtId { get; init; }
+}
+
 public sealed record Settings
 {
     public bool MirrorNotifications { get; init; }
@@ -82,6 +100,8 @@ public sealed record Settings
     public bool RingHere { get; init; }
     public int HistoryLimit { get; init; }
     public bool LowBatteryAlert { get; init; }
+    public bool MediaControls { get; init; } = true;
+    public bool MediaKeys { get; init; } = true;
     public int FrameRate { get; init; } = 60;
     /// Phone apps' picture: "auto", "sharper" or "smoother" (PhoneQuality).
     public string Quality { get; init; } = "auto";
