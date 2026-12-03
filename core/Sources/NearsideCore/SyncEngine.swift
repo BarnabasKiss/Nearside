@@ -352,6 +352,20 @@ public final class SyncEngine {
     /// phone app is reinstalled or updated), not on every reconnect: each is a command on the phone.
     @ObservationIgnored private var grantsApplied = false
 
+    /// The phone works with several computers at once (true) or one at a time: a phone-wide
+    /// setting, kept on the phone. nil until the phone has said (it does on each connection).
+    public private(set) var sharedPhone: Bool?
+    /// The other computers connected to the phone now (their names), while it's shared.
+    public private(set) var otherComputers: [String] = []
+
+    /// Turns sharing on or off for the phone, and so for every computer paired with it. Off with
+    /// others connected: this computer keeps the phone and they lose it, as when one takes it over.
+    public func setSharedPhone(_ on: Bool) {
+        guard state == .connected else { return }
+        sharedPhone = on
+        link.send(["t": "set-shared", "on": on])
+    }
+
     /// "Use on this Mac": take the phone back from the other Mac.
     public func useHere() {
         inUseOn = nil
@@ -467,6 +481,7 @@ public final class SyncEngine {
             state = .searching
             appLinked = false
             phoneStatus = nil // sent again when the phone is back
+            otherComputers = []
             phoneNotifications = [] // the phone sends them all again when it's back
             notifications.removeAll() // from this computer's list too (back, quietly, on reconnect)
             snooze.forgetHeld() // and they're held again
@@ -710,6 +725,7 @@ public final class SyncEngine {
         case "hello":
             state = .connected
             inUseOn = nil // the phone is ours again
+            sharedPhone = message["shared"] as? Bool ?? false
             // On every connection, so a setting changed while the phone was away reaches it.
             applyPhotoAccess()
             sendNotificationFilter() // this computer's muted apps (the phone keeps the last list)
@@ -754,6 +770,10 @@ public final class SyncEngine {
             }
         case "apps-stop":
             onPhoneAppsStop?()
+        case "shared":
+            sharedPhone = message["on"] as? Bool ?? false
+        case "computers":
+            otherComputers = message["names"] as? [String] ?? []
         case "busy", "taken-over":
             // Another Mac uses the phone now: wait (politely) instead of taking it back.
             inUseOn = (message["by"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "another Mac"

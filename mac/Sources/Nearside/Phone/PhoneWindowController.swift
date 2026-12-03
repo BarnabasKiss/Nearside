@@ -281,7 +281,8 @@ final class PhoneWindowController: NSObject, NSWindowDelegate {
                                             unlock: { PhoneWindowManager.shared?.unlock() },
                                             openOnPhone: { [weak self] in self?.closeOnTop() },
                                             goBack: { [weak self] in self?.session.back() })
-        // The phone window has no single app that can leave: "gone" can't happen; a closed home
+        // The phone window has no single app that can leave: "gone" only means another computer
+        // opened its phone window (the phone is shared; Bring Back takes it back). A closed home
         // screen comes back by itself.
         overlay.isHidden = new == .showing && !locked && !secure
     }

@@ -738,12 +738,19 @@ struct AppWindowOverlay: View {
                     Text("Reconnecting…").font(.headline)
                     Text("\(label) stays open on your phone.").font(.subheadline).foregroundStyle(.secondary)
                 case .gone(let reason):
-                    Image(systemName: reason == .movedToPhone ? "iphone.and.arrow.forward" : "xmark.app")
+                    let moved = reason != .exited
+                    Image(systemName: reason == .movedToPhone ? "iphone.and.arrow.forward" : moved ? "laptopcomputer.and.arrow.down" : "xmark.app")
                         .font(.system(size: 34, weight: .light)).foregroundStyle(.secondary)
-                    Text(reason == .movedToPhone ? "\(label) moved to your phone" : "\(label) was closed")
-                        .font(.headline)
+                    Group {
+                        switch reason {
+                        case .movedToPhone: Text("\(label) moved to your phone")
+                        case .movedToComputer(let computer): Text("\(label) moved to \(computer)")
+                        case .exited: Text("\(label) was closed")
+                        }
+                    }
+                    .font(.headline).multilineTextAlignment(.center)
                     HStack {
-                        Button(reason == .movedToPhone ? "Bring Back" : "Reopen", action: reopen).keyboardShortcut(.defaultAction).buttonStyle(AccentButtonStyle())
+                        Button(moved ? "Bring Back" : "Reopen", action: reopen).keyboardShortcut(.defaultAction).buttonStyle(AccentButtonStyle())
                         Button("Close Window", action: close)
                     }
                 case .busy:

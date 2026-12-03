@@ -116,7 +116,11 @@ enum Sessions {
             case .reconnecting: emit("state", ["state": "reconnecting"])
             case .gone(let reason):
                 packages[id] = nil // its app isn't in the window any more
-                emit("state", ["state": reason == .movedToPhone ? "movedToPhone" : "exited"])
+                switch reason {
+                case .movedToPhone: emit("state", ["state": "movedToPhone"])
+                case .movedToComputer(let computer): emit("state", ["state": "movedToComputer", "computer": computer])
+                case .exited: emit("state", ["state": "exited"])
+                }
             case .failed(let message):
                 packages[id] = nil
                 emit("state", ["state": "failed", "message": message])

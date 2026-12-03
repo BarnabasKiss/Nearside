@@ -532,6 +532,11 @@ public sealed class PhoneWindow : Window
                         reopenButton.Content = "Bring Back";
                         ShowOverlay($"{Title} moved to your phone.", busy: false, reopen: package != null);
                         break;
+                    case "movedToComputer":
+                        // Opened on another computer (the phone is shared): Bring Back takes it back.
+                        reopenButton.Content = "Bring Back";
+                        ShowOverlay($"{Title} moved to {(e.TryGetProperty("computer", out var c) ? c.GetString() : null) ?? "another computer"}.", busy: false, reopen: true);
+                        break;
                     case "busy": ShowOverlay("Your phone can't show another window right now. Close one and try again.", busy: false); break;
                     case "failed": ShowOverlay(e.TryGetProperty("message", out var m) ? m.GetString() ?? "" : "Couldn't open.", busy: false); break;
                     case "closed":

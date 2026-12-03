@@ -26,6 +26,7 @@ enum Commands {
         case "resetSetup": engine.resetSetup()
         case "useHere": engine.useHere()
         case "retryNow": engine.retryNow()
+        case "setSharedPhone": engine.setSharedPhone(c["on"] as? Bool ?? false)
         case "resumeSetup": engine.resumeSetup()
         case "muteNotifications": engine.muteNotifications(hours: (c["hours"] as? NSNumber)?.intValue)
         case "unmuteNotifications": engine.unmuteNotifications()

@@ -94,6 +94,13 @@ public sealed class SettingsWindow : Window
         Title = "Hide “pasted from your clipboard” on the phone",
         Text = "Android's own phone-wide switch: with it off, you also won't see when other apps read your clipboard.",
     };
+    private readonly Choice sharedPhone = new()
+    {
+        Title = "Use this phone on several computers at once",
+        Text = "Applies to every computer paired with this phone, and to all their windows and sessions. Off, the phone works with one computer at a time.",
+    };
+    private readonly TextBlock alsoConnected = new() { FontSize = 13, TextWrapping = TextWrapping.Wrap };
+    private Border? alsoConnectedRow;
     private readonly Choice battery = new()
     {
         Title = "Notify when the battery is low",
@@ -132,6 +139,7 @@ public sealed class SettingsWindow : Window
         arrival.Toggled += on => ArrivalCard.On = on;
         toast.Toggled += on => EngineHost.Command("setClipboardToastHidden", new { hidden = on });
         battery.Toggled += on => EngineHost.Command("set", new { key = "lowBatteryAlert", value = on });
+        sharedPhone.Toggled += on => { if (on != (EngineHost.Current.SharedPhone ?? false)) EngineHost.Command("setSharedPhone", new { on }); };
         foreach (var limit in Limits) historyLimit.Items.Add($"{limit} items");
         historyLimit.SelectionChanged += (_, _) =>
         {
@@ -226,6 +234,9 @@ public sealed class SettingsWindow : Window
         page.Children.Add(Row("Paired with", null, pairedWith));
         page.Children.Add(Row("Phone app", null, appLinked));
         page.Children.Add(battery);
+        page.Children.Add(sharedPhone);
+        alsoConnectedRow = Row("Also connected", null, alsoConnected);
+        page.Children.Add(alsoConnectedRow);
         page.Children.Add(Row("Use another phone, or pair again", null, forget));
         page.Children.Add(Header("General"));
         page.Children.Add(startup);
@@ -279,6 +290,13 @@ public sealed class SettingsWindow : Window
         pairedWith.Text = s.NeedsSetup ? "Nothing yet" : s.PhoneName;
         appLinked.Text = !s.Connected ? "Not connected" : s.AppLinked ? "Linked" : "Not linked";
         forget.IsEnabled = !s.NeedsSetup;
+        // Kept on the phone: the same switch shows on every computer paired with it.
+        sharedPhone.IsOn = s.SharedPhone ?? false;
+        sharedPhone.CanChange = s.Connected && s.SharedPhone != null;
+        sharedPhone.Visibility = s.NeedsSetup ? Visibility.Collapsed : Visibility.Visible;
+        alsoConnected.Text = string.Join(", ", s.OtherComputers);
+        if (alsoConnectedRow != null)
+            alsoConnectedRow.Visibility = s.SharedPhone == true && s.OtherComputers.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private static TextBlock Header(string text) => new()

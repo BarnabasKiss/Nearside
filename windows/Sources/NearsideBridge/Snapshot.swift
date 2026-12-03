@@ -41,6 +41,8 @@ enum Snapshot {
                          "title": advice.title, "detail": advice.detail, "trying": engine.isTrying]
         }
         if let step = engine.resumableSetupStep { s["resumableSetupStep"] = step }
+        if let shared = engine.sharedPhone { s["sharedPhone"] = shared }
+        s["otherComputers"] = engine.otherComputers
         s["phoneAway"] = engine.phoneAway
         s["mutedApps"] = Array(engine.mutedApps).sorted()
         s["notifyingApps"] = engine.notifyingApps

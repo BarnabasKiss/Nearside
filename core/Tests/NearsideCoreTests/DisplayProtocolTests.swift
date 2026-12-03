@@ -53,6 +53,13 @@ struct DisplayProtocolTests {
         #expect(!reader.failed)
     }
 
+    @Test func taskGoneSaysWhichComputerTookTheApp() {
+        var reader = DisplayWire.Reader()
+        #expect(reader.feed(packet(DisplayWire.taskGone, [2] + Array("Work MacBook".utf8))) == [.taskGone(.movedToComputer("Work MacBook"))])
+        #expect(reader.feed(packet(DisplayWire.taskGone, [0])) == [.taskGone(.exited)])
+        #expect(reader.feed(packet(DisplayWire.taskGone, [9])) == [.taskGone(.exited)]) // unknown: closed
+    }
+
     @Test func refusesOversizedPackets() {
         var reader = DisplayWire.Reader()
         var huge = Data([DisplayWire.frame, 0])

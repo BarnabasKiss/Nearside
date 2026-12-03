@@ -283,6 +283,17 @@ struct SettingsView: View {
                             Text("Notify when the battery is low")
                             Text("Once, at \(PhoneStatus.LowBatteryAlert.threshold)%, unless it's charging.")
                         }
+                        if engine.state != .needsSetup {
+                            // Kept on the phone: the same switch shows on every computer paired with it.
+                            Toggle(isOn: Binding(get: { engine.sharedPhone ?? false }, set: { engine.setSharedPhone($0) })) {
+                                Text("Use this phone on several computers at once")
+                                Text("Applies to every computer paired with this phone, and to all their windows and sessions. Off, the phone works with one computer at a time.")
+                            }
+                            .disabled(engine.state != .connected || engine.sharedPhone == nil)
+                            if engine.sharedPhone == true, !engine.otherComputers.isEmpty {
+                                LabeledContent("Also connected", value: ListFormatter.localizedString(byJoining: engine.otherComputers))
+                            }
+                        }
                         if engine.state == .connected {
                             LabeledContent("Phone app") {
                                 Label(engine.appLinked ? "Linked" : "Not linked",

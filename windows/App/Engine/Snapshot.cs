@@ -19,6 +19,10 @@ public sealed record Snapshot
     public AwayView? Away { get; init; }
     /// Setup failed after pairing: it can carry on from this step without a new code.
     public int? ResumableSetupStep { get; init; }
+    /// The phone works with several computers at once (a phone-wide setting); null until it's said.
+    public bool? SharedPhone { get; init; }
+    /// The other computers connected to the phone now, while it's shared.
+    public List<string> OtherComputers { get; init; } = [];
     /// Phone notifications muted: until then (ms since 1970), or until turned back on.
     public long? MutedUntil { get; init; }
     public bool? MutedIndefinitely { get; init; }

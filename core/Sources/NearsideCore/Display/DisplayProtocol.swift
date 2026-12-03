@@ -76,7 +76,11 @@ public enum DisplayWire {
     public enum TouchAction: UInt8, Sendable { case down = 0, up = 1, move = 2, cancel = 3 }
     /// A mouse pointer (not a finger): hovering, and the right button.
     public enum MouseAction: UInt8, Sendable { case hover = 0, exit = 1, secondaryDown = 2, secondaryUp = 3 }
-    public enum GoneReason: UInt8, Sendable { case exited = 0, movedToPhone = 1 }
+    public enum GoneReason: Equatable, Sendable {
+        case exited, movedToPhone
+        /// Into another computer's window (the phone is shared): that computer's name.
+        case movedToComputer(String)
+    }
 
     /// What the phone sends.
     public enum Message: Equatable, Sendable {
@@ -257,7 +261,11 @@ public enum DisplayWire {
             return .task(id: Int32(bitPattern: p.readBE(UInt32.self, at: s)),
                          package: String(decoding: p.suffix(from: s + 4), as: UTF8.self))
         case taskGone where p.count >= 1:
-            return .taskGone(GoneReason(rawValue: p[s]) ?? .exited)
+            switch p[s] {
+            case 1: return .taskGone(.movedToPhone)
+            case 2: return .taskGone(.movedToComputer(String(decoding: p.suffix(from: s + 1), as: UTF8.self)))
+            default: return .taskGone(.exited)
+            }
         case pong where p.count >= 16:
             return .pong(t0: p.readBE(UInt64.self, at: s), phoneMicros: p.readBE(UInt64.self, at: s + 8))
         case error where p.count >= 1:
