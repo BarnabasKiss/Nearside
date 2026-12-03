@@ -8,6 +8,17 @@
     <language>en</language>
     <!-- releases: newest first -->
     <item>
+      <title>Nearside 0.6.2</title>
+      <pubDate>Thu, 03 Dec 2026 16:55:29 +0000</pubDate>
+      <sparkle:version>312</sparkle:version>
+      <sparkle:shortVersionString>0.6.2</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[<ul>
+<li>Buttons throughout the app have a cleaner look of their own, in light and dark mode: the panel, setup, Settings, app windows and Messages.</li>
+</ul>]]></description>
+      <enclosure url="https://github.com/ramiejleh/Nearside/releases/download/v0.6.2/Nearside-0.6.2.zip" type="application/octet-stream" sparkle:edSignature="VghTqDVNzN7WtHGfsNCp6XjVvEpwyH9uiEBWfvgs+hljPPkHGN+Uw0GWSk/g5gmfLebcAbNcRGxyYQVXo1hxBA==" length="5095136"/>
+    </item>
+    <item>
       <title>Nearside 0.6.1</title>
       <pubDate>Thu, 03 Dec 2026 14:58:24 +0000</pubDate>
       <sparkle:version>309</sparkle:version>
