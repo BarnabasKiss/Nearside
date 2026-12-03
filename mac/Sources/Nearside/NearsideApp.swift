@@ -97,6 +97,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let toast = ArrivalToastController()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if MoveToApplications.offerIfNeeded() { return } // quitting; the copy in Applications opens
         DevHandoff.takeOver()
         let engine = SyncEngine(apkURL: Bundle.main.url(forResource: "nearside", withExtension: "apk"))
         let toast = toast

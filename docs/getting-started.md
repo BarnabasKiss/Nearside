@@ -13,7 +13,8 @@
 ### Mac
 
 [Download Nearside for Mac](https://github.com/ramiejleh/Nearside/releases/latest/download/Nearside-mac.zip) (always the newest
-version), unzip it and move Nearside to Applications. Or, with [Homebrew](https://brew.sh):
+version), unzip it and move Nearside to Applications. If you open it from Downloads, it offers
+to move itself there. Or, with [Homebrew](https://brew.sh):
 
 ```sh
 brew tap ramiejleh/tap
