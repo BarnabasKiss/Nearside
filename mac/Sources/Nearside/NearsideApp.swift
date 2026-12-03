@@ -333,7 +333,7 @@ final class StatusItemController: NSObject {
         self.engine = engine
         super.init()
         popover.behavior = .transient
-        popover.animates = true
+        popover.animates = false // at once, as the menu bar's own menus open
         popover.delegate = self
         popover.contentViewController = NSHostingController(rootView: PanelView(engine: engine, openMessages: { [weak self] in
             self?.popover.performClose(nil)
@@ -395,34 +395,16 @@ final class StatusItemController: NSObject {
         popover.isShown ? popover.performClose(nil) : show()
     }
 
+    /// Shows the panel at once. It used to wait (up to a quarter of a second) for the app to
+    /// become active, because activation landing later closed the bell's SwiftUI menu; the bell
+    /// pops up an AppKit menu now, which activation doesn't close, so nothing waits.
     private func show() {
-        guard item.button != nil, !popover.isShown else { return }
-        if NSApp.isActive { return present() }
-        // Activation is asynchronous on recent macOS. Shown before it lands, the panel's first
-        // click (the bell's menu) opened and was closed again when it did. So the panel waits for
-        // it, briefly: if it never comes, the panel shows anyway.
-        guard activation == nil else { return }
-        activation = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification,
-                                                            object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.present() }
-        }
-        NSApp.activate()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
-            if self?.activation != nil { self?.present() } // still waiting
-        }
-    }
-
-    private var activation: NSObjectProtocol?
-
-    private func present() {
-        if let activation {
-            NotificationCenter.default.removeObserver(activation)
-            self.activation = nil
-        }
         guard let button = item.button, !popover.isShown else { return }
+        let started = Date()
+        NSApp.activate()
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
-        PanelLog.log.notice("panel shown; app active: \(NSApp.isActive), panel key: \(self.popover.contentViewController?.view.window?.isKeyWindow == true)")
+        PanelLog.log.notice("panel shown in \(Int(Date().timeIntervalSince(started) * 1000)) ms; app active: \(NSApp.isActive)")
     }
 
     /// Phone glyph plus the count of unseen phone clips; re-runs whenever those change.

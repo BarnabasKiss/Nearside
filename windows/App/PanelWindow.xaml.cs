@@ -90,15 +90,18 @@ public sealed partial class PanelWindow : Window
         var y = Math.Clamp(cy - height / 2, work.top + margin, work.bottom - height - margin);
         AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(x, y, width, height));
 
+        var started = System.Diagnostics.Stopwatch.StartNew();
         highlighted = [.. EngineHost.Current.Unseen];
         EngineHost.Command("markAllSeen");
         Render(EngineHost.Current);
+        var rendered = started.ElapsedMilliseconds;
         EngineHost.Command("panelOpen", new { open = true }); // the phone's recent photos, while it's open
         AppWindow.Show();
         Activate();
         Win32.SetForegroundWindow(hwnd);
         IsShown = true;
         clock.Start();
+        Log.Info($"panel shown in {started.ElapsedMilliseconds} ms (drawing its contents: {rendered} ms)");
     }
 
     public void HidePanel()

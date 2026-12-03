@@ -554,19 +554,14 @@ private struct MuteMenu: View {
 
     var body: some View {
         let muted = engine.notificationsMutedUntil != nil
-        Button(action: popUp) {
-            Image(systemName: muted ? "bell.slash.fill" : "bell")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(muted ? Color.orange : Color.secondary)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .fixedSize()
-        .help(muted ? "Notifications from your phone are muted" : "Mute notifications from your phone")
-        .accessibilityLabel(muted ? "Notifications muted" : "Mute notifications")
+        BellButton(muted: muted, popUp: popUp)
+            .frame(width: 18, height: 18)
+            .help(muted ? "Notifications from your phone are muted" : "Mute notifications from your phone")
+            .accessibilityLabel(muted ? "Notifications muted" : "Mute notifications")
     }
 
-    private func popUp() {
+    /// Pops the menu up under the bell, as a menu-bar menu drops from its title.
+    private func popUp(from bell: NSView) {
         let muted = engine.notificationsMutedUntil != nil
         let menu = NSMenu()
         menu.autoenablesItems = false
@@ -580,10 +575,43 @@ private struct MuteMenu: View {
         }
         menu.addItem(ActionMenuItem("Until I turn them back on") { engine.muteNotifications(hours: nil) })
         let opened = Date()
-        let shown = menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+        let below = NSPoint(x: 0, y: bell.isFlipped ? bell.bounds.maxY + 4 : -4)
+        let shown = menu.popUp(positioning: nil, at: below, in: bell)
         // If it still closes by itself, say how (the panel's window and the app's state then).
         let window = NSApp.keyWindow
         PanelLog.log.notice("bell menu closed after \(Date().timeIntervalSince(opened), format: .fixed(precision: 2)) s, \(shown ? "item chosen" : "nothing chosen"); app active: \(NSApp.isActive), key window: \(window.map { String(describing: type(of: $0)) } ?? "none")")
+    }
+}
+
+/// The bell itself: an AppKit button, so the menu can be placed under it.
+private struct BellButton: NSViewRepresentable {
+    let muted: Bool
+    let popUp: (NSView) -> Void
+
+    func makeNSView(context: Context) -> NSButton {
+        let button = NSButton(title: "", target: context.coordinator, action: #selector(Coordinator.clicked(_:)))
+        button.isBordered = false
+        button.imagePosition = .imageOnly
+        button.setButtonType(.momentaryChange)
+        update(button, context)
+        return button
+    }
+
+    func updateNSView(_ button: NSButton, context: Context) { update(button, context) }
+
+    private func update(_ button: NSButton, _ context: Context) {
+        context.coordinator.popUp = popUp
+        let config = NSImage.SymbolConfiguration(pointSize: 12, weight: .medium)
+        button.image = NSImage(systemSymbolName: muted ? "bell.slash.fill" : "bell", accessibilityDescription: nil)?
+            .withSymbolConfiguration(config)
+        button.contentTintColor = muted ? .systemOrange : .secondaryLabelColor
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    final class Coordinator: NSObject {
+        var popUp: ((NSView) -> Void)?
+        @objc func clicked(_ sender: NSButton) { popUp?(sender) }
     }
 }
 
