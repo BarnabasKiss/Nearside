@@ -66,8 +66,14 @@ phone.
   proven itself; one challenge per connection, a 5 s deadline, bounded sizes.
 - The computer only trusts a process named exactly `nearside-helper` owned by `shell` (no app can
   run as shell).
-- **More than one computer:** each has its own token; the newest takes over and the other is
-  told so.
+- **More than one computer:** each has its own token and proves itself with it. The newest
+  takes over and the other is told so, unless the phone is shared: then each joins the others.
+  Sharing is one switch for the phone (a file in the shell-only token folder) that any connected,
+  authenticated computer can change; pairing already trusts a computer with everything on the
+  phone. While it's shared, every connected computer sees the notifications, texts, status and
+  clipboard. Replies (texts, thumbnails, files) go only to the computer that asked, the call's
+  sound and the camera belong to the computer whose stream opened them, and window tickets stay
+  per computer.
 
 ## Helper ⇄ phone app
 

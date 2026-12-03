@@ -84,6 +84,30 @@ Android 17 freezes the app even while it's a bound notification listener, which 
 Binder call to it. The helper unfreezes it (`cmd activity unfreeze --sticky`) on every link,
 and wakes it with a broadcast after each message.
 
+### Several computers (helper/Computers.kt)
+
+The helper keeps a list of connected computers. Not shared (the default), a new computer takes
+over and the list holds one. Shared, a phone-wide setting kept in the shell-only token folder,
+each new computer joins the others.
+
+- **Routing:** what the phone sends goes to every computer, except replies. A computer's message
+  reaches the app with `"from"` (its id); the app answers with `"to"`, and only that computer
+  gets it (texts, thumbnails, pongs, files from the share sheet, which asks which computer).
+  Display requests (tickets, the app list, icons) are answered on the link that asked.
+- **Clipboard:** a clip from one computer sets the phone's and is passed on to the others.
+- **Notifications:** each computer has its own muted apps. The app gets the apps every computer
+  mutes; the rest are filtered per computer in the helper, which keeps the latest of each
+  notification so a computer that joins or unmutes an app gets what's showing (quietly).
+- **Joining:** the app only hears of the first computer and the last one leaving. A computer that
+  joins others gets the notifications, calls, status and call state from the helper.
+- **Ownership:** windows, the call's sound and the camera belong to the computer whose stream
+  opened them, and end when it leaves or loses the phone. A new call stream or camera stream
+  from another computer takes over. An app opened on another computer's window moves there; the
+  first window gets `TASK_GONE` with that computer's name, and its Bring Back moves it back. The
+  phone window is one for the phone, so it moves the same way.
+- **Turning it off** with several connected keeps the computer that turned it off; the others are
+  taken over.
+
 ## Features
 
 ### Clipboard

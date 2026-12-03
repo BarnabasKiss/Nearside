@@ -127,8 +127,18 @@ Return sends, Shift-Return starts a new line. RCS chats stay in Google Messages.
   and Nearside stays on Wi-Fi until that program lets go.
 - **After a reboot or a Wi-Fi change**, the phone turns wireless debugging back on and the
   computer restarts the helper. You do nothing.
-- **One computer at a time.** If your Mac has the phone, the PC shows where it is, with
-  **Connect** to take it over, and the other way round.
+- **One computer at a time**, unless you choose otherwise. If your Mac has the phone, the PC
+  shows where it is, with **Connect** to take it over, and the other way round.
+- **Several computers at once:** Settings, **Use this phone on several computers at once**. The
+  switch is kept on the phone, so it applies to every computer paired with it. Then:
+  - The clipboard is one for the phone and all of them, and notifications, texts and the
+    phone's status show on each. Each computer mutes notification apps for itself.
+  - An app can be in one window at a time. Opening it on another computer moves it there, and
+    the first window says where it went, with **Bring Back**. The phone window works the same way.
+  - Calls ring on every computer; the one that answers gets the sound. The webcam works on one
+    computer at a time.
+  - **Send to computer** on the phone asks which one, or all of them.
+  - Turning it off keeps the phone on the computer you turned it off from.
 
 ## Keyboard shortcuts
 
@@ -174,7 +184,8 @@ Please report it privately; see [SECURITY.md](../SECURITY.md).
   [development-mac.md](development-mac.md)): macOS loads camera extensions only when signed,
   provisioned and notarised.
 - The phone's own on-screen keyboard can't show in a window; you type with the computer's.
-- The phone works with one computer at a time; **Connect** moves it from one to the other.
+- The phone works with one computer at a time unless it's shared (see above); **Connect** moves
+  it from one to the other.
 - Windows: the PC asks the phone for H.264, as Windows' own HEVC decoder is a paid extension.
 - The Android app isn't on Google Play, because it needs SMS and notification access that
   Google restricts.

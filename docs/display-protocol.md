@@ -65,7 +65,7 @@ On the audio stream, after a MIC on from the phone:
 |---|---|---|---|
 | 0x01 | HELLO | all | 32-byte server proof |
 | 0x20 | TASK | control | i32 task id, utf8 package |
-| 0x21 | TASK_GONE | control | u8 0 exited, 1 moved to the phone |
+| 0x21 | TASK_GONE | control | u8 0 exited, 1 moved to the phone, 2 moved to another computer's window (followed by its name, UTF-8; the phone is shared) |
 | 0x22 | PONG | control | u64 t0, u64 phone µs |
 | 0x23 | ERROR | control | u8 code, utf8 message |
 | 0x24 | THERMAL | control | u8 1 = quality reduced (phone warm) |
