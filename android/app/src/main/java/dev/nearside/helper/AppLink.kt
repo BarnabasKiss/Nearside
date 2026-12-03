@@ -52,8 +52,8 @@ object AppLink {
     lateinit var macConnected: () -> Boolean
     /** The connected computers, as (id, name). Set by [Main]. */
     var computers: () -> List<Pair<String, String>> = { emptyList() }
-    /** Staged files still to be pulled, by id: how many computers it went to and haven't yet. */
-    private val pending = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    /** Staged files still to be pulled, by id: the computers it went to that haven't yet. */
+    private val pending = java.util.concurrent.ConcurrentHashMap<String, Set<String>>()
 
     @Volatile private var app: IAppCallback? = null
     /** The connected computer's kind ("mac" or "pc", from its hello): the app words its text by it. */
@@ -142,7 +142,7 @@ object AppLink {
                     ParcelFileDescriptor.AutoCloseInputStream(copy).use { input ->
                         staged.outputStream().use { input.copyTo(it, 256 * 1024) }
                     }
-                    pending[id] = recipients.size
+                    pending[id] = recipients.toSet()
                     for (computer in recipients) {
                         toMac(JSONObject().put("t", "file-ready").put("id", id).put("name", safe)
                             .put("size", staged.length()).put("path", staged.path).put("to", computer))
@@ -183,11 +183,16 @@ object AppLink {
     /** A Mac message the helper doesn't handle itself goes to the app. */
     fun deliver(msg: JSONObject) {
         if (msg.optString("t") == "file-pulled") { // ours, not the app's
-            // Deleted once every computer it went to has it.
+            // Deleted once every computer it went to has it; only a recipient counts, once.
             val id = msg.optString("id")
             if (!id.matches(Regex("[0-9a-f-]{36}"))) return
-            val left = pending.compute(id) { _, n -> if (n == null || n <= 1) null else n - 1 }
-            if (left == null) File(STAGING, id).delete()
+            val from = msg.optString("from")
+            var emptied = false
+            pending.computeIfPresent(id) { _, waiting ->
+                if (from !in waiting) return@computeIfPresent waiting
+                (waiting - from).ifEmpty { emptied = true; null }
+            }
+            if (emptied) File(STAGING, id).delete()
             return
         }
         val target = app
