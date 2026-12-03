@@ -12,6 +12,11 @@ import Testing
     @Test func noFailuresMeansTheShortestGap() {
         #expect(SyncEngine.retryDelay(afterFailures: 0) == 3)
     }
+
+    @Test func everyThreeSecondsInASearchsFirstMinute() {
+        #expect(SyncEngine.retryDelay(afterFailures: 5, searchingFor: 20) == 3)
+        #expect(SyncEngine.retryDelay(afterFailures: 5, searchingFor: 61) == 48)
+    }
 }
 
 /// Fast pings keep the phone's Wi-Fi awake: only for the window that's about to get input.

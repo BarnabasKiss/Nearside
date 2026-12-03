@@ -369,6 +369,8 @@ public final class SyncEngine {
     /// so while it can't be found the gap grows from 3 s to a minute; a network change or the Mac
     /// waking up tries again at once. While another Mac has the phone, once a minute.
     @ObservationIgnored private var nextAttempt = Date.distantPast
+    /// When this search began (launch, or the connection lost): every 3 s for its first minute.
+    @ObservationIgnored private var searchingSince = Date()
     @ObservationIgnored private var ticks = 0
     @ObservationIgnored private var failedAttempts = 0
     /// The phone's permissions, applied on the first connection of each launch (and after the
@@ -402,6 +404,7 @@ public final class SyncEngine {
 
     private func tryAgainNow() {
         failedAttempts = 0
+        if state == .searching { searchingSince = Date() } // another quick minute
         nextAttempt = .distantPast
         tick()
     }
@@ -414,9 +417,14 @@ public final class SyncEngine {
         tryAgainNow()
     }
 
-    /// The gap after `failures` failed tries in a row: 3, 6, 12, 24, 48, 60, 60… seconds.
-    nonisolated static func retryDelay(afterFailures failures: Int) -> TimeInterval {
-        min(60, 3 * pow(2, Double(max(0, failures - 1))))
+    /// The gap after `failures` failed tries in a row: 3, 6, 12, 24, 48, 60, 60… seconds. In the
+    /// first minute of a search (`searchingFor`, seconds) always 3: just after launch or a lost
+    /// connection the phone often can't be found yet for a few seconds (the network's discovery is
+    /// still filling in, or the phone app is restarting), and a growing gap made the connection
+    /// wait up to a minute after it was findable.
+    nonisolated static func retryDelay(afterFailures failures: Int, searchingFor: TimeInterval = .infinity) -> TimeInterval {
+        if searchingFor < 60 { return 3 }
+        return min(60, 3 * pow(2, Double(max(0, failures - 1))))
     }
 
     /// The phone's "Stop" on its apps-open notification: close every phone-app window.
@@ -460,6 +468,7 @@ public final class SyncEngine {
     public func start() {
         guard !started else { return }
         started = true
+        searchingSince = Date()
         pasteboard = Platforms.current.makeClipboard { [weak self] text in self?.macCopied(text) }
         pasteboard.start()
         checkAwaySoon() // not reached within a minute of starting: away
@@ -521,6 +530,7 @@ public final class SyncEngine {
             calls.connectionLost()
             media.clear()
             state = .searching
+            searchingSince = Date()
             appLinked = false
             phoneStatus = nil // sent again when the phone is back
             otherComputers = []
@@ -606,7 +616,8 @@ public final class SyncEngine {
                     return
                 }
                 failedAttempts += 1
-                nextAttempt = Date().addingTimeInterval(Self.retryDelay(afterFailures: failedAttempts))
+                nextAttempt = Date().addingTimeInterval(Self.retryDelay(afterFailures: failedAttempts,
+                                                                        searchingFor: Date().timeIntervalSince(searchingSince)))
                 return
             }
             failedAttempts = 0
