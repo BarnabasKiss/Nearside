@@ -13,6 +13,8 @@ final class MacNowPlaying {
     private let center = MPNowPlayingInfoCenter.default()
     private let commands = MPRemoteCommandCenter.shared()
     private var claimed = false
+    /// The handlers added when claiming, to remove exactly those.
+    private var targets: [(MPRemoteCommand, Any)] = []
     private var release: Timer?
     private var artFor: Data?
     private var artwork: MPMediaItemArtwork?
@@ -68,20 +70,39 @@ final class MacNowPlaying {
     private func claim() {
         claimed = true
         Self.log.notice("the phone is playing: the Mac's media controls are its now")
-        let media = engine.media
-        commands.playCommand.addTarget { _ in media.play(); return .success }
-        commands.pauseCommand.addTarget { _ in media.pause(); return .success }
-        commands.togglePlayPauseCommand.addTarget { _ in media.toggle(); return .success }
-        commands.nextTrackCommand.addTarget { _ in media.next(); return .success }
-        commands.previousTrackCommand.addTarget { _ in media.previous(); return .success }
-        commands.changePlaybackPositionCommand.addTarget { event in
-            guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
+        // Each handler checks again: a key pressed just after the feature was turned off (or the
+        // controls let go) must never reach the phone.
+        func on(_ command: MPRemoteCommand, _ act: @escaping @MainActor (PhoneMedia, MPRemoteCommandEvent) -> Bool) {
+            let token = command.addTarget { [weak self] event in
+                // On the main thread (as macOS calls these); else handed to it, answered at once.
+                guard Thread.isMainThread else {
+                    nonisolated(unsafe) let event = event
+                    DispatchQueue.main.async { MainActor.assumeIsolated { self?.handle(event, act) } }
+                    return .success
+                }
+                return MainActor.assumeIsolated { self?.handle(event, act) ?? .noActionableNowPlayingItem }
+            }
+            targets.append((command, token))
+        }
+        on(commands.playCommand) { media, _ in media.play(); return true }
+        on(commands.pauseCommand) { media, _ in media.pause(); return true }
+        on(commands.togglePlayPauseCommand) { media, _ in media.toggle(); return true }
+        on(commands.nextTrackCommand) { media, _ in media.next(); return true }
+        on(commands.previousTrackCommand) { media, _ in media.previous(); return true }
+        on(commands.changePlaybackPositionCommand) { media, event in
+            guard let event = event as? MPChangePlaybackPositionCommandEvent else { return false }
             media.seek(to: event.positionTime)
-            return .success
+            return true
         }
         for command in [commands.playCommand, commands.pauseCommand, commands.togglePlayPauseCommand] {
             command.isEnabled = true
         }
+    }
+
+    private func handle(_ event: MPRemoteCommandEvent,
+                        _ act: @MainActor (PhoneMedia, MPRemoteCommandEvent) -> Bool) -> MPRemoteCommandHandlerStatus {
+        guard claimed, engine.mediaControls, engine.mediaKeys else { return .noActionableNowPlayingItem }
+        return act(engine.media, event) ? .success : .commandFailed
     }
 
     private func letGo() {
@@ -90,9 +111,11 @@ final class MacNowPlaying {
         guard claimed else { return }
         claimed = false
         Self.log.notice("the Mac's media controls are its own again")
+        // Each handler by the token it was added with (a nil target doesn't reliably remove them).
+        for (command, token) in targets { command.removeTarget(token) }
+        targets = []
         for command in [commands.playCommand, commands.pauseCommand, commands.togglePlayPauseCommand,
                         commands.nextTrackCommand, commands.previousTrackCommand, commands.changePlaybackPositionCommand] {
-            command.removeTarget(nil)
             command.isEnabled = false
         }
         center.nowPlayingInfo = nil
