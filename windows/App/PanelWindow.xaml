@@ -166,7 +166,8 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <StackPanel Padding="10,10,10,0" Spacing="8">
+            <!-- Only while a banner is up: closed ones still take the panel's spacing. -->
+            <StackPanel x:Name="Banners" Padding="10,10,10,0" Spacing="8">
                 <InfoBar x:Name="MutedBar" Severity="Informational" IsClosable="False" Title="Notifications muted">
                     <InfoBar.ActionButton>
                         <Button Content="Turn on" Click="OnUnmute" />
@@ -212,7 +213,7 @@
             </ItemsControl>
 
             <!-- What's playing on the phone: click the cover or title to open its app here. -->
-            <Grid x:Name="MediaRow" Padding="8,8,10,0" ColumnSpacing="6" Visibility="Collapsed">
+            <Grid x:Name="MediaRow" Padding="8,4,10,0" ColumnSpacing="6" Visibility="Collapsed">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />

@@ -207,6 +207,7 @@ public sealed partial class PanelWindow : Window
         MutedBar.Message = MutedWords(s);
         UsbBar.IsOpen = s.UsbInUse && s.Connected;
         ProblemBar.IsOpen = s.PhoneAppProblem != null;
+        Banners.Visibility = MutedBar.IsOpen || UsbBar.IsOpen || ProblemBar.IsOpen ? Visibility.Visible : Visibility.Collapsed;
         if (s.PhoneAppProblem is { } problem)
         {
             ProblemBar.Title = $"Nearside on {phone} needs updating";
