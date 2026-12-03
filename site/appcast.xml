@@ -8,6 +8,17 @@
     <language>en</language>
     <!-- releases: newest first -->
     <item>
+      <title>Nearside 0.6.3</title>
+      <pubDate>Thu, 03 Dec 2026 17:11:50 +0000</pubDate>
+      <sparkle:version>315</sparkle:version>
+      <sparkle:shortVersionString>0.6.3</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[<ul>
+<li>Opened from Downloads or another folder, Nearside offers to move itself to Applications, where it's easy to find and can update itself.</li>
+</ul>]]></description>
+      <enclosure url="https://github.com/ramiejleh/Nearside/releases/download/v0.6.3/Nearside-0.6.3.zip" type="application/octet-stream" sparkle:edSignature="AbNaBp+L3gAxgAa26vhf059Dz4UUhHtNlXlHK2k5Jyh/DNcVTbd2oV+ZCZ/J9FmAXBJDsCgjWhT+9Ut52ZOzBQ==" length="5097240"/>
+    </item>
+    <item>
       <title>Nearside 0.6.2</title>
       <pubDate>Thu, 03 Dec 2026 16:55:29 +0000</pubDate>
       <sparkle:version>312</sparkle:version>

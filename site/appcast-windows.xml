@@ -8,6 +8,18 @@
     <language>en</language>
     <!-- releases: newest first -->
     <item>
+      <title>Nearside 0.6.3</title>
+      <pubDate>Thu, 03 Dec 2026 17:18:34 GMT</pubDate>
+      <sparkle:version>315</sparkle:version>
+      <sparkle:shortVersionString>0.6.3</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>10.0.22000</sparkle:minimumSystemVersion>
+      <description><![CDATA[<style>:root{color-scheme:light dark}body{font:13px 'Segoe UI',sans-serif;margin:12px 16px;background:Canvas;color:CanvasText}ul{padding-left:18px;margin:0}li{margin:5px 0;line-height:1.4}</style><ul>
+<li>Nothing changes on Windows in this update. It helps the Mac app move itself to Applications; the Windows version is updated so both stay at the same version.</li>
+</ul>]]></description>
+      <enclosure url="https://github.com/ramiejleh/Nearside/releases/download/v0.6.3/Nearside-0.6.3-arm64.exe" sparkle:os="windows-arm64" sparkle:installerArguments="/SILENT /SP- /NOCANCEL /RELAUNCH" type="application/octet-stream" sparkle:edSignature="V1a0v03zP955LG+qQ+HMjHaokAfRF8cboZGLRABT00l96a+9wSI9LMOTrnU406/GbqexmXGJU24Dc74mQ2xXDw==" length="98014528"/>
+      <enclosure url="https://github.com/ramiejleh/Nearside/releases/download/v0.6.3/Nearside-0.6.3-x64.exe" sparkle:os="windows-x64" sparkle:installerArguments="/SILENT /SP- /NOCANCEL /RELAUNCH" type="application/octet-stream" sparkle:edSignature="0KUs0zm+xSieVBJ5axzW0cTUIerYnUNLLJHG7cms42MIV84hUV65yzlnR26YWLxzUTwbLLZ9EU0dUjMaby1kCA==" length="117249832"/>
+    </item>
+    <item>
       <title>Nearside 0.6.2</title>
       <pubDate>Thu, 03 Dec 2026 17:02:15 GMT</pubDate>
       <sparkle:version>312</sparkle:version>
