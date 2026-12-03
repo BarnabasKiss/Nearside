@@ -16,7 +16,7 @@ android {
             commandLine("git", "rev-list", "--count", "HEAD")
             isIgnoreExitValue = true
         }.standardOutput.asText.get().trim().toIntOrNull() ?: 1
-        versionName = "0.5.0"
+        versionName = "0.6.0"
     }
 
     // Release key, given only by mac/scripts/release.sh (never stored in the repo). Without it,
