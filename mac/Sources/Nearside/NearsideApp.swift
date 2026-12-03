@@ -392,8 +392,16 @@ final class StatusItemController: NSObject {
     func openPhoneApp(_ app: PhoneApp) { phoneApps.open(app) }
 
     @objc private func toggle() {
-        popover.isShown ? popover.performClose(nil) : show()
+        if popover.isShown { return popover.performClose(nil) }
+        // A click on the icon while the panel is open closes it twice over: the click is outside
+        // the panel, so it closes itself first (once it's focused, after you've used it), and then
+        // this runs. That's a close, not a request to open it again.
+        if Date().timeIntervalSince(closedAt) < 0.3 { return }
+        show()
     }
+
+    /// When the panel last closed: see `toggle`.
+    fileprivate var closedAt = Date.distantPast
 
     /// Shows the panel at once. It used to wait (up to a quarter of a second) for the app to
     /// become active, because activation landing later closed the bell's SwiftUI menu; the bell
@@ -444,6 +452,7 @@ extension StatusItemController: NSPopoverDelegate {
     }
 
     func popoverDidClose(_ notification: Notification) {
+        closedAt = Date()
         engine.photos.panelClosed()
     }
 }
