@@ -380,9 +380,10 @@ public final class SyncEngine {
     }
 
     /// "Try Again", and the panel opening: look for the phone now rather than at the next
-    /// scheduled try (which may be a minute away after many misses).
+    /// scheduled try (which may be a minute away after many misses). While another computer has
+    /// the phone this asks without taking it (passively): it joins if the phone was shared since.
     public func retryNow() {
-        guard state == .searching, inUseOn == nil else { return }
+        guard state == .searching else { return }
         tryAgainNow()
     }
 
@@ -785,6 +786,10 @@ public final class SyncEngine {
             if let pkg = message["pkg"] as? String { onShareFailed?(pkg, message["accepts"] as? Bool ?? false) }
         case "clip":
             guard state == .connected, clipboardSync, !demoContent, let text = message["text"] as? String, !text.isEmpty else { return }
+            // Already the newest here (the same clip again, as another computer echoes it): no new
+            // item, no toast.
+            guard history.items.first?.text != text else { return }
+            receivedClip = (text, Date())
             pasteboard.write(text)
             let item = history.add(text, source: .android)
             unseenIDs.insert(item.id)
@@ -1132,10 +1137,15 @@ public final class SyncEngine {
         }
     }
 
+    /// The last clip from the phone and when: this computer's clipboard reporting it back right
+    /// after is our own write, not a copy, and isn't sent back.
+    @ObservationIgnored private var receivedClip: (text: String, at: Date)?
+
     private func macCopied(_ text: String) {
         // Nothing is kept while the phone isn't connected (the panel shows no history then), or
         // while clipboard sync is off.
         guard state == .connected, clipboardSync, !demoContent else { return }
+        if let received = receivedClip, received.text == text, Date().timeIntervalSince(received.at) < 3 { return }
         history.add(text, source: .mac)
         persist()
         if state == .connected {

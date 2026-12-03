@@ -42,6 +42,12 @@ object Main {
     /** The Mac's last clip and when it was set here: its echo (Android fires twice) isn't sent back. */
     @Volatile private var lastSetByMac: String? = null
     @Volatile private var lastSetByMacAt = 0L
+    /**
+     * The text the phone and every computer last shared. A clip equal to it is an echo (a
+     * computer writing back what it was just sent, or another app setting it again), not a copy:
+     * passing it on would bounce it between computers for ever.
+     */
+    @Volatile private var lastShared: String? = null
     private lateinit var displays: DisplayServer
     private var lastSent: String? = null // main looper only
     private var lastSentAt = 0L
@@ -83,6 +89,8 @@ object Main {
             if (text == lastSent && now - lastSentAt < 1000) return@addPrimaryClipChangedListener
             lastSent = text
             lastSentAt = now
+            if (text == lastShared) return@addPrimaryClipChangedListener // everyone has it already
+            lastShared = text
             Log.d("clip changed (${text.length} chars)")
             send(JSONObject().put("t", "clip").put("text", text).put("ts", System.currentTimeMillis()))
         }
@@ -103,7 +111,10 @@ object Main {
         // Phone-app windows have their own clipboard (the virtual device's, readable while locked):
         // what's copied there goes to the Mac like a phone copy, and the Mac's clips land there too.
         dev.nearside.helper.display.PhoneDevice.onCopied = { text ->
-            send(JSONObject().put("t", "clip").put("text", text).put("ts", System.currentTimeMillis()))
+            if (text != lastShared) {
+                lastShared = text
+                send(JSONObject().put("t", "clip").put("text", text).put("ts", System.currentTimeMillis()))
+            }
         }
         dev.nearside.helper.display.PhoneClipboard.get = {
             clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
@@ -259,6 +270,8 @@ object Main {
                     "photos-watch" -> Computers.photosWatch(computer, msg.optBoolean("on"))
                     "clip" -> {
                         val text = msg.optString("text")
+                        if (text == lastShared) return@forEachLine // an echo of what it was sent
+                        lastShared = text
                         Log.d("set clip from Mac (${text.length} chars, ${System.currentTimeMillis() - msg.optLong("ts")} ms)")
                         main.post {
                             lastSetByMac = text
