@@ -1,6 +1,7 @@
 import NearsideCore
 import NearsideMac
 import SwiftUI
+import os
 
 struct PanelView: View {
     let engine: SyncEngine
@@ -544,33 +545,66 @@ private struct PhoneAway: View {
 
 
 /// The bell beside the status: mute the phone's notifications for a while, or until turned back on.
+///
+/// The menu is AppKit's, popped up from the click, not a SwiftUI `Menu`: on the panel's first
+/// open, SwiftUI's menu closed again as soon as it opened (the second click worked). A popped-up
+/// NSMenu tracks the mouse itself, so nothing redrawing the panel can close it.
 private struct MuteMenu: View {
     let engine: SyncEngine
 
     var body: some View {
         let muted = engine.notificationsMutedUntil != nil
-        Menu {
-            if muted {
-                Button("Turn notifications back on") { engine.unmuteNotifications() }
-                Divider()
-            }
-            Section(muted ? "Mute instead" : "Mute notifications") {
-                ForEach(NotificationSnooze.hours, id: \.self) { hours in
-                    Button(hours == 1 ? "For 1 hour" : "For \(hours) hours") { engine.muteNotifications(hours: hours) }
-                }
-                Button("Until I turn them back on") { engine.muteNotifications(hours: nil) }
-            }
-        } label: {
+        Button(action: popUp) {
             Image(systemName: muted ? "bell.slash.fill" : "bell")
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(muted ? Color.orange : Color.secondary)
+                .contentShape(Rectangle())
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
+        .buttonStyle(.plain)
         .fixedSize()
         .help(muted ? "Notifications from your phone are muted" : "Mute notifications from your phone")
         .accessibilityLabel(muted ? "Notifications muted" : "Mute notifications")
     }
+
+    private func popUp() {
+        let muted = engine.notificationsMutedUntil != nil
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        if muted {
+            menu.addItem(ActionMenuItem("Turn notifications back on") { engine.unmuteNotifications() })
+            menu.addItem(.separator())
+        }
+        menu.addItem(.sectionHeader(title: muted ? "Mute instead" : "Mute notifications"))
+        for hours in NotificationSnooze.hours {
+            menu.addItem(ActionMenuItem(hours == 1 ? "For 1 hour" : "For \(hours) hours") { engine.muteNotifications(hours: hours) })
+        }
+        menu.addItem(ActionMenuItem("Until I turn them back on") { engine.muteNotifications(hours: nil) })
+        let opened = Date()
+        let shown = menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+        // If it still closes by itself, say how (the panel's window and the app's state then).
+        let window = NSApp.keyWindow
+        PanelLog.log.notice("bell menu closed after \(Date().timeIntervalSince(opened), format: .fixed(precision: 2)) s, \(shown ? "item chosen" : "nothing chosen"); app active: \(NSApp.isActive), key window: \(window.map { String(describing: type(of: $0)) } ?? "none")")
+    }
+}
+
+/// A menu item that runs a closure.
+final class ActionMenuItem: NSMenuItem {
+    private let run: () -> Void
+
+    init(_ title: String, _ run: @escaping () -> Void) {
+        self.run = run
+        super.init(title: title, action: #selector(fire), keyEquivalent: "")
+        target = self
+    }
+
+    @available(*, unavailable) required init(coder: NSCoder) { fatalError() }
+
+    @objc private func fire() { run() }
+}
+
+/// The panel's log lines (no personal content).
+enum PanelLog {
+    static let log = Logger(subsystem: "dev.nearside.mac", category: "panel")
 }
 
 /// Phone notifications are muted: until when, and a way to turn them back on.

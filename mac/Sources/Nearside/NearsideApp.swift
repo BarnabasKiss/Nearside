@@ -422,6 +422,7 @@ final class StatusItemController: NSObject {
         guard let button = item.button, !popover.isShown else { return }
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
+        PanelLog.log.notice("panel shown; app active: \(NSApp.isActive), panel key: \(self.popover.contentViewController?.view.window?.isKeyWindow == true)")
     }
 
     /// Phone glyph plus the count of unseen phone clips; re-runs whenever those change.
