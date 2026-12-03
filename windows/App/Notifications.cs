@@ -27,7 +27,7 @@ internal sealed class Notifications
         // Called on a pool thread: handled on the UI thread, the engine's.
         manager.NotificationInvoked += (_, e) =>
         {
-            var (arguments, input) = (new Dictionary<string, string>(e.Arguments), new Dictionary<string, string>(e.UserInput));
+            var (arguments, input) = (e.Arguments.ToDictionary(p => p.Key, p => Uri.UnescapeDataString(p.Value)), new Dictionary<string, string>(e.UserInput));
             queue.TryEnqueue(() => Invoked(arguments, input));
         };
         manager.Register();
@@ -58,7 +58,7 @@ internal sealed class Notifications
         {
             var builder = new AppNotificationBuilder()
                 .SetScenario(AppNotificationScenario.IncomingCall)
-                .AddArgument("call", call.Key)
+                .AddArgument("call", Arg(call.Key))
                 .AddText(Clean(call.Title, 100))
                 .AddText(call.State == "screening" ? $"{call.Kind} · screening" : call.Kind);
             if (call.Photo != null && SaveIcon("call-" + call.Key, call.Photo) is { } photo)
@@ -70,16 +70,16 @@ internal sealed class Notifications
                 var replies = new AppNotificationComboBox("reply").SetSelectedItem("0");
                 for (var i = 0; i < QuickReplies.Length; i++) replies.AddItem(i.ToString(), QuickReplies[i]);
                 builder.AddComboBox(replies);
-                builder.AddButton(new AppNotificationButton("Text").AddArgument("call", call.Key).AddArgument("do", "text"));
+                builder.AddButton(new AppNotificationButton("Text").AddArgument("call", Arg(call.Key)).AddArgument("do", "text"));
             }
             if (call.Can.Contains("decline"))
             {
-                builder.AddButton(new AppNotificationButton("Decline").AddArgument("call", call.Key).AddArgument("do", "decline")
+                builder.AddButton(new AppNotificationButton("Decline").AddArgument("call", Arg(call.Key)).AddArgument("do", "decline")
                     .SetButtonStyle(AppNotificationButtonStyle.Critical));
             }
             if (call.Can.Contains("answer"))
             {
-                builder.AddButton(new AppNotificationButton("Answer").AddArgument("call", call.Key).AddArgument("do", "answer")
+                builder.AddButton(new AppNotificationButton("Answer").AddArgument("call", Arg(call.Key)).AddArgument("do", "answer")
                     .SetButtonStyle(AppNotificationButtonStyle.Success));
             }
             if (calls.RingHere && call.State == "incoming") builder.SetAudioEvent(AppNotificationSoundEvent.Call, AppNotificationAudioLooping.Loop);
@@ -91,7 +91,7 @@ internal sealed class Notifications
         }
         catch (Exception error)
         {
-            Log.Error($"the call notification couldn't be shown: {error.GetType().Name}");
+            Log.Error($"the call notification couldn't be shown: {error.GetType().Name} 0x{error.HResult:X8}");
         }
     }
 
@@ -132,6 +132,26 @@ internal sealed class Notifications
         }
     }
 
+    /// An argument's value, safe inside the notification's XML: Windows doesn't escape quotes and
+    /// apostrophes there, and one (a key, an app's name) made it refuse the whole notification.
+    /// Decoded again where notifications are clicked.
+    private static string Arg(string value) => Uri.EscapeDataString(value);
+
+    /// A button's label, safe inside the XML for the same reason: an apostrophe in a button
+    /// ("Don't …") made Windows refuse the notification. Typographic quotes look the same.
+    private static string Label(string text) => text.Replace('\'', '\u2019').Replace('"', '\u201D');
+
+    /// Which of a notification's fields hold characters XML treats specially (names only).
+    private static string Awkward(JsonElement e, string key, string app, string title, string text)
+    {
+        var fields = new List<(string Name, string Value)> { ("key", key), ("app", app), ("title", title), ("text", text),
+            ("package", e.GetProperty("package").GetString() ?? "") };
+        foreach (var a in e.GetProperty("actions").EnumerateArray()) fields.Add(("button", a.GetProperty("title").GetString() ?? ""));
+        var found = fields.SelectMany(f => new[] { ('"', "double quote"), ('\'', "apostrophe"), ('<', "<"), ('&', "&") }
+            .Where(c => f.Value.Contains(c.Item1)).Select(c => $"{f.Name}: {c.Item2}")).Distinct().ToList();
+        return found.Count == 0 ? " (no special characters)" : $" ({string.Join(", ", found)})";
+    }
+
     private void Show(JsonElement e)
     {
         var key = e.GetProperty("key").GetString()!;
@@ -143,9 +163,9 @@ internal sealed class Notifications
         {
             // A click opens it on this PC or on the phone (Settings): the app's package goes along.
             var builder = new AppNotificationBuilder()
-                .AddArgument("key", key)
-                .AddArgument("package", e.GetProperty("package").GetString() ?? "")
-                .AddArgument("app", app)
+                .AddArgument("key", Arg(key))
+                .AddArgument("package", Arg(e.GetProperty("package").GetString() ?? ""))
+                .AddArgument("app", Arg(app))
                 .SetAttributionText(app)
                 .AddText(title.Length > 0 ? title : app)
                 .AddText(text);
@@ -160,10 +180,10 @@ internal sealed class Notifications
             foreach (var action in e.GetProperty("actions").EnumerateArray().Take(5)) // Windows shows up to 5 buttons
             {
                 var label = Clean(action.GetProperty("title").GetString(), 40);
-                var button = new AppNotificationButton(label).AddArgument("key", key).AddArgument("action", index.ToString());
+                var button = new AppNotificationButton(Label(label)).AddArgument("key", Arg(key)).AddArgument("action", Arg(index.ToString()));
                 if (action.GetProperty("reply").GetBoolean())
                 {
-                    builder.AddTextBox("reply", label, "");
+                    builder.AddTextBox("reply", Label(label), "");
                     button.SetInputId("reply");
                 }
                 builder.AddButton(button);
@@ -173,14 +193,14 @@ internal sealed class Notifications
             var package = e.GetProperty("package").GetString() ?? "";
             if (index < 5 && package.Length > 0)
             {
-                builder.AddButton(new AppNotificationButton("Open on PC").AddArgument("key", key).AddArgument("here", "1")
-                    .AddArgument("package", package).AddArgument("app", app));
+                builder.AddButton(new AppNotificationButton("Open on PC").AddArgument("key", Arg(key)).AddArgument("here", "1")
+                    .AddArgument("package", Arg(package)).AddArgument("app", Arg(app)));
             }
             if (package.Length > 0)
             {
                 // In the notification's right-click menu, not among its buttons.
-                builder.AddButton(new AppNotificationButton($"Mute notifications from {app}").AddArgument("key", key)
-                    .AddArgument("mute", package).SetContextMenuPlacement());
+                builder.AddButton(new AppNotificationButton(Label($"Mute notifications from {app}")).AddArgument("key", Arg(key))
+                    .AddArgument("mute", Arg(package)).SetContextMenuPlacement());
             }
             if (quiet) builder.MuteAudio();
             var notification = builder.BuildNotification();
@@ -197,7 +217,7 @@ internal sealed class Notifications
         }
         catch (Exception error)
         {
-            Log.Error($"a notification couldn't be shown: {error.GetType().Name}"); // no content in the log
+            Log.Error($"a phone notification couldn't be shown: {error.GetType().Name} 0x{error.HResult:X8}{Awkward(e, key, app, title, text)}"); // no content in the log
         }
     }
 
@@ -207,7 +227,7 @@ internal sealed class Notifications
         try
         {
             var notification = new AppNotificationBuilder()
-                .AddArgument("key", id)
+                .AddArgument("key", Arg(id))
                 .AddArgument("local", "1")
                 .AddText(Clean(e.GetProperty("title").GetString(), 200))
                 .AddText(Clean(e.GetProperty("body").GetString(), 1000))
@@ -218,7 +238,7 @@ internal sealed class Notifications
         }
         catch (Exception error)
         {
-            Log.Error($"a notification couldn't be shown: {error.GetType().Name}");
+            Log.Error($"a notification of Nearside's own couldn't be shown: {error.GetType().Name} 0x{error.HResult:X8}");
         }
     }
 
