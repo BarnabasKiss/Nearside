@@ -97,7 +97,7 @@ struct MessagesView: View {
             } description: {
                 Text("Turn them on to read and send SMS from this Mac.")
             } actions: {
-                Button("Turn On") { engine.textMessages = true }
+                Button("Turn On") { engine.textMessages = true }.buttonStyle(AccentButtonStyle())
             }
         } else if let problem = store.problem {
             ContentUnavailableView("Can't load texts", systemImage: "exclamationmark.bubble", description: Text(problem))
@@ -386,6 +386,7 @@ private struct NewMessageSheet: View {
                 Spacer()
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)
+                    .buttonStyle(SecondaryButtonStyle())
                 Button("Send") {
                     onSend(address.trimmingCharacters(in: .whitespaces), text)
                     dismiss()

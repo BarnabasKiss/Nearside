@@ -172,9 +172,11 @@ struct PermissionRow: View {
         case .needed:
             Button(buttonTitle) { permissions.request(kind) }
                 .controlSize(.regular)
+                .buttonStyle(SecondaryButtonStyle())
         case .denied:
             Button("Open Settings…") { permissions.openSettings(kind) }
                 .controlSize(.regular)
+                .buttonStyle(SecondaryButtonStyle())
         }
     }
 

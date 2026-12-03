@@ -34,7 +34,7 @@ struct PairingView: View {
                                     .font(.footnote).foregroundStyle(.secondary)
                                     .fixedSize(horizontal: false, vertical: true)
                                 Spacer(minLength: 8)
-                                Button("Try Again") { engine.resumeSetup() }
+                                Button("Try Again") { engine.resumeSetup() }.buttonStyle(SecondaryButtonStyle())
                             }
                             .padding(.top, 4)
                         }

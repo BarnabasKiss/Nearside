@@ -234,6 +234,7 @@ struct SetupWizard: View {
             if canGoBack {
                 Button("Back") { page = previous }
                     .disabled(engine.isPairing)
+                    .buttonStyle(SecondaryButtonStyle())
             }
             primary
         }
@@ -246,12 +247,14 @@ struct SetupWizard: View {
             // Advances by itself once the phone is connected.
             Button("Waiting for your phone…") {}
                 .disabled(true)
+                .buttonStyle(SecondaryButtonStyle())
         case .done:
             Button("Start Using Nearside") { close() }
                 .keyboardShortcut(.defaultAction)
                 .buttonStyle(AccentButtonStyle())
         case .permissions where !permissions.allAllowed:
             Button("Continue Without") { page = next } // not the Return key: skipping is a choice
+                .buttonStyle(SecondaryButtonStyle())
         default:
             Button("Continue") { page = next }
                 .keyboardShortcut(.defaultAction)

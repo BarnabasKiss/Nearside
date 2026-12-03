@@ -309,7 +309,7 @@ private struct AllOff: View {
             Image(systemName: "switch.2").font(.system(size: 26, weight: .light)).foregroundStyle(.secondary)
             Text("Notifications and the clipboard are off").font(.system(size: 13, weight: .semibold))
             Text("Turn them on in Settings → Features.").font(.system(size: 12)).foregroundStyle(.secondary)
-            Button("Open Settings", action: openSettings).controlSize(.small).padding(.top, 4)
+            Button("Open Settings", action: openSettings).controlSize(.small).buttonStyle(SecondaryButtonStyle()).padding(.top, 4)
         }
         .padding(.horizontal, 32)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -414,7 +414,7 @@ private struct PanelNotifications: View {
     var body: some View {
         if !engine.mirrorNotifications {
             empty("Phone notifications are off", "Turn them on to see your phone's notifications here.") {
-                Button("Turn on") { engine.mirrorNotifications = true }.controlSize(.small)
+                Button("Turn on") { engine.mirrorNotifications = true }.controlSize(.small).buttonStyle(SecondaryButtonStyle())
             }
         } else if engine.phoneNotifications.isEmpty {
             empty("No notifications", "New ones from your \(engine.phoneName) show here.") { EmptyView() }
@@ -481,7 +481,7 @@ private struct PhoneAway: View {
                     .multilineTextAlignment(.center)
                 Text("Connect to use it on this Mac instead.").font(.system(size: 12)).foregroundStyle(.secondary)
                 Button("Connect") { engine.useHere() }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(AccentButtonStyle())
                     .padding(.top, 4)
                 Spacer()
             } else {
@@ -493,7 +493,7 @@ private struct PhoneAway: View {
                     .fixedSize(horizontal: false, vertical: true)
                 if problem.needsSetup {
                     Button("Set Up Again…", action: setUpAgain)
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(AccentButtonStyle())
                         .padding(.top, 4)
                 } else {
                     Button(action: engine.retryNow) {
@@ -503,6 +503,7 @@ private struct PhoneAway: View {
                         }
                     }
                     .disabled(engine.isTrying)
+                    .buttonStyle(SecondaryButtonStyle())
                     .padding(.top, 4)
                 }
                 Spacer()
@@ -523,15 +524,15 @@ private struct PhoneAway: View {
                 Text("Forget \(engine.phoneName) and set it up again?")
                     .font(.system(size: 12, weight: .medium))
                 HStack {
-                    Button("Cancel") { confirmReset = false }
-                    Button("Set Up Again", action: setUpAgain).buttonStyle(.borderedProminent)
+                    Button("Cancel") { confirmReset = false }.buttonStyle(SecondaryButtonStyle())
+                    Button("Set Up Again", action: setUpAgain).buttonStyle(AccentButtonStyle())
                 }
                 .controlSize(.small)
             } else {
                 Text("Having trouble finding your \(engine.phoneName)? You can set it up again.")
                     .font(.system(size: 11.5)).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
-                Button("Set Up Again…") { confirmReset = true }.controlSize(.small)
+                Button("Set Up Again…") { confirmReset = true }.controlSize(.small).buttonStyle(SecondaryButtonStyle())
             }
         }
     }
@@ -673,6 +674,7 @@ struct MutedBanner: View {
             Spacer(minLength: 4)
             Button("Turn on", action: unmute)
                 .controlSize(.small)
+                .buttonStyle(SecondaryButtonStyle())
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
@@ -712,6 +714,7 @@ struct PhoneAppProblemBanner: View {
                 } else {
                     Button("Reinstall…") { confirming = true }
                         .controlSize(.small)
+                        .buttonStyle(SecondaryButtonStyle())
                 }
             }
         }

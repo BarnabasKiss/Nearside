@@ -243,7 +243,7 @@ struct LauncherView: View {
                     Image(systemName: "iphone.slash").font(.system(size: 30, weight: .light)).foregroundStyle(.secondary)
                     Text("Couldn't get your phone's apps").font(.headline)
                     Text("Check that your phone is connected.").font(.subheadline).foregroundStyle(.secondary)
-                    Button("Try Again") { library.refresh() }
+                    Button("Try Again") { library.refresh() }.buttonStyle(SecondaryButtonStyle())
                 default:
                     ProgressView()
                     Text("Getting your phone's apps…").font(.subheadline).foregroundStyle(.secondary)

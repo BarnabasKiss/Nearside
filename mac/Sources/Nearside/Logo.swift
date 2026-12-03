@@ -89,20 +89,52 @@ enum Theme {
 }
 
 /// The main button of a screen, filled with the accent (`.borderedProminent` keeps white text,
-/// unreadable on the dark-mode accent).
+/// unreadable on the dark-mode accent). One per screen; everything else is `SecondaryButtonStyle`.
 struct AccentButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        NearsideButton(configuration: configuration, primary: true)
+    }
+}
+
+/// Every other button: a quiet graphite fill that matches the accent button's size, so the two
+/// sit together, and red text for a destructive one. Not for menus, toolbars or icon buttons.
+struct SecondaryButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        NearsideButton(configuration: configuration, primary: false)
+    }
+}
+
+/// Both styles' body: the size follows `controlSize`, and the fill answers hover and press.
+private struct NearsideButton: View {
+    let configuration: ButtonStyleConfiguration
+    let primary: Bool
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.controlSize) private var controlSize
+    @State private var hovering = false
 
-    func makeBody(configuration: Configuration) -> some View {
-        let large = controlSize == .large
+    var body: some View {
+        let large = controlSize == .large, small = controlSize == .small || controlSize == .mini
+        let shape = RoundedRectangle(cornerRadius: large ? 7 : small ? 5 : 6, style: .continuous)
+        let active = isEnabled && hovering
         configuration.label
-            .font(.system(size: large ? 13 : 12, weight: .medium))
-            .foregroundStyle(Theme.onAccent)
-            .padding(.horizontal, large ? 14 : 10)
-            .padding(.vertical, large ? 6 : 3)
-            .background(Theme.accent, in: RoundedRectangle(cornerRadius: large ? 7 : 5, style: .continuous))
-            .opacity(isEnabled ? (configuration.isPressed ? 0.75 : 1) : 0.4)
-            .contentShape(Rectangle())
+            .font(.system(size: large ? 13 : small ? 11.5 : 12.5, weight: .medium))
+            .lineLimit(1)
+            .foregroundStyle(primary ? AnyShapeStyle(Theme.onAccent)
+                             : configuration.role == .destructive ? AnyShapeStyle(Color.red) : AnyShapeStyle(.primary))
+            .padding(.horizontal, large ? 14 : small ? 9 : 12)
+            .padding(.vertical, large ? 6 : small ? 3 : 4.5)
+            .background {
+                if primary {
+                    shape.fill(Theme.accent)
+                        .brightness(configuration.isPressed ? -0.08 : active ? 0.06 : 0)
+                } else {
+                    shape.fill(Color.primary.opacity(configuration.isPressed ? 0.16 : active ? 0.11 : 0.07))
+                        .overlay(shape.strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5))
+                }
+            }
+            .opacity(isEnabled ? 1 : 0.45)
+            .contentShape(shape)
+            .onHover { hovering = $0 }
+            .animation(.easeOut(duration: 0.12), value: hovering)
     }
 }

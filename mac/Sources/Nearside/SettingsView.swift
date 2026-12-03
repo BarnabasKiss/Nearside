@@ -254,7 +254,7 @@ struct SettingsView: View {
                             }
                         }
                     LabeledContent {
-                        Button("Check for Updates…") { Updates.checkNow() }
+                        Button("Check for Updates…") { Updates.checkNow() }.buttonStyle(SecondaryButtonStyle())
                             .disabled(!Updates.available)
                     } label: {
                         Text("Nearside \(Self.version)")
@@ -306,17 +306,17 @@ struct SettingsView: View {
                                 HStack {
                                     Text("Forget \(engine.phoneName)?")
                                     Spacer()
-                                    Button("Cancel") { confirmReset = false }
+                                    Button("Cancel") { confirmReset = false }.buttonStyle(SecondaryButtonStyle())
                                     Button("Forget", role: .destructive) {
                                         confirmReset = false
                                         engine.resetSetup()
                                         onDone()
                                         openSetup()
                                     }
-                                    .tint(.red)
+                                    .buttonStyle(SecondaryButtonStyle())
                                 }
                             } else {
-                                Button("Set Up a Phone Again…") { confirmReset = true }
+                                Button("Set Up a Phone Again…") { confirmReset = true }.buttonStyle(SecondaryButtonStyle())
                             }
                         }
                     }
@@ -333,7 +333,7 @@ struct SettingsView: View {
                 Text("Nearside \(Self.version)")
                     .foregroundStyle(.secondary)
                 Spacer()
-                Button("Quit \(Flavor.appName)") { NSApp.terminate(nil) }
+                Button("Quit \(Flavor.appName)") { NSApp.terminate(nil) }.buttonStyle(SecondaryButtonStyle())
                     .keyboardShortcut("q")
             }
             .font(.system(size: 11))
@@ -357,6 +357,7 @@ private struct ShortcutRecorder: View {
         HStack(spacing: 6) {
             Button(recording ? "Type a shortcut…" : shortcut.title) { recording ? stop() : start() }
                 .monospacedDigit()
+                .buttonStyle(SecondaryButtonStyle())
             if shortcut != .default && !recording {
                 Button { save(.default) } label: { Image(systemName: "arrow.uturn.backward") }
                     .buttonStyle(.borderless)

@@ -726,7 +726,7 @@ struct AppWindowOverlay: View {
                         .frame(maxWidth: 300)
                     HStack {
                         Button("Go Back", action: goBack).keyboardShortcut(.defaultAction).buttonStyle(AccentButtonStyle())
-                        Button("Open on Phone", action: openOnPhone)
+                        Button("Open on Phone", action: openOnPhone).buttonStyle(SecondaryButtonStyle())
                     }
                 } else {
                 switch state {
@@ -751,7 +751,7 @@ struct AppWindowOverlay: View {
                     .font(.headline).multilineTextAlignment(.center)
                     HStack {
                         Button(moved ? "Bring Back" : "Reopen", action: reopen).keyboardShortcut(.defaultAction).buttonStyle(AccentButtonStyle())
-                        Button("Close Window", action: close)
+                        Button("Close Window", action: close).buttonStyle(SecondaryButtonStyle())
                     }
                 case .busy:
                     Image(systemName: "square.stack.3d.up.slash")
@@ -763,7 +763,7 @@ struct AppWindowOverlay: View {
                     }
                     HStack {
                         if let oldest { Button("Close \(oldest)", action: closeOldest).keyboardShortcut(.defaultAction).buttonStyle(AccentButtonStyle()) }
-                        Button("Close Window", action: close)
+                        Button("Close Window", action: close).buttonStyle(SecondaryButtonStyle())
                     }
                 case .failed(let message):
                     Image(systemName: "exclamationmark.triangle")
@@ -771,7 +771,7 @@ struct AppWindowOverlay: View {
                     Text(message).font(.headline).multilineTextAlignment(.center)
                     HStack {
                         Button("Try Again", action: reopen).keyboardShortcut(.defaultAction).buttonStyle(AccentButtonStyle())
-                        Button("Close Window", action: close)
+                        Button("Close Window", action: close).buttonStyle(SecondaryButtonStyle())
                     }
                 }
                 }
