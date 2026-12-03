@@ -25,14 +25,30 @@ final class HelperLink {
     /// Only take the phone if no other Mac is using it (after being taken over; see the helper).
     var passive = false
 
+    /// The helper runs but doesn't answer: its socket refused, or no handshake, three times in
+    /// a row. Something's wrong with it that a fresh start fixes.
+    var onStuck: (() -> Void)?
+    private var failedHandshakes = 0
+
+    private func handshakeFailed() {
+        failedHandshakes += 1
+        guard failedHandshakes >= 3 else { return }
+        failedHandshakes = 0
+        onStuck?()
+    }
+
     func connect() {
         guard isIdle else { return }
         connecting = true
         Task {
-            let stream = await Task.detached { try? Adb.openHelperStream() }.value
+            let opened = await Task.detached { () -> Result<AdbStream, any Error> in Result { try Adb.openHelperStream() } }.value
             connecting = false
-            guard let stream else { return } // the next tick retries
-            attach(stream)
+            switch opened {
+            case .success(let stream): attach(stream)
+            // No socket by that name: the helper process is there but not listening.
+            case .failure(AdbError.refused): handshakeFailed()
+            case .failure: break // no connection to the phone: the next tick retries
+            }
         }
     }
 
@@ -64,6 +80,7 @@ final class HelperLink {
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
             guard let self, self.stream === stream, !self.verified else { return }
             stream.close()
+            self.handshakeFailed()
         }
     }
 
@@ -112,6 +129,7 @@ final class HelperLink {
         let ours = HMAC<SHA256>.authenticationCode(for: Data("nearside-mac:\(theirNonce)".utf8), using: key)
         sendRaw(["t": "auth", "proof": ours.map { String(format: "%02x", $0) }.joined()])
         verified = true
+        failedHandshakes = 0
     }
 
     private static func randomHex() -> String {

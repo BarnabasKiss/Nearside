@@ -26,6 +26,18 @@ struct PairingView: View {
                 if !engine.setupSteps.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         ForEach(engine.setupSteps) { StepRow(step: $0) }
+                        // Failed after pairing: the phone already trusts this Mac, so no new code.
+                        if engine.resumableSetupStep != nil {
+                            HStack {
+                                Text(useCode ? "Your phone is paired, so setup can carry on from here."
+                                     : "Your phone is paired, so setup can carry on from here, or scan the new code to start over.")
+                                    .font(.footnote).foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Spacer(minLength: 8)
+                                Button("Try Again") { engine.resumeSetup() }
+                            }
+                            .padding(.top, 4)
+                        }
                     }
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)

@@ -173,6 +173,24 @@ public sealed partial class SetupWindow : Window
         StepsCard.Visibility = Visible(s.SetupSteps.Count > 0);
         StepList.Children.Clear();
         foreach (var step in s.SetupSteps) StepList.Children.Add(StepRow(step));
+        // Failed after pairing: the phone already trusts this PC, so no new code is needed.
+        if (s.ResumableSetupStep != null)
+        {
+            var row = new Grid { ColumnSpacing = 12, Margin = new Thickness(0, 4, 0, 0) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.Children.Add(new TextBlock
+            {
+                Text = useCode ? "Your phone is paired, so setup can carry on from here."
+                    : "Your phone is paired, so setup can carry on from here, or scan the new code to start over.",
+                FontSize = 12, Foreground = Blocks.Secondary, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center,
+            });
+            var retry = new Button { Content = "Try again", VerticalAlignment = VerticalAlignment.Center };
+            retry.Click += (_, _) => EngineHost.Command("resumeSetup");
+            Grid.SetColumn(retry, 1);
+            row.Children.Add(retry);
+            StepList.Children.Add(row);
+        }
     }
 
     private static UIElement StepRow(SetupStep step)

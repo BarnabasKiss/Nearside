@@ -9,6 +9,7 @@ public enum AdbError: Error, CustomStringConvertible, Sendable {
     case tls(String)
     case refused(String) // OPEN rejected: unknown service, etc.
     case wrongPhone      // its TLS key isn't the one we pinned
+    case keyRejected(String) // the phone doesn't (or no longer) trust this computer's key
     case needsApproval   // USB: the phone hasn't allowed this Mac's key yet
     case usbInUse        // USB: another program (adb's server, Android Studio) holds the interface
 
@@ -30,6 +31,7 @@ public enum AdbError: Error, CustomStringConvertible, Sendable {
         case .tls(let m): "TLS: \(m)"
         case .refused(let m): "refused: \(m)"
         case .wrongPhone: "this isn't the paired phone (its key doesn't match)"
+        case .keyRejected(let m): "the phone rejected this computer's key (\(m)); pair again"
         case .needsApproval: "the phone hasn't allowed USB debugging from this Mac yet"
         case .usbInUse: "the phone's USB connection is in use by another program (quit Android Studio, or run `adb kill-server`)"
         }
@@ -109,7 +111,7 @@ final class TLSChannel: Channel, @unchecked Sendable {
             let reason = Self.errorString()
             SSL_free(ssl)
             SSL_CTX_free(ctx)
-            throw AdbError.tls("the phone rejected this Mac's key (\(reason)). Pair again.")
+            throw AdbError.keyRejected(reason)
         }
         let peerKey: Data? = SSL_get_peer_certificate(ssl).flatMap { peer in
             defer { X509_free(peer) }

@@ -56,7 +56,7 @@ struct PanelView: View {
                             }
                         } else {
                             // Nothing of the phone's while it's away: only how to get it back.
-                            PhoneAway(engine: engine)
+                            PhoneAway(engine: engine, openSetup: openSetup)
                         }
                     }
                 }
@@ -466,9 +466,12 @@ private struct PanelNotifications: View {
 /// The phone isn't connected: nothing of it shows, only where it is and how to get it back.
 private struct PhoneAway: View {
     let engine: SyncEngine
+    let openSetup: () -> Void
+    @State private var confirmReset = false
 
     var body: some View {
         VStack(spacing: 10) {
+            Spacer()
             Image(systemName: engine.inUseOn != nil ? "laptopcomputer.and.arrow.down" : "iphone.slash")
                 .font(.system(size: 30, weight: .light))
                 .foregroundStyle(.secondary)
@@ -479,14 +482,63 @@ private struct PhoneAway: View {
                 Button("Connect") { engine.useHere() }
                     .buttonStyle(.borderedProminent)
                     .padding(.top, 4)
+                Spacer()
             } else {
-                Text("Looking for \(engine.phoneName)…").font(.system(size: 14, weight: .semibold))
-                Text("Keep it nearby on the same Wi-Fi, or plug it in. It connects on its own.")
+                let problem = engine.searchProblem ?? .notFound
+                let advice = problem.advice(phone: engine.phoneName, computer: "Mac")
+                Text(advice.title).font(.system(size: 14, weight: .semibold)).multilineTextAlignment(.center)
+                Text(advice.detail)
                     .font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                if problem.needsSetup {
+                    Button("Set Up Again…", action: setUpAgain)
+                        .buttonStyle(.borderedProminent)
+                        .padding(.top, 4)
+                } else {
+                    Button(action: engine.retryNow) {
+                        HStack(spacing: 6) {
+                            if engine.isTrying { ProgressView().controlSize(.mini) }
+                            Text(engine.isTrying ? "Trying…" : "Try Again")
+                        }
+                    }
+                    .disabled(engine.isTrying)
+                    .padding(.top, 4)
+                }
+                Spacer()
+                if !problem.needsSetup { trouble }
             }
         }
         .padding(.horizontal, 36)
+        .padding(.bottom, 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .animation(.easeOut(duration: 0.15), value: confirmReset)
+    }
+
+    /// The way out when it never turns up: forget the phone and pair it again.
+    private var trouble: some View {
+        VStack(spacing: 8) {
+            Divider()
+            if confirmReset {
+                Text("Forget \(engine.phoneName) and set it up again?")
+                    .font(.system(size: 12, weight: .medium))
+                HStack {
+                    Button("Cancel") { confirmReset = false }
+                    Button("Set Up Again", action: setUpAgain).buttonStyle(.borderedProminent)
+                }
+                .controlSize(.small)
+            } else {
+                Text("Having trouble finding your \(engine.phoneName)? You can set it up again.")
+                    .font(.system(size: 11.5)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Set Up Again…") { confirmReset = true }.controlSize(.small)
+            }
+        }
+    }
+
+    private func setUpAgain() {
+        confirmReset = false
+        engine.resetSetup()
+        openSetup()
     }
 }
 

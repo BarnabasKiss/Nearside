@@ -8,6 +8,8 @@ import Glibc
 import Foundation
 import NativeAdb
 
+typealias ConnectProblem = SyncEngine.ConnectProblem
+
 /// The one connection to the pinned phone, made with our own adb client.
 ///
 /// Identity: the phone is found by its hardware serial (in its mDNS name), but it's only
@@ -95,11 +97,17 @@ enum Native {
         if let live = current() { return live }
         guard let key = key(), let expected = pinnedKey else { return nil }
         if let usb = connectUSB(pinned: serial, key: key, waitForApproval: 0) { return install(usb) }
-        if let wifi = connectWiFi(pinned: serial, key: key, expected: expected) { return wifi }
+        let (wifi, problem) = connectWiFi(pinned: serial, key: key, expected: expected)
+        if let wifi { return wifi }
         // Only on the cable, and the phone hasn't allowed this Mac's key for USB: ask it.
         if let usb = connectUSB(pinned: serial, key: key, waitForApproval: 30) { return install(usb) }
+        lock.withLock { lastProblem = problem }
         return nil
     }
+
+    /// Why the last `connect` found no way to the phone (see `ConnectProblem`).
+    static var problem: ConnectProblem { lock.withLock { lastProblem } }
+    nonisolated(unsafe) private static var lastProblem = ConnectProblem.notFound
 
     /// Plugged in while connected over Wi-Fi: moves to the cable (open windows resume on it).
     /// Returns true if it moved.
@@ -201,26 +209,36 @@ enum Native {
         return adb
     }
 
-    private static func connectWiFi(pinned serial: String, key: AdbKey, expected: Data) -> AdbConnection? {
+    /// The connection, or why there's none: of every device that answered as the phone, the
+    /// most telling failure (a refusal says more than a timeout).
+    private static func connectWiFi(pinned serial: String, key: AdbKey, expected: Data) -> (AdbConnection?, ConnectProblem) {
+        var problem: ConnectProblem?
+        func saw(_ p: ConnectProblem) { if problem == nil || p.rank > problem!.rank { problem = p } }
         for service in Discovery.browse(Discovery.connectType) where service.name.hasPrefix("adb-\(serial)-") {
-            guard let host = ipv4(service.host) else { continue }
+            guard let host = ipv4(service.host) else { saw(.unreachable); continue }
             let adb: AdbConnection
             do {
                 adb = try AdbConnection.connect(host: host, port: service.port, key: key, expectedPeerKey: expected)
             } catch AdbError.wrongPhone {
                 NSLog("Nearside: \(service.name) has a different key than the paired phone; ignoring it")
+                saw(.otherPhone)
+                continue
+            } catch AdbError.keyRejected {
+                saw(.notTrusted)
                 continue
             } catch {
+                saw(.unreachable)
                 continue
             }
             // The key matched, so this is the paired phone; the serial is a sanity check.
             guard (try? adb.shell("getprop ro.serialno").output) == serial else {
                 adb.close()
+                saw(.unreachable)
                 continue
             }
-            return install(adb)
+            return (install(adb), .notFound)
         }
-        return nil
+        return (nil, problem ?? (LocalNetwork.current() == nil ? .offline : .notFound))
     }
 
     enum PinResult { case pinned, conflict, notFound }

@@ -173,12 +173,22 @@ public sealed partial class PanelWindow : Window
         AwayView.Visibility = !s.NeedsSetup && !s.Connected ? Visibility.Visible : Visibility.Collapsed;
         if (s.NeedsSetup) return;
 
-        // Away: where the phone is, and Connect when another computer has it.
-        AwayIcon.Glyph = s.InUseOn != null ? "\uE7F4" : "\uE8EA";
-        AwayTitle.Text = s.InUseOn != null ? $"{phone} is in use on {s.InUseOn}" : $"Looking for {phone}…";
-        AwayText.Text = s.InUseOn != null ? "Connect to use it on this PC instead."
-            : "Keep it nearby on the same Wi-Fi, or plug it in. It connects on its own.";
-        ConnectButton.Visibility = s.InUseOn != null ? Visibility.Visible : Visibility.Collapsed;
+        // Away: where the phone is, and Connect when another computer has it. Otherwise why it
+        // can't be reached, Try again, and setting it up again when nothing else helps.
+        var inUse = s.InUseOn != null;
+        var away = s.Away;
+        var needsSetup = !inUse && away?.NeedsSetup == true;
+        AwayIcon.Glyph = inUse ? "" : "";
+        AwayTitle.Text = inUse ? $"{phone} is in use on {s.InUseOn}" : away?.Title ?? $"Looking for {phone}…";
+        AwayText.Text = inUse ? "Connect to use it on this PC instead." : away?.Detail ?? "";
+        ConnectButton.Visibility = inUse ? Visibility.Visible : Visibility.Collapsed;
+        RetryButton.Visibility = !inUse && !needsSetup ? Visibility.Visible : Visibility.Collapsed;
+        RetryButton.IsEnabled = away?.Trying != true;
+        RetryBusy.IsActive = away?.Trying == true;
+        RetryText.Text = away?.Trying == true ? "Trying…" : "Try again";
+        SetUpNowButton.Visibility = needsSetup ? Visibility.Visible : Visibility.Collapsed;
+        TroubleView.Visibility = !inUse && !needsSetup ? Visibility.Visible : Visibility.Collapsed;
+        if (TroubleConfirm.Visibility != Visibility.Visible) TroubleText.Text = $"Having trouble finding your {phone}? You can set it up again.";
         foreach (var part in new FrameworkElement[] { TransferList, PhotoScroller, Tabs, NotificationsHost, SearchRow, HistoryList, EmptyHistory, HistoryFooter })
         {
             if (!s.Connected) part.Visibility = Visibility.Collapsed;
@@ -470,6 +480,28 @@ public sealed partial class PanelWindow : Window
     }
 
     private void OnUseHere(object sender, RoutedEventArgs e) => EngineHost.Command("useHere");
+
+    private void OnRetry(object sender, RoutedEventArgs e) => EngineHost.Command("retryNow");
+
+    private void OnTrouble(object sender, RoutedEventArgs e) => ShowTroubleConfirm(true);
+
+    private void OnTroubleCancel(object sender, RoutedEventArgs e) => ShowTroubleConfirm(false);
+
+    /// "Set up again": forget the phone and open setup.
+    private void OnSetUpAgain(object sender, RoutedEventArgs e)
+    {
+        ShowTroubleConfirm(false);
+        EngineHost.Command("resetSetup");
+        SetupRequested?.Invoke();
+    }
+
+    private void ShowTroubleConfirm(bool confirm)
+    {
+        TroubleButton.Visibility = confirm ? Visibility.Collapsed : Visibility.Visible;
+        TroubleConfirm.Visibility = confirm ? Visibility.Visible : Visibility.Collapsed;
+        TroubleText.Text = confirm ? $"Forget {EngineHost.Current.PhoneName} and set it up again?"
+            : $"Having trouble finding your {EngineHost.Current.PhoneName}? You can set it up again.";
+    }
 
     private readonly NotificationList notificationList = new();
     private string tab = "notifications";

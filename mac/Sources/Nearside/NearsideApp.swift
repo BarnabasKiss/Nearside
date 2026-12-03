@@ -457,6 +457,7 @@ extension StatusItemController: NSPopoverDelegate {
     // The phone's recent photos are only watched while the panel is open.
     func popoverWillShow(_ notification: Notification) {
         if engine.recentPhotos { engine.photos.panelOpened() }
+        engine.retryNow() // still looking for the phone: look now, not at the next scheduled try
     }
 
     func popoverDidClose(_ notification: Notification) {

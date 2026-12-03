@@ -25,6 +25,8 @@ enum Commands {
         case "qrStop": engine.stopQRPairing()
         case "resetSetup": engine.resetSetup()
         case "useHere": engine.useHere()
+        case "retryNow": engine.retryNow()
+        case "resumeSetup": engine.resumeSetup()
         case "muteNotifications": engine.muteNotifications(hours: (c["hours"] as? NSNumber)?.intValue)
         case "unmuteNotifications": engine.unmuteNotifications()
         case "reinstallPhoneApp": engine.reinstallPhoneApp()
@@ -44,6 +46,7 @@ enum Commands {
             guard open != Bridge.panelOpen else { break }
             Bridge.panelOpen = open
             if open { engine.photos.panelOpened() } else { engine.photos.panelClosed() }
+            if open { engine.retryNow() } // still looking for the phone: look now
             Bridge.observe() // the snapshot gains (or loses) the photos
             Bridge.emit("changed")
         case "photoFetch":

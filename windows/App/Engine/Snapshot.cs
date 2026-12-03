@@ -15,6 +15,10 @@ public sealed record Snapshot
     public bool IsPairing { get; init; }
     public bool ReinstallingPhoneApp { get; init; }
     public string? InUseOn { get; init; }
+    /// While looking for the phone: why it can't be reached yet, and what to do.
+    public AwayView? Away { get; init; }
+    /// Setup failed after pairing: it can carry on from this step without a new code.
+    public int? ResumableSetupStep { get; init; }
     /// Phone notifications muted: until then (ms since 1970), or until turned back on.
     public long? MutedUntil { get; init; }
     public bool? MutedIndefinitely { get; init; }
@@ -55,6 +59,9 @@ public sealed record Clip(string Id, string Text, bool FromPhone, long Date)
 public sealed record Transfer(string Id, string Name, bool ToPhone, string Status, string? Path, string? Message);
 
 public sealed record SetupStep(int Id, string Title, string Status, string? Message);
+
+/// SyncEngine.ConnectProblem and its advice (NearsideBridge/Snapshot.swift).
+public sealed record AwayView(string Problem, bool NeedsSetup, string Title, string Detail, bool Trying);
 
 public sealed record PhoneStatus(int Battery, bool Charging, bool Wifi, int? Signal, string? Network);
 

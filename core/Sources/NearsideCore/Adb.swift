@@ -114,8 +114,8 @@ public enum Adb {
     /// model and what's running. Every Mac paired with the phone has its own token; a helper
     /// another Mac started finds ours in a folder only the shell user can read (apps can't),
     /// named by our token's id. It's only written when it isn't there already.
-    static func prepareHelper(pinned: String) -> Phone? {
-        guard let serial = ensureConnected(pinned: pinned) else { return nil }
+    static func prepareHelper(pinned: String) -> Swift.Result<Phone, ConnectProblem> {
+        guard let serial = ensureConnected(pinned: pinned) else { return .failure(Native.problem) }
         let dir = "/data/local/tmp/nearside-macs", file = "\(dir)/\(Token.id)"
         let r = shell(serial, "mkdir -p \(dir) && chmod 700 \(dir) && umask 077 && "
             + "{ [ \"$(cat \(file) 2>/dev/null)\" = \(Token.value) ] || printf %s \(Token.value) > \(file); }; "
@@ -126,9 +126,20 @@ public enum Adb {
         if !helperListed(out) {
             _ = startHelper(serial)
             Thread.sleep(forTimeInterval: 1.5)
-            guard helperRunning(serial) else { return nil }
+            guard helperRunning(serial) else {
+                // The helper runs from the phone app's APK: without the app it can't start.
+                let path = shell(serial, "pm path \(appPackage)")
+                // (pm exits non-zero for a missing package; -1 is our own "couldn't ask".)
+                return .failure(path.code >= 0 && !path.out.contains("package:") ? .appMissing : .helperFailed)
+            }
         }
-        return Phone(serial: serial, hardwareSerial: serial, model: model?.isEmpty == false ? model : nil)
+        return .success(Phone(serial: serial, hardwareSerial: serial, model: model?.isEmpty == false ? model : nil))
+    }
+
+    /// Stops the helper (the next connection starts a fresh one): for one that runs but no
+    /// longer answers.
+    static func stopHelper(_ serial: String) {
+        _ = shell(serial, "for p in $(pidof \(Flavor.helperName)); do kill $p; done")
     }
 
     /// A stream to the helper's abstract socket, over the pinned connection.
@@ -182,7 +193,7 @@ public enum Adb {
         guard r.ok else {
             return r.out.contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE") ? .otherSignature : .failed(r.out)
         }
-        _ = shell(serial, "for p in $(pidof \(Flavor.helperName)); do kill $p; done")
+        stopHelper(serial)
         return .updated
     }
 

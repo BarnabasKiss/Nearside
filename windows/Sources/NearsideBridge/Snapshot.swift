@@ -34,6 +34,13 @@ enum Snapshot {
             ] as [String: Any],
         ]
         if let inUseOn = engine.inUseOn { s["inUseOn"] = inUseOn }
+        if engine.state == .searching {
+            let problem = engine.searchProblem ?? .notFound
+            let advice = problem.advice(phone: engine.phoneName, computer: "PC")
+            s["away"] = ["problem": problem.rawValue, "needsSetup": problem.needsSetup,
+                         "title": advice.title, "detail": advice.detail, "trying": engine.isTrying]
+        }
+        if let step = engine.resumableSetupStep { s["resumableSetupStep"] = step }
         s["phoneAway"] = engine.phoneAway
         s["mutedApps"] = Array(engine.mutedApps).sorted()
         s["notifyingApps"] = engine.notifyingApps

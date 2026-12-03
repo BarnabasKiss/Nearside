@@ -57,6 +57,16 @@ than depending on either.
   windows resume on it; unplugging falls back to Wi-Fi. The cable is exclusive: if stock adb or
   Android Studio holds the phone's USB connection, Nearside stays on Wi-Fi.
 - The computer updates the phone app when its bundled copy is newer (versionCode = commit count).
+- **When it can't connect**, the panel says why, from what the last try saw: the phone isn't on
+  this network, the computer is offline, the network keeps devices apart, the phone no longer
+  accepts this computer's key, or a device answers as the phone with another key. The last two
+  only clear by setting the phone up again, so they show once they repeat. Opening the panel or
+  **Try Again** looks at once. A helper that runs but doesn't answer three times in a row is
+  stopped and started again, and a phone app that was uninstalled is installed again (once a
+  launch).
+- **Setup** tries each step after pairing a second time before showing it as failed. The phone
+  already trusts the computer by then, so **Try Again** carries on from the failed step without a
+  new code (unless the Wi-Fi changed).
 
 ### App ⇄ helper link
 

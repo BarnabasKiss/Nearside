@@ -56,6 +56,14 @@ It isn't code-signed yet, as a certificate costs money every year. Choose **More
 Banking apps and some screens block capture. The window says so and offers to open the app on your
 phone.
 
+## The computer can't find my phone
+
+The panel says why and what to try. Most often the phone is on another Wi-Fi, or wireless
+debugging went off when it changed networks: turn it back on, or plug the phone in. Guest and
+office networks often keep devices from reaching each other; a USB cable works there. If the
+phone was reset or removed this computer from its paired devices, choose **Set up again** in the
+panel.
+
 ## What about battery?
 
 Windows you aren't looking at slow down or pause, and the phone's helper idles when nothing is

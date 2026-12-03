@@ -11,6 +11,68 @@ public final class SyncEngine {
         case connected
     }
 
+    /// Why the phone can't be reached right now (while `searching`), most to least likely to
+    /// fix itself.
+    public enum ConnectProblem: String, Error, Sendable, Equatable {
+        /// Not seen on this network: asleep, on another Wi-Fi, or Wireless debugging is off.
+        case notFound
+        /// This computer has no network.
+        case offline
+        /// Seen on the network, but no connection gets through (guest and office networks
+        /// often keep devices apart).
+        case unreachable
+        /// Connected, but Nearside's helper wouldn't start on it.
+        case helperFailed
+        /// The phone app is gone (uninstalled): put back automatically.
+        case appMissing
+        /// The phone refuses this computer's key: it forgot the pairing. Only setup fixes it.
+        case notTrusted
+        /// Something answers as the phone with a different key (a reset phone, or a stranger).
+        case otherPhone
+
+        /// Of several devices answering at once, which failure to report.
+        var rank: Int {
+            switch self {
+            case .notFound, .offline: 0
+            case .unreachable: 1
+            case .helperFailed, .appMissing: 2
+            case .notTrusted: 3
+            case .otherPhone: 4
+            }
+        }
+
+        /// Only setting the phone up again gets past it.
+        public var needsSetup: Bool { self == .notTrusted || self == .otherPhone }
+
+        /// What the panel says while looking for the phone: a title and what to do.
+        /// `computer` is "Mac" or "PC".
+        public func advice(phone: String, computer: String) -> (title: String, detail: String) {
+            switch self {
+            case .notFound:
+                ("Looking for \(phone)…",
+                 "Keep it nearby on the same Wi-Fi as this \(computer), with Wireless debugging on, or plug it in. Android can turn Wireless debugging off when the phone changes Wi-Fi.")
+            case .offline:
+                ("Looking for \(phone)…",
+                 "This \(computer) isn't on a network. Connect it to Wi-Fi, or plug the phone in with a USB cable.")
+            case .unreachable:
+                ("Can't reach \(phone)",
+                 "It's on this network, but the network doesn't let this \(computer) reach it. Guest and office Wi-Fi often keep devices apart. Try another Wi-Fi, or a USB cable.")
+            case .helperFailed:
+                ("Starting Nearside on \(phone)…",
+                 "The phone answered, but Nearside didn't start on it. It keeps trying.")
+            case .appMissing:
+                ("Installing Nearside on \(phone)…",
+                 "The Nearside app is no longer on the phone, so it's being installed again.")
+            case .notTrusted:
+                ("\(phone) no longer accepts this \(computer)",
+                 "The phone has forgotten this \(computer), for example because it was removed from Wireless debugging's paired devices. Set it up again to pair them.")
+            case .otherPhone:
+                ("\(phone) has changed",
+                 "A device answers as \(phone) but with a different identity, as after a factory reset, so Nearside doesn't connect to it. If you reset the phone, set it up again.")
+            }
+        }
+    }
+
     /// A file going to or coming from the phone (most recent first in `transfers`).
     public struct Transfer: Identifiable, Equatable, Sendable {
         public enum Direction: Sendable { case toPhone, toMac }
@@ -36,8 +98,25 @@ public final class SyncEngine {
         didSet {
             guard state != oldValue else { return }
             if state == .connected { awayCheck?.cancel(); phoneAway = false } else if oldValue == .connected { checkAwaySoon() }
+            if state != .searching { searchProblem = nil; problemStreak = 0 }
         }
     }
+
+    /// Why the last tries to reach the phone failed, while searching; nil until one has.
+    /// A key problem shows only once it repeats, so a single garbled handshake doesn't send
+    /// anyone off to set the phone up again.
+    public private(set) var searchProblem: ConnectProblem?
+    @ObservationIgnored private var problemStreak = 0
+    /// Trying to reach the phone right now (for a spinner beside "Try Again").
+    public var isTrying: Bool { preparing || reinstallingPhoneApp }
+
+    private func noteProblem(_ problem: ConnectProblem) {
+        problemStreak = problem == lastProblem ? problemStreak + 1 : 1
+        lastProblem = problem
+        if !problem.needsSetup || problemStreak >= 2 { searchProblem = problem }
+        if problemStreak == 1 { connectionLog.notice("can't reach the phone: \(problem.rawValue)") }
+    }
+    @ObservationIgnored private var lastProblem: ConnectProblem?
     /// The phone has been out of reach for a minute (or never reached since launch): its apps
     /// leave this computer's Start menu, Spotlight and launchers until it's back. A brief drop
     /// (Wi-Fi, sleep) doesn't count, so they aren't removed and rebuilt each time.
@@ -285,6 +364,13 @@ public final class SyncEngine {
         tick()
     }
 
+    /// "Try Again", and the panel opening: look for the phone now rather than at the next
+    /// scheduled try (which may be a minute away after many misses).
+    public func retryNow() {
+        guard state == .searching, inUseOn == nil else { return }
+        tryAgainNow()
+    }
+
     /// The gap after `failures` failed tries in a row: 3, 6, 12, 24, 48, 60, 60… seconds.
     nonisolated static func retryDelay(afterFailures failures: Int) -> TimeInterval {
         min(60, 3 * pow(2, Double(max(0, failures - 1))))
@@ -331,6 +417,16 @@ public final class SyncEngine {
         checkAwaySoon() // not reached within a minute of starting: away
 
         link.onMessage = { [weak self] message in self?.handle(message) }
+        link.onStuck = { [weak self] in
+            guard let self, let serial = adbSerial, !preparing else { return }
+            connectionLog.notice("the helper isn't answering; starting it again")
+            preparing = true
+            Task {
+                await Task.detached { Adb.stopHelper(serial) }.value
+                preparing = false
+                tryAgainNow()
+            }
+        }
         messages.transport = { [weak self] message in
             guard let self, self.state == .connected, self.textMessages else { return }
             self.link.send(message)
@@ -428,17 +524,29 @@ public final class SyncEngine {
         moveToUSBIfPluggedIn()
         // Only ever talk to the phone pinned during the user-run pairing flow; no discovery
         // of "whatever phone is around" (that would let a look-alike device be adopted).
-        guard link.isIdle, !preparing, !isPairing, state == .searching || state == .connected,
+        guard link.isIdle, !preparing, !isPairing, !reinstallingPhoneApp, state == .searching || state == .connected,
               let pinned = pinnedSerial, Date() >= nextAttempt else { return }
         preparing = true
         Task {
-            var phone = await Task.detached { Adb.prepareHelper(pinned: pinned) }.value
+            var result = await Task.detached { Adb.prepareHelper(pinned: pinned) }.value
             // Connected: check the phone app on this connection (an update restarts the helper).
-            if phone != nil, await updatePhoneAppIfNeeded(pinned: pinned) {
-                phone = await Task.detached { Adb.prepareHelper(pinned: pinned) }.value
+            if case .success = result, await updatePhoneAppIfNeeded(pinned: pinned) {
+                result = await Task.detached { Adb.prepareHelper(pinned: pinned) }.value
             }
             preparing = false
-            guard let phone else {
+            let phone: Adb.Phone
+            switch result {
+            case .success(let p): phone = p
+            case .failure(let problem):
+                if state == .searching { noteProblem(problem) }
+                // The phone app was uninstalled: put it back (once a launch; after that the
+                // panel shows why it didn't work).
+                if problem == .appMissing, !reinstalledMissingApp, apkURL != nil {
+                    reinstalledMissingApp = true
+                    log.notice("the phone app is missing; installing it again")
+                    reinstallPhoneApp()
+                    return
+                }
                 failedAttempts += 1
                 nextAttempt = Date().addingTimeInterval(Self.retryDelay(afterFailures: failedAttempts))
                 return
@@ -478,6 +586,7 @@ public final class SyncEngine {
     /// The phone app couldn't be updated: shown in the panel until fixed.
     public private(set) var phoneAppProblem: PhoneAppProblem?
     public private(set) var reinstallingPhoneApp = false
+    @ObservationIgnored private var reinstalledMissingApp = false
 
     public enum PhoneAppProblem: Equatable {
         /// The installed app was signed with another key, so it must be replaced (`reinstallPhoneApp`).
@@ -1061,6 +1170,7 @@ public final class SyncEngine {
         link.disconnect()
         Task.detached { Native.disconnect() }
         setupSteps = []
+        pairedPhone = nil
         // The old phone's notifications go with it (the disconnect's cleanup only runs while connected).
         notifications.removeAll(); phoneNotifications = []
         snooze.forgetHeld()
@@ -1166,75 +1276,120 @@ public final class SyncEngine {
             "Start clipboard sync",
         ]
         setupSteps = titles.enumerated().map { SetupStep(id: $0.offset, title: $0.element, status: .pending) }
-        let apkPath = apkURL?.path
+        pairedPhone = nil
+        defer { isPairing = false }
 
-        do {
-            defer { isPairing = false }
-            let run = runStep
-
-            // Pairing tells us the phone's hardware serial; from here on only that phone is used.
-            setupSteps[0].status = .running
-            let host = hostPort.trimmingCharacters(in: .whitespaces)
-            let pin = code.trimmingCharacters(in: .whitespaces)
-            let phoneSerial: String
-            let pairedHost: String
-            switch await Task.detached(operation: { Adb.pair(hostPort: host, code: pin) }).value {
-            case .success(let paired):
-                phoneSerial = paired.serial
-                pairedHost = paired.host
-            case .failure(let error):
-                failStep(0, error.message)
-                return
-            }
+        // Pairing tells us the phone's hardware serial; from here on only that phone is used.
+        setupSteps[0].status = .running
+        let host = hostPort.trimmingCharacters(in: .whitespaces)
+        let pin = code.trimmingCharacters(in: .whitespaces)
+        switch await Task.detached(operation: { Adb.pair(hostPort: host, code: pin) }).value {
+        case .success(let paired):
             setupSteps[0].status = .done
-            pinnedSerial = phoneSerial
-
-            guard await run(1, {
-                // Pin the phone's connection key now, seconds after the code-checked pairing.
-                switch Native.pinAfterPairing(serial: phoneSerial, at: pairedHost, wait: 20) {
-                case .pinned: return nil
-                case .conflict: return "More than one device on this network claims to be your phone. For your safety, nothing was trusted. Try again on a network you trust."
-                case .notFound: return "Paired, but couldn't connect. Keep Wireless debugging open and try again."
-                }
-            }) else { return }
-
-            guard await run(2, {
-                guard let apkPath else { return "Nearside's copy of the phone app is missing (reinstall Nearside)." }
-                guard Adb.ensureConnected(pinned: phoneSerial) != nil else { return "Lost the connection to the phone." }
-                let r = Adb.install(URL(fileURLWithPath: apkPath))
-                return r.ok ? nil : Self.friendly(r.out)
-            }) else { return }
-
-            guard await run(3, {
-                guard let serial = Adb.ensureConnected(pinned: phoneSerial) else { return "Lost the connection to the phone." }
-                Adb.grantBackground(serial)
-                return nil
-            }) else { return }
-
-            setupSteps[4].status = .running
-            let phone = await Task.detached { Adb.prepareHelper(pinned: phoneSerial) }.value
-            guard let phone else {
-                failStep(4, "The clipboard helper didn't start. Make sure Wireless debugging is still on.")
-                return
-            }
-            setupSteps[4].status = .done
-            defaults.set(true, forKey: "setupComplete")
-            saveSettingsNow()
-            state = .searching
-            adopt(phone)
-            link.connect()
+            pinnedSerial = paired.serial
+            pairedPhone = PairedPhone(serial: paired.serial, host: paired.host)
+            await finishSetup(from: 1)
+        case .failure(let error):
+            failStep(0, error.message)
         }
     }
 
-    /// Runs one setup step off the main thread. `work` returns nil on success, else an error message.
-    private func runStep(_ index: Int, _ work: @escaping @Sendable () -> String?) async -> Bool {
-        setupSteps[index].status = .running
-        if let error = await Task.detached(operation: work).value {
-            failStep(index, error)
-            return false
+    /// The phone this setup paired with, and the address the pairing reached: the steps after
+    /// pairing can be run again without a new code (the phone already trusts this computer).
+    private struct PairedPhone { let serial: String; let host: String }
+    private var pairedPhone: PairedPhone?
+
+    /// The step setup stopped at, if it can pick up there ("Try Again"); nil when it needs a
+    /// new code (it failed at pairing, or the Wi-Fi changed since).
+    public var resumableSetupStep: Int? {
+        guard !isPairing, state == .needsSetup, pairedPhone != nil, setupNetworkChanges == setupStartedAt,
+              let failed = setupSteps.firstIndex(where: { if case .failed = $0.status { true } else { false } }),
+              failed > 0 else { return nil }
+        return failed
+    }
+
+    /// "Try Again" after a setup step failed: runs it and the rest again.
+    public func resumeSetup() {
+        guard let first = resumableSetupStep else { return }
+        isPairing = true
+        for index in first..<setupSteps.count { setupSteps[index].status = .pending }
+        Task {
+            defer { isPairing = false }
+            await finishSetup(from: first)
         }
-        setupSteps[index].status = .done
-        return true
+    }
+
+    /// Setup's steps after pairing, from `first`. Each one that fails is tried once more
+    /// before it's shown as failed: the phone is often slow just after pairing.
+    private func finishSetup(from first: Int) async {
+        guard let paired = pairedPhone else { return }
+        let phoneSerial = paired.serial, pairedHost = paired.host
+        let apkPath = apkURL?.path
+
+        if first <= 1 {
+            guard await runStep(1, {
+                // Pin the phone's connection key now, seconds after the code-checked pairing.
+                switch Native.pinAfterPairing(serial: phoneSerial, at: pairedHost, wait: 30) {
+                case .pinned: return nil
+                case .conflict: return "More than one device on this network claims to be your phone. For your safety, nothing was trusted. Try again on a network you trust."
+                case .notFound: return "Paired, but couldn't connect. Keep Wireless debugging open on the phone and try again."
+                }
+            }) else { return }
+        }
+
+        if first <= 2 {
+            guard await runStep(2, tries: 2, {
+                guard let apkPath else { return "Nearside's copy of the phone app is missing (reinstall Nearside)." }
+                guard Adb.ensureConnected(pinned: phoneSerial, wait: 15) != nil else { return "Lost the connection to the phone." }
+                let r = Adb.install(URL(fileURLWithPath: apkPath))
+                return r.ok ? nil : Self.friendly(r.out)
+            }) else { return }
+        }
+
+        if first <= 3 {
+            guard await runStep(3, tries: 2, {
+                guard let serial = Adb.ensureConnected(pinned: phoneSerial, wait: 15) else { return "Lost the connection to the phone." }
+                Adb.grantBackground(serial)
+                return nil
+            }) else { return }
+        }
+
+        setupSteps[4].status = .running
+        var result = await Task.detached { Adb.prepareHelper(pinned: phoneSerial) }.value
+        if case .failure = result {
+            try? await Task.sleep(for: .seconds(3))
+            result = await Task.detached { Adb.prepareHelper(pinned: phoneSerial) }.value
+        }
+        guard case .success(let phone) = result else {
+            failStep(4, "The clipboard helper didn't start. Make sure Wireless debugging is still on.")
+            return
+        }
+        setupSteps[4].status = .done
+        pairedPhone = nil
+        defaults.set(true, forKey: "setupComplete")
+        saveSettingsNow()
+        state = .searching
+        adopt(phone)
+        link.connect()
+    }
+
+    /// Runs one setup step off the main thread, up to `tries` times 3 s apart. `work` returns
+    /// nil on success, else an error message.
+    private func runStep(_ index: Int, tries: Int = 1, _ work: @escaping @Sendable () -> String?) async -> Bool {
+        setupSteps[index].status = .running
+        for attempt in 1...tries {
+            guard let error = await Task.detached(operation: work).value else {
+                setupSteps[index].status = .done
+                return true
+            }
+            if attempt == tries || setupNetworkChanges != setupStartedAt {
+                failStep(index, error)
+                return false
+            }
+            setupLog.notice("setup step \"\(setupSteps[index].title)\" failed (\(error)); trying again")
+            try? await Task.sleep(for: .seconds(3))
+        }
+        return false
     }
 
     /// Shows a setup step's error, and keeps it in the log: without it, a failed setup leaves no trace.

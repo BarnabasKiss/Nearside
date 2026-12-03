@@ -120,14 +120,39 @@
         </StackPanel>
 
         <!-- Set up, but the phone isn't connected: nothing of it shows, only how to get it back. -->
-        <StackPanel x:Name="AwayView" Grid.Row="1" Spacing="10" VerticalAlignment="Center" Padding="36,0" Visibility="Collapsed">
-            <FontIcon x:Name="AwayIcon" Glyph="&#xE8EA;" FontSize="34" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-            <TextBlock x:Name="AwayTitle" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" />
-            <TextBlock x:Name="AwayText" FontSize="12.5" TextWrapping="Wrap" TextAlignment="Center"
-                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-            <Button x:Name="ConnectButton" Content="Connect" Style="{ThemeResource AccentButtonStyle}" HorizontalAlignment="Center"
-                    Margin="0,4,0,0" Click="OnUseHere" />
-        </StackPanel>
+        <Grid x:Name="AwayView" Grid.Row="1" Padding="36,0,36,16" Visibility="Collapsed">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <StackPanel Spacing="10" VerticalAlignment="Center">
+                <FontIcon x:Name="AwayIcon" Glyph="&#xE8EA;" FontSize="34" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <TextBlock x:Name="AwayTitle" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" />
+                <TextBlock x:Name="AwayText" FontSize="12.5" TextWrapping="Wrap" TextAlignment="Center"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <Button x:Name="ConnectButton" Content="Connect" Style="{ThemeResource AccentButtonStyle}" HorizontalAlignment="Center"
+                        Margin="0,4,0,0" Click="OnUseHere" />
+                <Button x:Name="RetryButton" HorizontalAlignment="Center" Margin="0,4,0,0" Click="OnRetry">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <ProgressRing x:Name="RetryBusy" IsActive="False" Width="14" Height="14" />
+                        <TextBlock x:Name="RetryText" Text="Try again" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="SetUpNowButton" Content="Set up again" Style="{ThemeResource AccentButtonStyle}"
+                        HorizontalAlignment="Center" Margin="0,4,0,0" Click="OnSetUpAgain" />
+            </StackPanel>
+            <!-- The way out when it never turns up: forget the phone and pair it again. -->
+            <StackPanel x:Name="TroubleView" Grid.Row="1" Spacing="8">
+                <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" Margin="0,0,0,4" />
+                <TextBlock x:Name="TroubleText" FontSize="12" TextWrapping="Wrap" TextAlignment="Center"
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <Button x:Name="TroubleButton" Content="Set up again…" HorizontalAlignment="Center" Click="OnTrouble" />
+                <StackPanel x:Name="TroubleConfirm" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" Visibility="Collapsed">
+                    <Button Content="Cancel" Click="OnTroubleCancel" />
+                    <Button Content="Set up again" Style="{ThemeResource AccentButtonStyle}" Click="OnSetUpAgain" />
+                </StackPanel>
+            </StackPanel>
+        </Grid>
 
         <!-- Connected: banners, transfers, photos, then notifications or the clipboard history. -->
         <Grid x:Name="Main" Grid.Row="1">
