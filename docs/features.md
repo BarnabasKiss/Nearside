@@ -92,7 +92,8 @@ and tells you once when its battery runs low.
 
 Your phone's notifications appear as native macOS or Windows notifications, with their buttons
 and inline replies. Dismiss one on either device and it's gone on both. **Open on Mac** (**Open
-on PC**) opens a notification's app in a window, right where the notification points. The
+on PC**) opens a notification's app in a window, right where the notification points, and so
+does a click on the notification (Settings can make a click open it on the phone instead). The
 panel's Notifications tab lists what's on the phone now.
 
 - **Mute** them from the bell in the panel, for 1 to 24 hours or until you turn them back on.

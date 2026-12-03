@@ -18,4 +18,11 @@ internal static class AppSettings
         using var key = Registry.CurrentUser.CreateSubKey(KeyPath);
         key.SetValue(name, value);
     }
+
+    /// Clicking a phone notification opens it in a window on this PC (the default), or on the phone.
+    public static bool NotificationClickOpensHere
+    {
+        get => Get("NotificationClick") != "phone";
+        set => Set("NotificationClick", value ? "pc" : "phone");
+    }
 }

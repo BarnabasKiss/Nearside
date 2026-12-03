@@ -106,12 +106,16 @@ internal sealed class NotificationList
         top.Children.Add(buttons);
         body.Children.Add(top);
 
-        // Title and text: click to open it on the phone.
+        // Title and text: click to open it, on this PC or on the phone (Settings).
         var words = new StackPanel { Spacing = 2, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), Margin = new Thickness(0, 0, 4, 0) };
         if (note.Title.Length > 0) words.Children.Add(new TextBlock { Text = note.Title, FontSize = 13, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis });
         if (note.Text.Length > 0) words.Children.Add(new TextBlock { Text = note.Text, FontSize = 12.5, TextWrapping = TextWrapping.Wrap, MaxLines = 4, TextTrimming = TextTrimming.CharacterEllipsis });
-        words.Tapped += (_, _) => EngineHost.Command("phoneNotifOpen", new { key = note.Key, here = false });
-        ToolTipService.SetToolTip(words, "Open on the phone");
+        words.Tapped += (_, _) =>
+        {
+            var clickHere = AppSettings.NotificationClickOpensHere && note.Package.Length > 0;
+            if (clickHere && OpenHere != null) OpenHere(note);
+            else EngineHost.Command("phoneNotifOpen", new { key = note.Key, here = clickHere });
+        };
         body.Children.Add(words);
 
         // Its buttons, a reply box when one takes text, and "Open on PC".

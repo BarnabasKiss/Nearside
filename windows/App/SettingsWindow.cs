@@ -67,6 +67,7 @@ public sealed class SettingsWindow : Window
     private ScrollViewer? settingsPage;
     private static readonly int[] FrameRates = [60, 90, 120];
     private readonly ComboBox cameraSide = new() { MinWidth = 130, Items = { "Back", "Front" } };
+    private readonly ComboBox notificationClick = new() { MinWidth = 150, Items = { "On this PC", "On your phone" } };
     private static readonly string[] HelloModes = ["Never", "After this PC wakes or unlocks", "Every time an app opens"];
     private readonly Choice startup = new()
     {
@@ -152,6 +153,8 @@ public sealed class SettingsWindow : Window
             EngineHost.Command("set", new { key = "quality", value = Qualities[Math.Max(0, quality.SelectedIndex)].Value });
             qualityDetail.Text = QualityDetail();
         };
+        notificationClick.SelectedIndex = AppSettings.NotificationClickOpensHere ? 0 : 1;
+        notificationClick.SelectionChanged += (_, _) => AppSettings.NotificationClickOpensHere = notificationClick.SelectedIndex != 1;
         cameraSide.SelectedIndex = Video.CameraFeed.Front ? 1 : 0;
         cameraSide.SelectionChanged += (_, _) => Video.CameraFeed.Front = cameraSide.SelectedIndex == 1;
         foreach (var mode in HelloModes) hello.Items.Add(mode);
@@ -200,6 +203,7 @@ public sealed class SettingsWindow : Window
         });
         page.Children.Add(Header("Notifications"));
         page.Children.Add(notificationApps.Entry);
+        page.Children.Add(Row("Clicking a notification opens it", "Either way, “Open on PC” in a notification opens it in a window here.", notificationClick));
         page.Children.Add(Header("Calls"));
         page.Children.Add(ring);
         page.Children.Add(Header("Screenshots"));
@@ -261,6 +265,7 @@ public sealed class SettingsWindow : Window
         ring.CanChange = s.Settings.MirrorNotifications && s.Settings.ShowCalls;
         historyLimit.IsEnabled = arrival.CanChange = s.Settings.ClipboardSync;
         notificationApps.Render(s);
+        notificationClick.IsEnabled = s.Settings.MirrorNotifications;
         screenshots.IsOn = s.Settings.ScreenshotsToPC;
         recentPhotos.IsOn = s.Settings.RecentPhotos;
         screenshotsToPhone.IsOn = s.Settings.ScreenshotsToPhone;

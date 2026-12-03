@@ -141,8 +141,11 @@ internal sealed class Notifications
         var quiet = e.GetProperty("quiet").GetBoolean();
         try
         {
+            // A click opens it on this PC or on the phone (Settings): the app's package goes along.
             var builder = new AppNotificationBuilder()
                 .AddArgument("key", key)
+                .AddArgument("package", e.GetProperty("package").GetString() ?? "")
+                .AddArgument("app", app)
                 .SetAttributionText(app)
                 .AddText(title.Length > 0 ? title : app)
                 .AddText(text);
@@ -284,6 +287,10 @@ internal sealed class Notifications
         {
             input.TryGetValue("reply", out var text);
             EngineHost.Command("notifAction", new { key, i = index, text });
+        }
+        else if (AppSettings.NotificationClickOpensHere && args.GetValueOrDefault("package") is { Length: > 0 } package)
+        {
+            EngineHost.Command("notifOpenHere", new { key, package, app = args.GetValueOrDefault("app") });
         }
         else
         {

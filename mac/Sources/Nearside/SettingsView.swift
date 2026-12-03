@@ -15,7 +15,7 @@ struct SettingsView: View {
     @AppStorage(PhoneAppLaunchers.enabledKey) private var phoneAppLaunchers = false
     @AppStorage("PhoneApps.motion") private var phoneAppsMotion = "smooth"
     @AppStorage(KeyMap.enterSendsKey) private var enterSends = true
-    @AppStorage("PhoneApps.notificationClick") private var notificationClick = "phone"
+    @AppStorage("PhoneApps.notificationClick") private var notificationClick = "mac"
     @AppStorage(PhoneQuality.key) private var phoneQuality = PhoneQuality.auto.rawValue
     @AppStorage(PhoneFrameRate.key) private var phoneFrameRate = 60
     @AppStorage(PhoneSound.key) private var phoneSound = "mac"

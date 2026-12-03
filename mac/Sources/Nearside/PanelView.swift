@@ -424,7 +424,7 @@ private struct PanelNotifications: View {
                         ForEach(engine.phoneNotifications) { note in
                             NotificationCard(note: note, icon: icon(note.package), engine: engine) {
                                 // As a click on the notification does: on the phone, or here (Settings).
-                                let here = UserDefaults.standard.string(forKey: "PhoneApps.notificationClick") == "mac"
+                                let here = UserDefaults.standard.string(forKey: "PhoneApps.notificationClick") != "phone"
                                 engine.openPhoneNotification(note, here: here)
                             }
                             .transition(.asymmetric(insertion: .opacity, removal: .move(edge: .trailing).combined(with: .opacity)))

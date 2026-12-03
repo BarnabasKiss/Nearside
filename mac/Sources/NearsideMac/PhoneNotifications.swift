@@ -197,7 +197,7 @@ public final class PhoneNotifications: NSObject, SystemNotifications, UNUserNoti
         let info = response.notification.request.content.userInfo
         let pkg = info["pkg"] as? String ?? "", app = info["app"] as? String ?? ""
         Self.log.notice("notification response: \(action, privacy: .public)")
-        let clickOpensOnMac = UserDefaults.standard.string(forKey: Self.clickKey) == Self.openOnMac
+        let clickOpensOnMac = UserDefaults.standard.string(forKey: Self.clickKey) != "phone" // unset: on the Mac
         if action == UNNotificationDismissActionIdentifier {
             await dismissed(key)
         } else if action == Self.openOnMac || (action == UNNotificationDefaultActionIdentifier && clickOpensOnMac && !pkg.isEmpty) {
