@@ -240,6 +240,9 @@ internal sealed class Notifications
             notification.Tag = Tag(id);
             notification.Group = LocalGroup;
             AppNotificationManager.Default.Show(notification);
+            // Id 0: Windows didn't show it (notifications off for Nearside, say). No content logged.
+            Log.Info(notification.Id == 0 ? "a notification of Nearside's own wasn't shown (notifications off?)"
+                : $"a notification of Nearside's own shown{(e.TryGetProperty("button", out _) ? ", with a button" : "")}");
         }
         catch (Exception error)
         {
