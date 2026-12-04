@@ -91,7 +91,7 @@ object HelperConnection {
             "file-received" -> context?.let { FileNotifications.received(it, msg.optString("name")) }
             "screenshot-received" -> context?.let { FileNotifications.screenshotReceived(it, msg.optString("name")) }
             "screenshot-sent" -> context?.let { FileNotifications.screenshotSent(it, msg.optString("name")) }
-            "sms-threads", "sms-thread", "sms-send", "sms-read" -> context?.let { SmsBridge.handle(it, msg) }
+            "sms-threads", "sms-thread", "sms-send", "sms-read", "sms-image", "sms-save" -> context?.let { SmsBridge.handle(it, msg) }
             "notif-open" -> NotificationMirror.instance?.open(msg.optString("key"), msg.optInt("display", -1))
             "share-into" -> context?.let { c ->
                 val names = msg.optJSONArray("names")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()

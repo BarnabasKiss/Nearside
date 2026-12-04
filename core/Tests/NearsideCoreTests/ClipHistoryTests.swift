@@ -157,6 +157,21 @@ import Testing
         #expect(message?.outgoing == false && message?.failed == false)
         #expect(MessagesStore.message(["body": "no id"]) == nil)
     }
+
+    @Test func parsesGroupsAndPictures() {
+        let group = MessagesStore.thread(["thread": NSNumber(value: 9), "address": "+4511111111", "name": "Anna, Bo",
+                                          "group": true, "members": [["address": "+4511111111", "name": "Anna"], ["address": "+4522222222"]]])
+        #expect(group?.isGroup == true)
+        #expect(group?.members.map(\.title) == ["Anna", "+4522222222"])
+        #expect(MessagesStore.thread(["thread": NSNumber(value: 1), "address": "+451"])?.isGroup == false)
+        let picture = MessagesStore.message(["id": NSNumber(value: 5), "mms": true, "body": "", "date": NSNumber(value: 0), "out": false,
+                                             "images": [NSNumber(value: 40), NSNumber(value: 41)], "other": NSNumber(value: 1),
+                                             "from": "+4522222222", "fromName": "Bo"])
+        #expect(picture?.images == [40, 41])
+        #expect(picture?.otherAttachments == 1)
+        #expect(picture?.sender == "Bo")
+        #expect(MessagesStore.message(["id": NSNumber(value: 6), "from": "+4533"])?.sender == "+4533") // no name: the number
+    }
 }
 
 @Suite struct BubbleLayoutTests {
@@ -172,6 +187,15 @@ import Testing
         #expect(l.map(\.first) == [true, false, false, true, true])
         #expect(l.map(\.last) == [false, false, true, true, true])
         #expect(l.map(\.header) == [true, false, false, false, false])
+    }
+
+    @Test func aGroupsRunsBreakWhenTheSenderChanges() {
+        func from(_ id: Int64, _ sender: String) -> MessagesStore.Message {
+            .init(id: id, body: "", date: Date(timeIntervalSince1970: 1_700_000_000 + Double(id)), outgoing: false,
+                  failed: false, pending: false, sender: sender)
+        }
+        let l = MessagesStore.layout([from(1, "Anna"), from(2, "Anna"), from(3, "Bo")])
+        #expect(l.map(\.first) == [true, false, true])
     }
 
     @Test func longPauseGetsAHeaderAndBreaksTheRun() {

@@ -1,8 +1,9 @@
 import Foundation
 import Observation
 
-/// SMS conversations for the Messages window, fetched from the phone on demand (nothing is
-/// stored on the Mac). See SmsBridge.kt for the phone side of the protocol.
+/// Text conversations for the Messages window (SMS, and MMS pictures and groups to read),
+/// fetched from the phone on demand (nothing is stored on the Mac). See SmsBridge.kt for the
+/// phone side of the protocol.
 @MainActor
 @Observable
 public final class MessagesStore {
@@ -14,6 +15,16 @@ public final class MessagesStore {
         public let date: Date
         public let outgoing: Bool
         public let unread: Int
+        /// Everyone but you, in a group conversation (MMS); empty for one person.
+        public let members: [Member]
+        public var title: String { name ?? address }
+        /// Replies to a group go from the phone (sending MMS from here isn't supported).
+        public var isGroup: Bool { members.count > 1 }
+    }
+
+    public struct Member: Equatable, Sendable {
+        public let address: String
+        public let name: String?
         public var title: String { name ?? address }
     }
 
@@ -24,6 +35,44 @@ public final class MessagesStore {
         public let outgoing: Bool
         public let failed: Bool
         public let pending: Bool
+        /// An MMS's pictures (part ids: `image(_:)` loads a preview, `savePicture` the picture).
+        public let images: [Int64]
+        /// Other attachments (video, audio, contact cards): opened on the phone.
+        public let otherAttachments: Int
+        /// Who sent it, in a group (their name, else their number).
+        public let sender: String?
+
+        public init(id: Int64, body: String, date: Date, outgoing: Bool, failed: Bool, pending: Bool,
+                    images: [Int64] = [], otherAttachments: Int = 0, sender: String? = nil) {
+            self.id = id
+            self.body = body
+            self.date = date
+            self.outgoing = outgoing
+            self.failed = failed
+            self.pending = pending
+            self.images = images
+            self.otherAttachments = otherAttachments
+            self.sender = sender
+        }
+    }
+
+    /// Picture previews (JPEG) by part id, loaded as bubbles show them; kept while the window is.
+    public private(set) var images: [Int64: Data] = [:]
+    @ObservationIgnored private var loadingImages: Set<Int64> = [] // asked for while views draw: no redraw
+
+    /// A picture's preview, asked for the first time it's needed.
+    public func image(_ part: Int64) -> Data? {
+        if let data = images[part] { return data }
+        if !loadingImages.contains(part), images.count < 300 {
+            loadingImages.insert(part)
+            request(["t": "sms-image", "part": part])
+        }
+        return nil
+    }
+
+    /// The full picture into Downloads (it arrives as a received file).
+    public func savePicture(_ part: Int64) {
+        request(["t": "sms-save", "part": part])
     }
 
     public private(set) var threads: [Thread] = []
@@ -56,7 +105,7 @@ public final class MessagesStore {
     }
 
     var transport: (([String: Any]) -> Void)?
-    private var nextRequest = 0
+    @ObservationIgnored private var nextRequest = 0
     /// Number we just texted from "New Message", to select its conversation once it appears.
     private var pendingAddress: String?
 
@@ -68,6 +117,7 @@ public final class MessagesStore {
     public func send(_ text: String, to address: String) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !address.isEmpty else { return }
+        if let thread = selected, threads.first(where: { $0.id == thread })?.isGroup == true { return } // from the phone
         sendError = nil
         // Show it straight away; the phone's "changed" signal then brings the real one.
         if let thread = selected, threads.first(where: { $0.id == thread })?.address == address {
@@ -89,6 +139,8 @@ public final class MessagesStore {
     func reset() {
         threads = []
         messages = [:]
+        images = [:]
+        loadingImages = []
         loaded = false
         problem = nil
         selected = nil
@@ -127,6 +179,14 @@ public final class MessagesStore {
                     : "The phone couldn't send it."
                 if let selected { loadThread(selected) } // drop the optimistic bubble
             }
+        case "sms-image":
+            guard let part = (message["part"] as? NSNumber)?.int64Value else { return }
+            loadingImages.remove(part)
+            if let data = (message["jpeg"] as? String).flatMap({ Data(base64Encoded: $0) }), data.count <= 1_000_000 {
+                images[part] = data
+            }
+        case "sms-saved":
+            if message["ok"] as? Bool != true { sendError = "The phone couldn't send the picture." }
         case "sms-read":
             if let thread = (message["thread"] as? NSNumber)?.int64Value { markingRead.remove(thread) }
         case "sms-changed":
@@ -149,7 +209,11 @@ public final class MessagesStore {
                       snippet: json["snippet"] as? String ?? "",
                       date: Date(timeIntervalSince1970: ((json["date"] as? NSNumber)?.doubleValue ?? 0) / 1000),
                       outgoing: json["out"] as? Bool ?? false,
-                      unread: (json["unread"] as? NSNumber)?.intValue ?? 0)
+                      unread: (json["unread"] as? NSNumber)?.intValue ?? 0,
+                      members: (json["members"] as? [[String: Any]] ?? []).prefix(50).map {
+                          Member(address: $0["address"] as? String ?? "",
+                                 name: ($0["name"] as? String).flatMap { $0.isEmpty ? nil : $0 })
+                      })
     }
 
     nonisolated static func message(_ json: [String: Any]) -> Message? {
@@ -159,10 +223,13 @@ public final class MessagesStore {
                        date: Date(timeIntervalSince1970: ((json["date"] as? NSNumber)?.doubleValue ?? 0) / 1000),
                        outgoing: json["out"] as? Bool ?? false,
                        failed: json["failed"] as? Bool ?? false,
-                       pending: json["pending"] as? Bool ?? false)
+                       pending: json["pending"] as? Bool ?? false,
+                       images: (json["images"] as? [NSNumber] ?? []).prefix(20).map(\.int64Value),
+                       otherAttachments: (json["other"] as? NSNumber)?.intValue ?? 0,
+                       sender: ((json["fromName"] as? String) ?? (json["from"] as? String)).flatMap { $0.isEmpty ? nil : $0 })
     }
 
-    /// Where each bubble sits in a run of messages, Messages-style: same side, same day, at most
+    /// Where each bubble sits in a run of messages, Messages-style: same side (and sender), same day, at most
     /// `gap` seconds apart. `header` marks where a date/time heading goes (new day, or a pause
     /// of over an hour).
     public struct Layout: Equatable, Sendable {
@@ -174,7 +241,8 @@ public final class MessagesStore {
     nonisolated public static func layout(_ messages: [Message], gap: TimeInterval = 120,
                                           calendar: Calendar = .current) -> [Layout] {
         func joined(_ a: Message, _ b: Message) -> Bool {
-            a.outgoing == b.outgoing && calendar.isDate(a.date, inSameDayAs: b.date) && b.date.timeIntervalSince(a.date) <= gap
+            a.outgoing == b.outgoing && a.sender == b.sender && calendar.isDate(a.date, inSameDayAs: b.date)
+                && b.date.timeIntervalSince(a.date) <= gap
         }
         func header(_ i: Int) -> Bool {
             guard i > 0 else { return true }

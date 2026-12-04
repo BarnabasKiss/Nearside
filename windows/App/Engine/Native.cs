@@ -59,6 +59,10 @@ internal static unsafe partial class Native
     [LibraryImport(Dll, EntryPoint = "nearside_photo_thumbnail")]
     public static partial byte* PhotoThumbnail(long id, out int length);
 
+    /// A text message picture's preview (JPEG bytes, free with Free), or null.
+    [LibraryImport(Dll, EntryPoint = "nearside_sms_image")]
+    public static partial byte* SmsImage(long part, out int length);
+
     /// The cover of what's playing on the phone (JPEG bytes, free with Free), or null.
     [LibraryImport(Dll, EntryPoint = "nearside_media_art")]
     public static partial byte* MediaArt(out int length);

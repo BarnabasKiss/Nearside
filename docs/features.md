@@ -117,8 +117,12 @@ panel's Notifications tab lists what's on the phone now.
 
 ## Text messages
 
-Read and send SMS in a Messages window on the Mac: conversations, threads and new messages.
-Return sends, Shift-Return starts a new line. RCS chats stay in Google Messages.
+Read and send SMS in a Messages window on the computer: conversations, threads and new messages.
+Return sends, Shift-Return starts a new line.
+
+Picture messages and group conversations (MMS) show there too: pictures in the bubbles (click
+one to save it to Downloads) and, in a group, who sent each message. Reply to a group from the
+phone. RCS chats stay in Google Messages, where most group chats and photos are today.
 
 ## Files
 

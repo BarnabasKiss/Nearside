@@ -142,7 +142,13 @@ until it's back; a shorter drop doesn't count.
 
 ### SMS
 `SmsBridge` reads the Telephony provider and sends with `SmsManager`; the computer grants the
-permissions over adb. RCS chats live in Google Messages' private store and stay with
+permissions over adb. MMS is read only: conversations and messages combine `content://sms` and
+`content://mms`, a group's people come from `mms-sms/conversations?simple=true` and the
+canonical addresses (everyone but you), and a message's pictures are its `image/*` parts. The
+computer asks for a picture's preview (`sms-image`, at most 640 px, one per message for the
+Binder's limit) and saves the full one with `sms-save`, which goes out as a received file.
+Sending MMS isn't supported: Android has no public way for an app that isn't the default SMS app
+to compose one. RCS chats live in Google Messages' private store and stay with
 notification replies. Google Messages ignores the provider's read flag, so marking a
 conversation read also presses that conversation notification's "Mark as read" action.
 

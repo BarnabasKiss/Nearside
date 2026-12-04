@@ -97,6 +97,7 @@ enum Commands {
         case "messagesActive": engine.messages.isActive = c["active"] as? Bool ?? false
         case "messagesSelect": engine.messages.selected = (c["thread"] as? NSNumber)?.int64Value
         case "messagesRefresh": engine.messages.refresh()
+        case "messagesSavePicture": if let part = (c["part"] as? NSNumber)?.int64Value { engine.messages.savePicture(part) }
         case "messagesSend":
             if let text = c["text"] as? String, let address = c["address"] as? String { engine.messages.send(text, to: address) }
         // A notification shown by the app: what the user did with it.

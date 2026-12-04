@@ -177,6 +177,16 @@ public func nearside_photo_thumbnail(_ id: Int64, _ length: UnsafeMutablePointer
     return copy
 }
 
+/// A picture's preview from a text message (JPEG); free it with nearside_free. Null if not here.
+@_cdecl("nearside_sms_image")
+public func nearside_sms_image(_ part: Int64, _ length: UnsafeMutablePointer<Int32>) -> UnsafeMutableRawPointer? {
+    let data = MainActor.assumeIsolated { Bridge.engine?.messages.images[part] }
+    guard let data, let copy = malloc(data.count) else { length.pointee = 0; return nil }
+    data.copyBytes(to: copy.assumingMemoryBound(to: UInt8.self), count: data.count)
+    length.pointee = Int32(data.count)
+    return copy
+}
+
 /// The cover of what's playing on the phone (JPEG); free it with nearside_free. Null if none.
 @_cdecl("nearside_media_art")
 public func nearside_media_art(_ length: UnsafeMutablePointer<Int32>) -> UnsafeMutableRawPointer? {

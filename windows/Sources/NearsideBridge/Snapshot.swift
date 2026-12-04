@@ -99,7 +99,8 @@ enum Snapshot {
             "loaded": store.loaded,
             "threads": store.threads.map { t -> [String: Any] in
                 var thread: [String: Any] = ["id": t.id, "address": t.address, "title": t.title, "snippet": t.snippet,
-                                             "date": millis(t.date), "outgoing": t.outgoing, "unread": t.unread]
+                                             "date": millis(t.date), "outgoing": t.outgoing, "unread": t.unread,
+                                             "group": t.isGroup, "people": t.members.count + 1]
                 if let name = t.name { thread["name"] = name }
                 return thread
             },
@@ -111,8 +112,17 @@ enum Snapshot {
             let list = store.messages[selected] ?? []
             let layout = MessagesStore.layout(list)
             o["conversation"] = zip(list, layout).map { m, l -> [String: Any] in
-                ["id": m.id, "body": m.body, "date": millis(m.date), "outgoing": m.outgoing, "failed": m.failed,
-                 "pending": m.pending, "first": l.first, "last": l.last, "header": l.header]
+                // Pictures as "40,41" (and those whose preview is here): the app compares
+                // messages to redraw only on change, and lists never compare equal there.
+                var message: [String: Any] = ["id": m.id, "body": m.body, "date": millis(m.date), "outgoing": m.outgoing, "failed": m.failed,
+                                              "pending": m.pending, "first": l.first, "last": l.last, "header": l.header,
+                                              "other": m.otherAttachments]
+                if !m.images.isEmpty {
+                    message["images"] = m.images.map(String.init).joined(separator: ",")
+                    message["ready"] = m.images.filter { store.image($0) != nil }.map(String.init).joined(separator: ",") // asks for the rest
+                }
+                if let sender = m.sender { message["sender"] = sender }
+                return message
             }
         }
         return o

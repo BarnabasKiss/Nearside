@@ -799,7 +799,7 @@ public final class SyncEngine {
                 }
             }
             applySmsAccess()
-        case "sms-threads", "sms-thread", "sms-sent", "sms-read", "sms-changed", "sms-error":
+        case "sms-threads", "sms-thread", "sms-sent", "sms-read", "sms-changed", "sms-error", "sms-image", "sms-saved":
             messages.handle(message)
         case "file-ready":
             receiveFile(message)

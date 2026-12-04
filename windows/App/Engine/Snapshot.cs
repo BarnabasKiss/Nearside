@@ -151,12 +151,17 @@ public sealed record MessagesView
     public List<TextMessage> Conversation { get; init; } = [];
 }
 
-public sealed record MessageThread(long Id, string Address, string Title, string? Name, string Snippet, long Date, bool Outgoing, int Unread)
+/// Group: an MMS group conversation of People (you included); replies go from the phone.
+public sealed record MessageThread(long Id, string Address, string Title, string? Name, string Snippet, long Date, bool Outgoing, int Unread,
+    bool Group = false, int People = 2)
 {
     public DateTimeOffset When => DateTimeOffset.FromUnixTimeMilliseconds(Date);
 }
 
-public sealed record TextMessage(long Id, string Body, long Date, bool Outgoing, bool Failed, bool Pending, bool First, bool Last, bool Header)
+/// Images: an MMS's picture part ids as "40,41", Ready those whose preview is here (strings, so
+/// messages compare equal when unchanged). Sender: who sent it, in a group.
+public sealed record TextMessage(long Id, string Body, long Date, bool Outgoing, bool Failed, bool Pending, bool First, bool Last, bool Header,
+    string? Images = null, string? Ready = null, int Other = 0, string? Sender = null)
 {
     public DateTimeOffset When => DateTimeOffset.FromUnixTimeMilliseconds(Date);
 }
