@@ -90,8 +90,11 @@ struct FilesView: View {
 
     private var list: some View {
         List(files.entries, selection: $selection) { file in
+            // The list's own drag (not onDrag, which took the click and delayed selecting).
             row(file)
-                .modifier(FileDrag(file: file, engine: engine))
+                .itemProvider { [engine] in
+                    file.isFolder ? nil : Pulled.provider(name: file.name) { await engine.fetchFile(file) }
+                }
         }
         .listStyle(.inset)
         .contextMenu(forSelectionType: String.self) { paths in
@@ -189,19 +192,5 @@ private struct BarButton: View {
         .opacity(enabled ? 1 : 0.45)
         .onHover { hovering = $0 }
         .help(help)
-    }
-}
-
-/// Files drag out (pulled when dropped); folders don't.
-private struct FileDrag: ViewModifier {
-    let file: PhoneFile
-    let engine: SyncEngine
-
-    func body(content: Content) -> some View {
-        if file.isFolder {
-            content
-        } else {
-            content.onDrag { [engine, file] in Pulled.provider(name: file.name) { await engine.fetchFile(file) } }
-        }
     }
 }
