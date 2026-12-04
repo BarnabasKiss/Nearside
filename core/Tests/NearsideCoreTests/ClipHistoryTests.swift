@@ -158,6 +158,23 @@ import Testing
         #expect(MessagesStore.message(["body": "no id"]) == nil)
     }
 
+    @MainActor @Test func picturesLoadNewestFirstOneAtATime() {
+        let store = MessagesStore()
+        var asked: [Int64] = []
+        store.transport = { message in
+            if message["t"] as? String == "sms-image", let part = message["part"] as? Int64 { asked.append(part) }
+        }
+        store.selected = 1
+        store.handle(["t": "sms-thread", "thread": NSNumber(value: 1), "messages": [
+            ["id": NSNumber(value: 1), "date": NSNumber(value: 1000), "images": [NSNumber(value: 10)]],
+            ["id": NSNumber(value: 2), "date": NSNumber(value: 2000), "images": [NSNumber(value: 20)]],
+        ]])
+        #expect(asked == [20]) // the newest, alone
+        store.handle(["t": "sms-image", "part": NSNumber(value: 20), "jpeg": Data([1]).base64EncodedString()])
+        #expect(asked == [20, 10])
+        #expect(store.images[20] == Data([1]))
+    }
+
     @Test func parsesGroupsAndPictures() {
         let group = MessagesStore.thread(["thread": NSNumber(value: 9), "address": "+4511111111", "name": "Anna, Bo",
                                           "group": true, "members": [["address": "+4511111111", "name": "Anna"], ["address": "+4522222222"]]])

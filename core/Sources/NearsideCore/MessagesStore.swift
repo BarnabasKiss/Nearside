@@ -56,18 +56,41 @@ public final class MessagesStore {
         }
     }
 
-    /// Picture previews (JPEG) by part id, loaded as bubbles show them; kept while the window is.
+    /// Picture previews (JPEG) by part id; kept while the window is.
     public private(set) var images: [Int64: Data] = [:]
-    @ObservationIgnored private var loadingImages: Set<Int64> = [] // asked for while views draw: no redraw
+    /// Previews still to ask for, in order, and the one the phone is making now: one at a time,
+    /// so the newest (at the bottom, where you look) don't wait behind a burst of older ones.
+    @ObservationIgnored private var imageQueue: [Int64] = []
+    @ObservationIgnored private var imageInFlight: (part: Int64, since: Date)?
 
-    /// A picture's preview, asked for the first time it's needed.
+    /// A picture's preview; nil until it's here (it's queued if it wasn't already).
     public func image(_ part: Int64) -> Data? {
         if let data = images[part] { return data }
-        if !loadingImages.contains(part), images.count < 300 {
-            loadingImages.insert(part)
-            request(["t": "sms-image", "part": part])
+        if imageInFlight?.part != part, !imageQueue.contains(part), images.count < 300 {
+            imageQueue.append(part)
+            DispatchQueue.main.async { [weak self] in self?.nextImage() } // not while a view draws
         }
         return nil
+    }
+
+    /// A conversation's pictures go first in the queue, newest first.
+    private func queueImages(of messages: [Message]) {
+        let parts = messages.reversed().flatMap(\.images).filter { images[$0] == nil && imageInFlight?.part != $0 }
+        imageQueue = parts + imageQueue.filter { !parts.contains($0) }
+        nextImage()
+    }
+
+    private func nextImage() {
+        // A reply that never came (the phone went away mid-way) doesn't hold up the rest.
+        if let busy = imageInFlight, Date().timeIntervalSince(busy.since) < 15 { return }
+        imageInFlight = nil
+        while let part = imageQueue.first {
+            imageQueue.removeFirst()
+            guard images[part] == nil else { continue }
+            imageInFlight = (part, Date())
+            request(["t": "sms-image", "part": part])
+            return
+        }
     }
 
     /// The full picture into Downloads (it arrives as a received file).
@@ -140,7 +163,8 @@ public final class MessagesStore {
         threads = []
         messages = [:]
         images = [:]
-        loadingImages = []
+        imageQueue = []
+        imageInFlight = nil
         loaded = false
         problem = nil
         selected = nil
@@ -171,7 +195,9 @@ public final class MessagesStore {
             }
         case "sms-thread":
             guard let thread = (message["thread"] as? NSNumber)?.int64Value else { return }
-            messages[thread] = (message["messages"] as? [[String: Any]] ?? []).compactMap(Self.message)
+            let list = (message["messages"] as? [[String: Any]] ?? []).compactMap(Self.message)
+            messages[thread] = list
+            if thread == selected { queueImages(of: list) }
         case "sms-sent":
             if message["ok"] as? Bool != true {
                 sendError = message["error"] as? String == "permission"
@@ -181,10 +207,11 @@ public final class MessagesStore {
             }
         case "sms-image":
             guard let part = (message["part"] as? NSNumber)?.int64Value else { return }
-            loadingImages.remove(part)
+            if imageInFlight?.part == part { imageInFlight = nil }
             if let data = (message["jpeg"] as? String).flatMap({ Data(base64Encoded: $0) }), data.count <= 1_000_000 {
                 images[part] = data
             }
+            nextImage()
         case "sms-saved":
             if message["ok"] as? Bool != true { sendError = "The phone couldn't send the picture." }
         case "sms-read":

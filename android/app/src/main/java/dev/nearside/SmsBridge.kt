@@ -24,7 +24,7 @@ import org.json.JSONObject
  *        group "from","fromName" (who sent an incoming one)
  *   ← {"t":"sms-send","req","address","text"} → {"t":"sms-sent","req","ok","error"?}  (SMS, one person)
  *   ← {"t":"sms-read","req","thread"}        → {"t":"sms-read","req","thread","updated"}  (seen on the Mac)
- *   ← {"t":"sms-image","req","part"}         → {"t":"sms-image","req","part","jpeg"}  (a preview, ≤ 640 px)
+ *   ← {"t":"sms-image","req","part"}         → {"t":"sms-image","req","part","jpeg"}  (a preview, ≤ 480 px)
  *   ← {"t":"sms-save","req","part"}          → the full picture goes to the asking computer's
  *        Downloads as a received file; {"t":"sms-saved","req","ok"}
  *   → {"t":"sms-changed"}                    the store changed (new text, read, sent…)
@@ -136,11 +136,12 @@ object SmsBridge {
             }
         }.onFailure { android.util.Log.w("Nearside", "can't read MMS: $it") }
         val members = recipients(context)
+        val snippetParts = parts(context, mmsSnippets.values)
         return JSONArray().apply {
             threads.values.sortedByDescending { it.date }.forEach { t ->
                 val people = members[t.id].orEmpty()
                 val address = t.address.ifEmpty { people.firstOrNull().orEmpty() }
-                val snippet = mmsSnippets[t.id]?.let { mmsSnippet(context, it) } ?: t.snippet
+                val snippet = mmsSnippets[t.id]?.let { mmsSnippet(snippetParts[it].orEmpty()) } ?: t.snippet
                 val thread = JSONObject().put("thread", t.id).put("address", address)
                     .put("snippet", snippet.take(200)).put("date", t.date).put("out", t.outgoing).put("unread", t.unread)
                 if (people.size > 1) {
@@ -175,8 +176,7 @@ object SmsBridge {
     }.onFailure { android.util.Log.w("Nearside", "can't read the conversations' people: $it") }.getOrDefault(emptyMap())
 
     /** An MMS in the list: its text, or what it holds. */
-    private fun mmsSnippet(context: Context, id: Long): String {
-        val parts = parts(context, id)
+    private fun mmsSnippet(parts: List<Part>): String {
         parts.firstNotNullOfOrNull { it.text?.takeIf(String::isNotBlank) }?.let { return it }
         return when {
             parts.any { it.type.startsWith("image/") } -> "Photo"
@@ -188,19 +188,29 @@ object SmsBridge {
 
     private data class Part(val id: Long, val type: String, val text: String?)
 
-    private fun parts(context: Context, mms: Long): List<Part> = runCatching {
-        val list = ArrayList<Part>()
-        context.contentResolver.query(MMS_PART, arrayOf("_id", "ct", "text"), "mid = ?", arrayOf(mms.toString()), "seq")?.use { c ->
-            while (c.moveToNext()) list.add(Part(c.getLong(0), c.getString(1).orEmpty().lowercase(), c.getString(2)))
+    private fun parts(context: Context, mms: Long): List<Part> = parts(context, listOf(mms))[mms].orEmpty()
+
+    /** Several MMS's parts in one query (one per message made a picture-heavy conversation slow). */
+    private fun parts(context: Context, ids: Collection<Long>): Map<Long, List<Part>> = runCatching {
+        val map = HashMap<Long, MutableList<Part>>()
+        if (ids.isEmpty()) return emptyMap()
+        context.contentResolver.query(MMS_PART, arrayOf("_id", "mid", "ct", "text"),
+            "mid IN (${ids.joinToString(",")})", null, "mid, seq")?.use { c ->
+            while (c.moveToNext()) {
+                map.getOrPut(c.getLong(1)) { ArrayList() }.add(Part(c.getLong(0), c.getString(2).orEmpty().lowercase(), c.getString(3)))
+            }
         }
-        list
-    }.getOrDefault(emptyList())
+        map
+    }.getOrDefault(emptyMap())
+
+    /** Who sent each incoming group MMS, by its id: it never changes, so it's looked up once. */
+    private val senders = HashMap<Long, String>()
 
     /** Who sent an incoming MMS (a group's messages each have their own sender). */
-    private fun sender(context: Context, mms: Long): String? = runCatching {
+    private fun sender(context: Context, mms: Long): String? = senders[mms] ?: runCatching {
         context.contentResolver.query(android.net.Uri.parse("content://mms/$mms/addr"), arrayOf("address"),
             "type = 137", null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
-    }.getOrNull()?.takeIf { it.isNotBlank() && it != "insert-address-token" }
+    }.getOrNull()?.takeIf { it.isNotBlank() && it != "insert-address-token" }?.also { if (senders.size < 5000) senders[mms] = it }
 
     /** The newest messages of one conversation, oldest first. */
     private fun messages(context: Context, thread: Long): JSONArray {
@@ -219,21 +229,27 @@ object SmsBridge {
             }
         }
         runCatching {
+            data class Row(val id: Long, val date: Long, val box: Int)
+            val rows = ArrayList<Row>()
             context.contentResolver.query(MMS, arrayOf("_id", "date", "msg_box"), "thread_id = ?", arrayOf(thread.toString()),
-                "date DESC LIMIT $PAGE")?.use { c ->
-                while (c.moveToNext()) {
-                    val id = c.getLong(0)
-                    val box = c.getInt(2)
-                    val parts = parts(context, id)
+                "date DESC LIMIT $PAGE")?.use { c -> while (c.moveToNext()) rows.add(Row(c.getLong(0), c.getLong(1), c.getInt(2))) }
+            val allParts = parts(context, rows.map { it.id })
+            // Senders only matter in a group (one person's conversation is them or you).
+            val group = isGroup(context, thread)
+            for (row in rows) {
+                run {
+                    val id = row.id
+                    val box = row.box
+                    val parts = allParts[id].orEmpty()
                     val text = parts.mapNotNull { it.text?.takeIf { p -> p.isNotBlank() && it.type == "text/plain" } }.joinToString("\n")
                     val images = parts.filter { it.type.startsWith("image/") }
                     val other = parts.count { !it.type.startsWith("image/") && it.type != "text/plain" && it.type != "application/smil" }
                     val message = JSONObject().put("id", MMS_ID_BASE + id).put("mms", true).put("body", text)
-                        .put("date", c.getLong(1) * 1000).put("out", box != 1)
+                        .put("date", row.date * 1000).put("out", box != 1)
                         .put("failed", box == 5).put("pending", box == 4)
                         .put("images", JSONArray().apply { images.forEach { put(it.id) } })
                     if (other > 0) message.put("other", other)
-                    if (box == 1) sender(context, id)?.let { from ->
+                    if (box == 1 && group) sender(context, id)?.let { from ->
                         message.put("from", from)
                         name(context, from)?.let { message.put("fromName", it) }
                     }
@@ -245,20 +261,28 @@ object SmsBridge {
         return JSONArray().apply { list.take(PAGE).asReversed().forEach { put(it) } }
     }
 
-    /** A picture's preview (JPEG, base64, at most 640 px): small enough for one message. */
+    /** Whether a conversation has more than one other person. */
+    private fun isGroup(context: Context, thread: Long): Boolean = runCatching {
+        context.contentResolver.query(android.net.Uri.parse("content://mms-sms/conversations?simple=true"), arrayOf("recipient_ids"),
+            "_id = ?", arrayOf(thread.toString()), null)?.use { c ->
+            c.moveToFirst() && c.getString(0).orEmpty().trim().split(' ').count { it.isNotBlank() } > 1
+        } ?: false
+    }.getOrDefault(false)
+
+    /** A picture's preview (JPEG, base64, at most 480 px): small enough for one message, quick to make. */
     private fun preview(context: Context, part: Long): String? = runCatching {
         val uri = imagePart(context, part) ?: return null
         val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
         context.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
         var sample = 1
-        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 640) sample *= 2
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 480) sample *= 2
         val bitmap = context.contentResolver.openInputStream(uri)?.use {
             android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
         } ?: return null
-        val scale = minOf(1f, 640f / maxOf(bitmap.width, bitmap.height))
+        val scale = minOf(1f, 480f / maxOf(bitmap.width, bitmap.height))
         val scaled = if (scale < 1f) android.graphics.Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).toInt().coerceAtLeast(1),
             (bitmap.height * scale).toInt().coerceAtLeast(1), true) else bitmap
-        val bytes = java.io.ByteArrayOutputStream().also { scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
+        val bytes = java.io.ByteArrayOutputStream().also { scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 75, it) }.toByteArray()
         android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
     }.onFailure { android.util.Log.w("Nearside", "can't read an MMS picture: $it") }.getOrNull()
 
