@@ -191,7 +191,15 @@ public enum Adb {
         guard let installed = installedAppVersion(serial), installed < version else { return .upToDate }
         let r = install(apk)
         guard r.ok else {
-            return r.out.contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE") ? .otherSignature : .failed(r.out)
+            if r.out.contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE") { return .otherSignature }
+            // Another computer sharing the phone is installing the same update right now (the
+            // phone takes one at a time): wait for it to land rather than call it a failure.
+            let othersInstall = r.out.contains("INSTALL_FAILED_DUPLICATE_PACKAGE") || r.out.contains("pending install")
+            for _ in 0..<(othersInstall ? 30 : 1) {
+                if let now = installedAppVersion(serial), now >= version { return .upToDate }
+                if othersInstall { Thread.sleep(forTimeInterval: 2) }
+            }
+            return .failed(r.out)
         }
         stopHelper(serial)
         return .updated
