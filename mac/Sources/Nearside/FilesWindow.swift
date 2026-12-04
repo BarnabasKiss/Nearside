@@ -44,6 +44,7 @@ final class FilesWindowController: NSObject, NSWindowDelegate {
 struct FilesView: View {
     let engine: SyncEngine
     @State private var opening: String?
+    @State private var selection: Set<String> = []
 
     private var files: PhoneFiles { engine.files }
 
@@ -69,42 +70,41 @@ struct FilesView: View {
     /// The two folders, where in them, and a way back up.
     private var bar: some View {
         HStack(spacing: 8) {
-            Picker("Folder", selection: Binding(get: { files.root?.path ?? "" }, set: { files.go($0) })) {
-                ForEach(PhoneFiles.roots, id: \.path) { Text($0.name).tag($0.path) }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
+            SegmentedTabs(selection: Binding(get: { files.root?.path ?? "" }, set: { files.go($0) }), segments: [
+                .init(value: PhoneFiles.roots[0].path, title: "Download", symbol: "arrow.down.circle"),
+                .init(value: PhoneFiles.roots[1].path, title: "Documents", symbol: "doc"),
+            ], compact: true)
             .fixedSize()
-            Button { files.up() } label: { Image(systemName: "chevron.left") }
-                .disabled(files.trail.count < 2)
-                .help("Back to the folder above")
+            BarButton(symbol: "chevron.left", help: "Back to the folder above", enabled: files.trail.count > 1) { files.up() }
             Text(files.trail.dropFirst().map(\.name).joined(separator: " / "))
                 .font(.system(size: 12, weight: .medium))
                 .lineLimit(1).truncationMode(.head)
             Spacer()
             if files.loading, !files.entries.isEmpty { ProgressView().controlSize(.small) }
-            Button { files.refresh() } label: { Image(systemName: "arrow.clockwise") }
-                .help("Read the folder again")
+            BarButton(symbol: "arrow.clockwise", help: "Read the folder again") { files.refresh() }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
+        .onChange(of: files.folder) { selection = [] }
     }
 
     private var list: some View {
-        List(files.entries) { file in
+        List(files.entries, selection: $selection) { file in
             row(file)
-                .contentShape(Rectangle())
-                .onTapGesture(count: 2) { open(file) }
                 .modifier(FileDrag(file: file, engine: engine))
-                .contextMenu {
-                    Button(file.isFolder ? "Open" : file.opensDirectly ? "Open" : "Show in Finder") { open(file) }
-                    if !file.isFolder {
-                        Button("Save to Desktop") { save(file, to: .desktopDirectory) }
-                        Button("Save to Downloads") { save(file, to: .downloadsDirectory) }
-                    }
-                }
         }
         .listStyle(.inset)
+        .contextMenu(forSelectionType: String.self) { paths in
+            if let file = only(paths) {
+                Button(file.isFolder || file.opensDirectly ? "Open" : "Show in Finder") { open(file) }
+                if !file.isFolder {
+                    Button("Save to Desktop") { save(file, to: .desktopDirectory) }
+                    Button("Save to Downloads") { save(file, to: .downloadsDirectory) }
+                }
+            }
+        } primaryAction: { paths in
+            if let file = only(paths) { open(file) } // a double-click, or Return
+        }
         .safeAreaInset(edge: .bottom) {
             Text("Double-click to open, or drag files out.")
                 .font(.system(size: 11)).foregroundStyle(.secondary)
@@ -112,6 +112,11 @@ struct FilesView: View {
                 .padding(.vertical, 6)
                 .background(.bar)
         }
+    }
+
+    private func only(_ paths: Set<String>) -> PhoneFile? {
+        guard paths.count == 1, let path = paths.first else { return nil }
+        return files.entries.first { $0.path == path }
     }
 
     private func row(_ file: PhoneFile) -> some View {
@@ -159,6 +164,31 @@ struct FilesView: View {
             Text(detail).font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)
         }
         .frame(maxWidth: 320)
+    }
+}
+
+/// A small icon button in the window's bar, in the panel's soft style.
+private struct BarButton: View {
+    let symbol: String
+    let help: String
+    var enabled = true
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 12, weight: .medium))
+                .frame(width: 28, height: 24)
+                .background(Color.primary.opacity(hovering && enabled ? 0.1 : 0.06), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.secondary)
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.45)
+        .onHover { hovering = $0 }
+        .help(help)
     }
 }
 
