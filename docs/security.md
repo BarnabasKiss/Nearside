@@ -135,6 +135,9 @@ phone.
   them), over adb, while it's open. Pulled files are quarantined or get the Mark of the Web like
   any download; only documents, pictures, sound and video open directly, anything else (an APK,
   a script, an archive) is only shown in its folder.
+  On Windows a file dragged out is a copy without the Mark of the Web, so by default only
+  pictures, sound, video and plain text drag out; Settings can allow documents or every file,
+  saying what each loses. Saving from the menu keeps the mark.
   The computer keeps
   thumbnails in memory only. Full files are pulled when the user takes one, into a cache emptied
   at launch, and only from plain paths under `/sdcard/`.

@@ -25,4 +25,12 @@ internal static class AppSettings
         get => Get("NotificationClick") != "phone";
         set => Set("NotificationClick", value ? "pc" : "phone");
     }
+
+    /// Which phone files drag out of the Files window: "safe" (the default), "documents" or
+    /// "all". A dragged copy has no Mark of the Web; saving from the menu keeps it.
+    public static string FileDrags
+    {
+        get => Get("FileDrags") is "documents" or "all" ? Get("FileDrags")! : "safe";
+        set => Set("FileDrags", value);
+    }
 }

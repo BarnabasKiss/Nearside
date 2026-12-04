@@ -66,6 +66,14 @@ public sealed class SettingsWindow : Window
     private readonly ComboBox hello = new() { MinWidth = 220 };
     private readonly ComboBox frameRate = new() { MinWidth = 130 };
     private readonly ComboBox quality = new() { MinWidth = 130 };
+    private readonly ComboBox fileDrags = new() { MinWidth = 220 };
+    /// What may drag out of the Files window, and what each choice risks.
+    private static readonly (string Value, string Title, string Detail)[] FileDragChoices =
+    [
+        ("safe", "Pictures, music, video, text", "Other files are saved with right-click, which keeps Windows' protections for downloaded files."),
+        ("documents", "Also PDFs and Office files", "Not as safe: dragged documents open without Protected View, so a harmful one gets fewer warnings."),
+        ("all", "All files", "Not safe: dragged installers, scripts and archives lack the downloaded-file mark, so Windows won't warn before running them."),
+    ];
     /// PhoneQuality's choices, names and what each does (as the Mac says it).
     private static readonly (string Value, string Title, string Detail)[] Qualities =
     [
@@ -173,6 +181,16 @@ public sealed class SettingsWindow : Window
             EngineHost.Command("set", new { key = "quality", value = Qualities[Math.Max(0, quality.SelectedIndex)].Value });
             qualityDetail.Text = QualityDetail();
         };
+        foreach (var c in FileDragChoices) fileDrags.Items.Add(c.Title);
+        fileDrags.SelectedIndex = Math.Max(0, Array.FindIndex(FileDragChoices, c => c.Value == AppSettings.FileDrags));
+        string FileDragDetail() => FileDragChoices[Math.Max(0, fileDrags.SelectedIndex)].Detail;
+        var fileDragsRow = Row("Files you can drag out", FileDragDetail(), fileDrags);
+        var fileDragsDetail = (TextBlock)((StackPanel)((Grid)fileDragsRow.Child).Children[0]).Children[1];
+        fileDrags.SelectionChanged += (_, _) =>
+        {
+            AppSettings.FileDrags = FileDragChoices[Math.Max(0, fileDrags.SelectedIndex)].Value;
+            fileDragsDetail.Text = FileDragDetail();
+        };
         notificationClick.SelectedIndex = AppSettings.NotificationClickOpensHere ? 0 : 1;
         notificationClick.SelectionChanged += (_, _) => AppSettings.NotificationClickOpensHere = notificationClick.SelectedIndex != 1;
         cameraSide.SelectedIndex = Video.CameraFeed.Front ? 1 : 0;
@@ -239,6 +257,8 @@ public sealed class SettingsWindow : Window
         page.Children.Add(enterSends);
         page.Children.Add(qualityRow);
         page.Children.Add(Row("Frame rate", "Above 60, scrolling is smoother on a fast screen; it needs good Wi-Fi and Android 14 or later. For windows opened from now on.", frameRate));
+        page.Children.Add(Header("Files on your phone"));
+        page.Children.Add(fileDragsRow);
         page.Children.Add(Header("Phone camera"));
         page.Children.Add(Row("Camera", "Apps on this PC can use your phone as a webcam: choose \u201CNearside Camera\u201D. The back camera is the better one; this takes effect the next time an app starts it.", cameraSide));
         page.Children.Add(Header("Clipboard"));

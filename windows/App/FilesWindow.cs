@@ -206,20 +206,34 @@ public sealed class FilesWindow : Window
 
     /// Dragged out, the file is handed over at once as a streamed file that's pulled when it's
     /// dropped (Windows shows the copy's progress). A copy made that way has no Mark of the Web,
-    /// so only kinds with no active content drag out: pictures, sound, video, plain text. Office
-    /// files and PDFs (whose Protected View relies on that mark), installers and scripts are
-    /// saved from the menu, which keeps it.
-    private static readonly HashSet<string> Draggables = [
+    /// so by default only kinds with no active content drag out: pictures, sound, video, plain
+    /// text. Settings can add documents (whose Protected View relies on that mark), or every file.
+    /// Saving from the menu keeps the mark either way.
+    private static readonly HashSet<string> SafeDrags = [
         ".jpg", ".jpeg", ".png", ".heic", ".heif", ".webp", ".gif", ".avif", ".bmp", ".tif", ".tiff",
         ".mp3", ".m4a", ".aac", ".wav", ".flac", ".ogg", ".opus", ".mp4", ".m4v", ".mov", ".mkv", ".webm", ".txt", ".md",
     ];
+
+    private static readonly HashSet<string> DocumentDrags = [
+        ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".odt", ".ods", ".odp", ".rtf", ".csv", ".epub",
+    ];
+
+    private static bool CanDrag(PhoneFile file)
+    {
+        var type = Path.GetExtension(file.Name).ToLowerInvariant();
+        return AppSettings.FileDrags switch
+        {
+            "all" => true,
+            "documents" => SafeDrags.Contains(type) || DocumentDrags.Contains(type),
+            _ => SafeDrags.Contains(type),
+        };
+    }
 
     /// The list's own drag (a drag handler on each row took the click, so rows didn't select).
     /// The streamed file is made when the drop asks for it, which can be on any thread.
     private void OnDragItemsStarting(object sender, DragItemsStartingEventArgs e)
     {
-        if (e.Items.FirstOrDefault() is not FrameworkElement { Tag: PhoneFile file } || file.Folder
-            || !Draggables.Contains(Path.GetExtension(file.Name).ToLowerInvariant()))
+        if (e.Items.FirstOrDefault() is not FrameworkElement { Tag: PhoneFile file } || file.Folder || !CanDrag(file))
         {
             e.Cancel = true;
             return;
