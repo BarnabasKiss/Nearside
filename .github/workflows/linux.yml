@@ -24,8 +24,14 @@ jobs:
       - name: Build the bridge
         working-directory: linux
         run: swift build
-      - name: .NET
-        uses: actions/setup-dotnet@v5
+
+  app:
+    if: github.repository != 'ramiejleh/Nearside'
+    name: Linux app (dotnet build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: "10.0.x"
       - name: Build the app
