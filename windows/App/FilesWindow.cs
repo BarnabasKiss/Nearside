@@ -120,8 +120,12 @@ public sealed class FilesWindow : Window
             target.AddHandler(UIElement.DragOverEvent, new DragEventHandler(OnDragOver), true);
             target.AddHandler(UIElement.DropEvent, new DragEventHandler(OnDrop), true);
         }
-        root.DragEnter += (_, e) => Log.Info($"files: a drag came in (files: {e.DataView.Contains(StandardDataFormats.StorageItems)}, " +
-            $"ours: {PhotoTiles.IsOurs(e.DataView)}, connected: {EngineHost.Current.Connected}, folder: {folder.Length > 0})");
+        foreach (var (target, label) in new (UIElement, string)[] { (root, "window"), (list, "list") })
+        {
+            target.AddHandler(UIElement.DragEnterEvent, new DragEventHandler((_, e) => Log.Info(
+                $"files: a drag came over the {label} (files: {e.DataView.Contains(StandardDataFormats.StorageItems)}, ours: {PhotoTiles.IsOurs(e.DataView)}, " +
+                $"connected: {EngineHost.Current.Connected}, folder: {folder.Length > 0}, handled: {e.Handled}, accepted: {e.AcceptedOperation})")), true);
+        }
         EngineHost.Event += OnEvent;
         Closed += (_, _) =>
         {
@@ -308,10 +312,17 @@ public sealed class FilesWindow : Window
 
     private void OnDragOver(object sender, DragEventArgs e)
     {
+        if (!loggedOver)
+        {
+            loggedOver = true;
+            Log.Info($"files: drag over the {(sender == list ? "list" : "window")}: handled {e.Handled}, accepted {e.AcceptedOperation}");
+        }
         if (PhotoTiles.IsOurs(e.DataView) || !e.DataView.Contains(StandardDataFormats.StorageItems) || !EngineHost.Current.Connected || folder.Length == 0) return;
         e.AcceptedOperation = DataPackageOperation.Copy;
         e.DragUIOverride.Caption = $"Copy to {EngineHost.Current.Files?.Trail.LastOrDefault()?.Name ?? "your phone"}";
     }
+
+    private bool loggedOver;
 
     /// The drop last taken: the list and the window both see each drop (it rises from one to
     /// the other), and it's sent once.
