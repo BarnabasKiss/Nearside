@@ -201,35 +201,31 @@ public sealed class FilesWindow : Window
         else EngineHost.Command("fileFetch", new { path = file.Path, @for = "open" });
     }
 
-    /// Dragged out, the file is promised: wherever it's dropped asks for it, and it's pulled then
-    /// (not on mouse-down, as photos are: a click on a large video shouldn't pull it).
+    /// Dragged out, the file is handed over at once as a streamed file that's pulled when it's
+    /// dropped (Windows shows the copy's progress). Only what opens directly drags out: a copy
+    /// made that way has no Mark of the Web, so an installer or script is saved from the menu.
     private void Draggable(FrameworkElement row, PhoneFile file)
     {
+        if (!file.Opens) return;
         row.CanDrag = true;
-        row.DragStarting += (_, e) =>
+        row.DragStarting += async (_, e) =>
         {
             PhotoTiles.Dragging = true;
             e.Data.RequestedOperation = DataPackageOperation.Copy;
             e.AllowedOperations = DataPackageOperation.Copy;
-            e.Data.SetDataProvider(StandardDataFormats.StorageItems, async request =>
+            var deferral = e.GetDeferral();
+            try
             {
-                var deferral = request.GetDeferral();
-                try
-                {
-                    if (await FetchForDrag(file.Path) is { } path)
-                    {
-                        request.SetData(new List<IStorageItem> { await StorageFile.GetFileFromPathAsync(path) });
-                    }
-                }
-                catch (Exception error)
-                {
-                    Log.Info($"file drag: {error.GetType().Name}");
-                }
-                finally
-                {
-                    deferral.Complete();
-                }
-            });
+                e.Data.SetStorageItems([await PhotoTiles.StreamedFile(file.Name, () => FetchForDrag(file.Path))]);
+            }
+            catch (Exception error)
+            {
+                Log.Info($"file drag: {error.GetType().Name} {error.Message}");
+            }
+            finally
+            {
+                deferral.Complete();
+            }
         };
         row.DropCompleted += (_, _) => PhotoTiles.Dragging = false;
     }

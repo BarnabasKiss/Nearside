@@ -51,39 +51,26 @@ internal static class PhotoTiles
         tile.PointerPressed += (_, _) => _ = FetchForDrag(photo.Id);
         tile.PointerReleased += (_, e) => tile.ReleasePointerCapture(e.Pointer);
         tile.DropCompleted += (_, e) => { Dragging = false; Log.Info($"photo drag: dropped ({e.DropResult})"); };
-        tile.DragStarting += (_, e) =>
+        tile.DragStarting += async (_, e) =>
         {
             Dragging = true;
             Log.Info("photo drag: started");
             if (thumbnail() is { } image) e.DragUI.SetContentFromBitmapImage(image);
             e.Data.RequestedOperation = DataPackageOperation.Copy;
             e.AllowedOperations = DataPackageOperation.Copy;
-            // The file is promised, not waited for: the drag starts at once, and wherever it's
-            // dropped asks for the file then (the pull, begun on mouse-down, is usually done).
-            e.Data.SetDataProvider(StandardDataFormats.StorageItems, async request =>
+            var deferral = e.GetDeferral();
+            try
             {
-                var deferral = request.GetDeferral();
-                try
-                {
-                    if (await FetchForDrag(photo.Id) is { } path)
-                    {
-                        request.SetData(new List<IStorageItem> { await StorageFile.GetFileFromPathAsync(path) });
-                        Log.Info("photo drag: file handed over");
-                    }
-                    else
-                    {
-                        Log.Info("photo drag: the photo couldn't be pulled");
-                    }
-                }
-                catch (Exception error)
-                {
-                    Log.Info($"photo drag: {error.GetType().Name}");
-                }
-                finally
-                {
-                    deferral.Complete();
-                }
-            });
+                e.Data.SetStorageItems([await StreamedFile(photo.Name, () => FetchForDrag(photo.Id))]);
+            }
+            catch (Exception error)
+            {
+                Log.Info($"photo drag: {error.GetType().Name} {error.Message}");
+            }
+            finally
+            {
+                deferral.Complete();
+            }
         };
         var desktop = new MenuFlyoutItem { Text = "Save to Desktop", Icon = new FontIcon { Glyph = "" } };
         desktop.Click += (_, _) => EngineHost.Command("photoFetch", new { id = photo.Id, @for = "desktop" });
@@ -93,6 +80,43 @@ internal static class PhotoTiles
         open.Click += (_, _) => Open();
         tile.ContextFlyout = new MenuFlyout { Items = { open, desktop, save } };
         return tile;
+    }
+
+    /// A dragged file that exists at once and is filled when it's dropped: Windows copies from it
+    /// like any file, showing its own progress while the phone sends it, so nobody waits before
+    /// dropping. `fetch` runs on this (the UI) thread, the engine's; the copy asks from any thread.
+    public static async Task<StorageFile> StreamedFile(string name, Func<Task<string?>> fetch)
+    {
+        var queue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+        var safe = string.Concat(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+        return await StorageFile.CreateStreamedFileAsync(safe, async request =>
+        {
+            try
+            {
+                var pulled = new TaskCompletionSource<string?>();
+                queue.TryEnqueue(async () =>
+                {
+                    try { pulled.TrySetResult(await fetch()); } catch { pulled.TrySetResult(null); }
+                });
+                if (await pulled.Task is not { } path)
+                {
+                    Log.Info("drag: the file couldn't be pulled");
+                    request.FailAndClose(StreamedFileFailureMode.Failed);
+                    return;
+                }
+                using (var input = File.OpenRead(path))
+                using (var output = request.AsStreamForWrite())
+                {
+                    await input.CopyToAsync(output);
+                }
+                Log.Info("drag: file handed over");
+            }
+            catch (Exception error)
+            {
+                Log.Info($"drag: {error.GetType().Name} {error.Message}");
+                try { request.FailAndClose(StreamedFileFailureMode.Failed); } catch { }
+            }
+        }, null);
     }
 
     private static Task<string?> FetchForDrag(long id)
