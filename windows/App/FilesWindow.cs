@@ -111,14 +111,17 @@ public sealed class FilesWindow : Window
         Content = root;
 
         // Files from this PC dropped here go into the folder shown (not a phone file dragged back).
-        // The list takes drops itself, and the window's background needs a fill to be a target at all.
+        // The window's background needs a fill to be a target at all. The list handles drags over
+        // it for itself (it can reorder) and marks them handled, so ours runs for handled ones too.
         root.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         foreach (var target in new UIElement[] { root, list })
         {
             target.AllowDrop = true;
-            target.DragOver += OnDragOver;
-            target.Drop += OnDrop;
+            target.AddHandler(UIElement.DragOverEvent, new DragEventHandler(OnDragOver), true);
+            target.AddHandler(UIElement.DropEvent, new DragEventHandler(OnDrop), true);
         }
+        root.DragEnter += (_, e) => Log.Info($"files: a drag came in (files: {e.DataView.Contains(StandardDataFormats.StorageItems)}, " +
+            $"ours: {PhotoTiles.IsOurs(e.DataView)}, connected: {EngineHost.Current.Connected}, folder: {folder.Length > 0})");
         EngineHost.Event += OnEvent;
         Closed += (_, _) =>
         {
@@ -305,15 +308,19 @@ public sealed class FilesWindow : Window
 
     private void OnDragOver(object sender, DragEventArgs e)
     {
-        e.Handled = true;
         if (PhotoTiles.IsOurs(e.DataView) || !e.DataView.Contains(StandardDataFormats.StorageItems) || !EngineHost.Current.Connected || folder.Length == 0) return;
         e.AcceptedOperation = DataPackageOperation.Copy;
         e.DragUIOverride.Caption = $"Copy to {EngineHost.Current.Files?.Trail.LastOrDefault()?.Name ?? "your phone"}";
     }
 
+    /// The drop last taken: the list and the window both see each drop (it rises from one to
+    /// the other), and it's sent once.
+    private DataPackageView? taken;
+
     private async void OnDrop(object sender, DragEventArgs e)
     {
-        e.Handled = true;
+        if (ReferenceEquals(e.DataView, taken)) return;
+        taken = e.DataView;
         if (PhotoTiles.IsOurs(e.DataView) || !e.DataView.Contains(StandardDataFormats.StorageItems)) return;
         var target = folder;
         var deferral = e.GetDeferral();
