@@ -4,7 +4,7 @@
 #if !canImport(Darwin)
 import Foundation
 
-#if !os(Windows) // Windows: TCPSocket+Windows.swift
+#if !os(Windows) && !os(Linux) // Windows: TCPSocket+Windows.swift; Linux: TCPSocket+Linux.swift
 final class TCPSocket: Channel, @unchecked Sendable {
     init(host: String, port: UInt16, timeout: TimeInterval) throws {
         throw AdbError.connect("not on this system yet")
