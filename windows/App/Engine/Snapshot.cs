@@ -148,6 +148,8 @@ public sealed record MessagesView
     public string? Problem { get; init; }
     public string? SendError { get; init; }
     public long? Selected { get; init; }
+    /// The selected conversation's messages are still on their way from the phone.
+    public bool ConversationLoading { get; init; }
     public List<TextMessage> Conversation { get; init; } = [];
 }
 

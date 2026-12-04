@@ -17,6 +17,9 @@ public sealed class MessagesWindow : Window
     private readonly TextBlock conversationAddress = new() { FontSize = 12, Foreground = Blocks.Secondary };
     private readonly ScrollViewer scroller = new() { Padding = new Thickness(16, 8, 16, 8) };
     private readonly StackPanel bubbles = new() { Spacing = 2 };
+    /// While the selected conversation's messages are on their way (instead of a blank page).
+    private readonly ProgressRing conversationLoading = new() { IsActive = true, Width = 28, Height = 28,
+        HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
     private readonly TextBox compose = new() { PlaceholderText = "Text message", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MaxHeight = 120 };
     private readonly Button send = new() { Content = new FontIcon { Glyph = "", FontSize = 14 }, VerticalAlignment = VerticalAlignment.Bottom };
     /// In place of the box for a group: replies to those go from the phone.
@@ -83,6 +86,8 @@ public sealed class MessagesWindow : Window
         conversation.Children.Add(header);
         Grid.SetRow(scroller, 1);
         conversation.Children.Add(scroller);
+        Grid.SetRow(conversationLoading, 1);
+        conversation.Children.Add(conversationLoading);
         Grid.SetRow(bottom, 2);
         conversation.Children.Add(bottom);
 
@@ -172,6 +177,7 @@ public sealed class MessagesWindow : Window
         var group = thread?.Group == true;
         composer!.Visibility = group ? Visibility.Collapsed : Visibility.Visible;
         groupNote.Visibility = group ? Visibility.Visible : Visibility.Collapsed;
+        conversationLoading.Visibility = view.ConversationLoading ? Visibility.Visible : Visibility.Collapsed;
         sendError.Text = view.SendError ?? "";
         sendError.Visibility = view.SendError != null ? Visibility.Visible : Visibility.Collapsed;
         if (view.Selected != selected || !view.Conversation.SequenceEqual(shownMessages))

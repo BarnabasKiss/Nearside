@@ -109,6 +109,7 @@ enum Snapshot {
         if let error = store.sendError { o["sendError"] = error }
         if let selected = store.selected {
             o["selected"] = selected
+            o["conversationLoading"] = store.messages[selected] == nil // its messages are on their way
             let list = store.messages[selected] ?? []
             let layout = MessagesStore.layout(list)
             o["conversation"] = zip(list, layout).map { m, l -> [String: Any] in
