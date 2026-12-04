@@ -219,6 +219,7 @@ public partial class App : Application
         if (files == null)
         {
             files = new FilesWindow();
+            files.SettingsRequested += OpenSettings;
             files.Closed += (_, _) => files = null;
         }
         files.ShowCentered();

@@ -22,6 +22,15 @@ public sealed class FilesWindow : Window
     private readonly StackPanel notice = new() { Spacing = 6, MaxWidth = 340, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock noticeTitle = new() { FontSize = 15, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center };
     private readonly TextBlock noticeDetail = new() { FontSize = 12, Foreground = Blocks.Secondary, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
+    /// Shown when a file that may not drag out is dragged: why, and where to allow it.
+    private readonly InfoBar dragNote = new()
+    {
+        Severity = InfoBarSeverity.Informational, IsClosable = true, Margin = new Thickness(12, 0, 12, 8),
+        Title = "This kind of file doesn't drag out",
+        Message = "A dragged copy loses Windows' protections for downloaded files, so it could be unsafe. Save it with right-click instead, or allow it in Settings.",
+    };
+    /// Opens Settings (the app's window).
+    public event Action? SettingsRequested;
     private List<PhoneFile> shown = [];
     private string folder = "";
     private bool updatingRoots;
@@ -78,15 +87,25 @@ public sealed class FilesWindow : Window
         };
         var root = new Grid();
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.Children.Add(bar);
+        var openSettings = new Button { Content = "Open Settings" };
+        openSettings.Click += (_, _) =>
+        {
+            dragNote.IsOpen = false;
+            SettingsRequested?.Invoke();
+        };
+        dragNote.ActionButton = openSettings;
+        Grid.SetRow(dragNote, 1);
+        root.Children.Add(dragNote);
         foreach (var part in new FrameworkElement[] { list, spinner, notice })
         {
-            Grid.SetRow(part, 1);
+            Grid.SetRow(part, 2);
             root.Children.Add(part);
         }
-        Grid.SetRow(hint, 2);
+        Grid.SetRow(hint, 3);
         root.Children.Add(hint);
         Content = root;
 
@@ -236,6 +255,7 @@ public sealed class FilesWindow : Window
         if (e.Items.FirstOrDefault() is not FrameworkElement { Tag: PhoneFile file } || file.Folder || !CanDrag(file))
         {
             e.Cancel = true;
+            if (e.Items.FirstOrDefault() is FrameworkElement { Tag: PhoneFile { Folder: false } }) dragNote.IsOpen = true;
             return;
         }
         PhotoTiles.Dragging = true;
