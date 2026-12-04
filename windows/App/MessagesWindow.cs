@@ -180,19 +180,37 @@ public sealed class MessagesWindow : Window
         conversationLoading.Visibility = view.ConversationLoading ? Visibility.Visible : Visibility.Collapsed;
         sendError.Text = view.SendError ?? "";
         sendError.Visibility = view.SendError != null ? Visibility.Visible : Visibility.Collapsed;
+        // Only pictures arrived: fill in their squares; the rest stays as it is (rebuilding every
+        // bubble for each arriving picture was what made a picture-heavy conversation slow).
+        if (view.Selected == selected && view.Conversation.Count == shownMessages.Count
+            && view.Conversation.Zip(shownMessages).All(p => p.First with { Ready = null } == p.Second with { Ready = null }))
+        {
+            shownMessages = view.Conversation;
+            foreach (var m in shownMessages)
+            {
+                foreach (var part in (m.Ready ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    if (long.TryParse(part, out var id)) FillPicture(id);
+                }
+            }
+            return;
+        }
         if (view.Selected != selected || !view.Conversation.SequenceEqual(shownMessages))
         {
+            var started = System.Diagnostics.Stopwatch.StartNew();
             var atEnd = scroller.VerticalOffset >= scroller.ScrollableHeight - 24 || view.Selected != selected;
             if (view.Selected != selected) SwapDraft(view.Selected);
             selected = view.Selected;
             shownMessages = view.Conversation;
             bubbles.Children.Clear();
+            pictureButtons.Clear();
             foreach (var m in shownMessages) Bubble(m, group);
             if (atEnd)
             {
                 bubbles.UpdateLayout();
                 scroller.ChangeView(null, scroller.ScrollableHeight, null, disableAnimation: true);
             }
+            if (shownMessages.Count > 0) Log.Info($"messages: {shownMessages.Count} drawn in {started.ElapsedMilliseconds} ms");
         }
     }
 
@@ -302,25 +320,37 @@ public sealed class MessagesWindow : Window
     }
 
     private readonly Dictionary<long, Microsoft.UI.Xaml.Media.Imaging.BitmapImage> pictures = [];
+    /// The shown pictures' squares, to fill in when their preview arrives.
+    private readonly Dictionary<long, Button> pictureButtons = [];
+
+    /// A preview arrived: into its square, if it's still a placeholder.
+    private void FillPicture(long part)
+    {
+        if (!pictureButtons.TryGetValue(part, out var button) || button.Content is Image) return;
+        if (LoadPicture(part) is { } picture) button.Content = new Image { Source = picture, Width = 220, Height = 220, Stretch = Stretch.UniformToFill };
+    }
+
+    /// The preview's image, read from the engine once.
+    private unsafe Microsoft.UI.Xaml.Media.Imaging.BitmapImage? LoadPicture(long part)
+    {
+        if (pictures.TryGetValue(part, out var cached)) return cached;
+        var p = Native.SmsImage(part, out var length);
+        if (p == null) return null;
+        byte[] jpeg;
+        try { jpeg = new ReadOnlySpan<byte>(p, length).ToArray(); }
+        finally { Native.Free(p); }
+        var image = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage { DecodePixelWidth = 220 };
+        pictures[part] = image;
+        _ = LoadAsync(image, jpeg);
+        return image;
+    }
 
     /// A picture in a message: its preview once here (the engine asks the phone for it); click to
     /// save the full picture to Downloads. Always the same square, cropped to fill, placeholder
     /// included: a picture's size isn't known before it arrives, and one that grew moved the list.
-    private unsafe UIElement Picture(long part, bool ready, HorizontalAlignment align)
+    private UIElement Picture(long part, bool ready, HorizontalAlignment align)
     {
-        if (ready && !pictures.ContainsKey(part))
-        {
-            var p = Native.SmsImage(part, out var length);
-            if (p != null)
-            {
-                byte[] jpeg;
-                try { jpeg = new ReadOnlySpan<byte>(p, length).ToArray(); }
-                finally { Native.Free(p); }
-                var image = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
-                pictures[part] = image;
-                _ = LoadAsync(image, jpeg);
-            }
-        }
+        if (ready) LoadPicture(part);
         var button = new Button
         {
             Padding = new Thickness(0), BorderThickness = new Thickness(0), CornerRadius = new CornerRadius(14), HorizontalAlignment = align,
@@ -330,6 +360,7 @@ public sealed class MessagesWindow : Window
                 ? new Image { Source = picture, Width = 220, Height = 220, Stretch = Stretch.UniformToFill }
                 : new Grid { Width = 220, Height = 220, Children = { new ProgressRing { IsActive = true, Width = 20, Height = 20 } } },
         };
+        pictureButtons[part] = button;
         ToolTipService.SetToolTip(button, "Click to save to Downloads");
         button.Click += (_, _) =>
         {
