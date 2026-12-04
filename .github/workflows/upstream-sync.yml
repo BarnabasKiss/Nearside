@@ -1,0 +1,70 @@
+# Linux fork only: once a day, merges upstream Nearside (ramiejleh/Nearside) into a branch and
+# opens a pull request into `linux`, listing upstream's interface changes to port to linux/App.
+# Scheduled workflows run on the default branch, so the fork's default branch is `linux`.
+name: Upstream sync
+
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  sync:
+    if: github.repository != 'ramiejleh/Nearside'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: linux
+          fetch-depth: 0
+      - name: Merge upstream/main
+        id: merge
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/ramiejleh/Nearside.git
+          git fetch upstream main
+          head=$(git rev-parse --short upstream/main)
+          if git merge-base --is-ancestor upstream/main HEAD; then
+            echo "Up to date."; echo "changed=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          branch="sync/upstream-$head"
+          if git ls-remote --exit-code origin "refs/heads/$branch" >/dev/null; then
+            echo "A pull request for $head exists already."; echo "changed=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          linux/scripts/sync-upstream.sh --report > report.txt
+          git switch -c "$branch"
+          conflict=false
+          if ! git merge --no-edit -m "Merge upstream/main ($head) into linux" upstream/main; then
+            # Keep the conflict for a person: commit the markers so the pull request shows them.
+            conflict=true
+            git add -A
+            git commit --no-edit -m "Merge upstream/main ($head) into linux (CONFLICTS to resolve)"
+          fi
+          git push origin "$branch"
+          {
+            echo "branch=$branch"; echo "head=$head"; echo "conflict=$conflict"; echo "changed=true"
+          } >> "$GITHUB_OUTPUT"
+      - name: Open the pull request
+        if: steps.merge.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            if [ "${{ steps.merge.outputs.conflict }}" = "true" ]; then
+              echo "> **Merge conflicts** are committed with their markers: resolve them on this branch."
+              echo
+            fi
+            echo "Upstream moved to \`${{ steps.merge.outputs.head }}\`. Port the interface changes below"
+            echo "to \`linux/App\` (see \`linux/PORTING.md\`); the engine and bridge come in by themselves."
+            echo
+            echo '```'
+            head -c 60000 report.txt
+            echo '```'
+          } > body.md
+          gh pr create --base linux --head "${{ steps.merge.outputs.branch }}" \
+            --title "Upstream sync: ${{ steps.merge.outputs.head }}" --body-file body.md

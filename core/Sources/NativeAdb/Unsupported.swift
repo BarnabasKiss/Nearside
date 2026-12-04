@@ -19,7 +19,7 @@ final class TCPSocket: Channel, @unchecked Sendable {
 }
 #endif
 
-#if !os(Windows) // Windows: Discovery+Windows.swift
+#if !os(Windows) && !os(Linux) // Windows: Discovery+Windows.swift; Linux: Discovery+Linux.swift
 public enum Discovery {
     public struct Service: Sendable, Equatable {
         public let name: String
@@ -32,7 +32,7 @@ public enum Discovery {
 }
 #endif
 
-#if !os(Windows) // Windows: USB+Windows.swift
+#if !os(Windows) && !os(Linux) // Windows: USB+Windows.swift; Linux: USB+Linux.swift
 public enum USB {
     public struct Device: Sendable, Equatable {
         public let serial: String

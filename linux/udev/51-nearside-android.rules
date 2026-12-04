@@ -1,0 +1,47 @@
+# Lets the logged-in user open an Android phone's USB debugging connection, so Nearside can talk
+# adb over the cable without root (nor adb's server). Fedora's android-udev-rules package does the
+# same; either is enough.
+#
+# Install:
+#   sudo cp linux/udev/51-nearside-android.rules /etc/udev/rules.d/
+#   sudo udevadm control --reload
+#   then unplug the phone and plug it in again (or: sudo udevadm trigger --subsystem-match=usb)
+#
+# uaccess gives the active seat's user an ACL on /dev/bus/usb/BBB/DDD (71/73-seat rules, so this
+# file must sort before 73). udev sees the device, not its interfaces: ID_USB_INTERFACES (set by
+# the usb_id builtin in 50-udev-default.rules) lists every interface's class/subclass/protocol.
+
+ACTION=="remove", GOTO="nearside_android_end"
+SUBSYSTEM!="usb", GOTO="nearside_android_end"
+ENV{DEVTYPE}!="usb_device", GOTO="nearside_android_end"
+
+# Any phone with adb's interface (class ff, subclass 42, protocol 01), whatever its maker.
+ENV{ID_USB_INTERFACES}=="*:ff4201:*", TAG+="uaccess"
+
+# Common Android makers, in case ID_USB_INTERFACES isn't set (a udev without usb_id).
+# Google (Pixel; many phones' adb mode)
+ATTR{idVendor}=="18d1", TAG+="uaccess"
+# Nothing
+ATTR{idVendor}=="2b0e", TAG+="uaccess"
+# Samsung
+ATTR{idVendor}=="04e8", TAG+="uaccess"
+# Motorola
+ATTR{idVendor}=="22b8", TAG+="uaccess"
+# Xiaomi
+ATTR{idVendor}=="2717", TAG+="uaccess"
+# OnePlus
+ATTR{idVendor}=="2a70", TAG+="uaccess"
+# Qualcomm (OnePlus, others)
+ATTR{idVendor}=="05c6", TAG+="uaccess"
+# Huawei
+ATTR{idVendor}=="12d1", TAG+="uaccess"
+# Sony
+ATTR{idVendor}=="0fce", TAG+="uaccess"
+# LG
+ATTR{idVendor}=="1004", TAG+="uaccess"
+# HTC
+ATTR{idVendor}=="0bb4", TAG+="uaccess"
+# Fairphone
+ATTR{idVendor}=="2ae5", TAG+="uaccess"
+
+LABEL="nearside_android_end"

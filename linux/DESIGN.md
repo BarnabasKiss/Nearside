@@ -40,7 +40,7 @@ linux/
 ### Swift side
 
 - `TCPSocket+Linux.swift`: POSIX sockets (Glibc), as the Mac's.
-- `Discovery+Linux.swift`: `DNSServiceBrowse`/`Resolve`/`GetAddrInfo` from Avahi's `libdns_sd`,
+- `Discovery+Linux.swift`: `DNSServiceBrowse`/`Resolve` from Avahi's `libdns_sd` (hosts resolve via nss-mdns),
   `dlopen`ed.
 - `USB+Linux.swift`: `/sys/bus/usb/devices` to find class ff/42/01, usbfs ioctls for bulk transfers.
   Needs a udev rule (Fedora's `android-udev-rules` or ours) so the user can open the device.

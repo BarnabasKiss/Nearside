@@ -1,0 +1,33 @@
+# Linux fork only: builds and tests the engine with the Linux transport, the bridge and the app.
+name: Linux
+
+on:
+  push:
+    branches: [linux]
+  pull_request:
+    branches: [linux]
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    if: github.repository != 'ramiejleh/Nearside'
+    name: Engine, bridge and app on Linux
+    runs-on: ubuntu-latest
+    container: swift:6.3
+    steps:
+      - uses: actions/checkout@v5
+      - name: Test the engine
+        working-directory: core
+        run: swift test
+      - name: Build the bridge
+        working-directory: linux
+        run: swift build
+      - name: .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "10.0.x"
+      - name: Build the app
+        working-directory: linux/App
+        run: dotnet build

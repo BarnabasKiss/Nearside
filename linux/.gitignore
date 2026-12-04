@@ -1,0 +1,5 @@
+.build/
+build/
+App/bin/
+App/obj/
+Spike/.build/
