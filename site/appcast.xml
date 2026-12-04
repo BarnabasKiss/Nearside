@@ -8,6 +8,20 @@
     <language>en</language>
     <!-- releases: newest first -->
     <item>
+      <title>Nearside 0.7.0</title>
+      <pubDate>Fri, 04 Dec 2026 05:46:52 +0000</pubDate>
+      <sparkle:version>322</sparkle:version>
+      <sparkle:shortVersionString>0.7.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[<ul>
+<li><b>Now playing:</b> what's playing on your phone shows in the panel with its cover, and play, pause and skip. Click the cover or title to open the app in a window.</li>
+<li><b>Media keys:</b> while your phone plays, the Mac's play and skip keys and Control Center control it. A minute after it stops, they're the Mac's again. You can turn this off in Settings.</li>
+<li><b>Links and text from the phone:</b> share a link with Send to computer and the Mac shows it in a notification; click Open to open it. Shared text goes on the Mac's clipboard.</li>
+<li><b>Faster reconnecting:</b> just after starting or losing the connection, Nearside looks for the phone every 3 seconds.</li>
+</ul>]]></description>
+      <enclosure url="https://github.com/ramiejleh/Nearside/releases/download/v0.7.0/Nearside-0.7.0.zip" type="application/octet-stream" sparkle:edSignature="kIaIDr6dUTLtqBsp8opZhp9J83r+uqjjOvB9Wz2OzJw9aoQ23LrsNn58ZStiC3Uf9HXByHpssArfvA8f6pqnBg==" length="5156626"/>
+    </item>
+    <item>
       <title>Nearside 0.6.3</title>
       <pubDate>Thu, 03 Dec 2026 17:11:50 +0000</pubDate>
       <sparkle:version>315</sparkle:version>
