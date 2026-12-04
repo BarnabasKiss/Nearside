@@ -108,8 +108,7 @@ public sealed class FilesWindow : Window
         }
         Grid.SetRow(hint, 3);
         root.Children.Add(hint);
-        Content = root;
-
+        // Set up before the content is the window's, as in the windows that take drops.
         // Files from this PC dropped here go into the folder shown (not a phone file dragged back).
         // The window's background needs a fill to be a target at all. The list handles drags over
         // it for itself (it can reorder) and marks them handled, so ours runs for handled ones too.
@@ -126,6 +125,8 @@ public sealed class FilesWindow : Window
                 $"files: a drag came over the {label} (files: {e.DataView.Contains(StandardDataFormats.StorageItems)}, ours: {PhotoTiles.IsOurs(e.DataView)}, " +
                 $"connected: {EngineHost.Current.Connected}, folder: {folder.Length > 0}, handled: {e.Handled}, accepted: {e.AcceptedOperation})")), true);
         }
+        Content = root;
+
         EngineHost.Event += OnEvent;
         Closed += (_, _) =>
         {
