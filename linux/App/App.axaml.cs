@@ -43,6 +43,7 @@ public partial class App : Application
         panel.PhoneRequested += OpenLauncher;
         panel.MessagesRequested += OpenMessages;
         tray = new TrayIcon(onSelect: TogglePanel, onSettings: OpenSettings, onQuit: Quit) { OnHotKey = OpenLauncher };
+        QuitOnSignals();
         if (Updates.Available) tray.OnCheckForUpdates = Updates.Check;
         tray.OnLink = OpenLink;
         EngineHost.Changed += snapshot =>
@@ -320,6 +321,30 @@ public partial class App : Application
         Updates.Stop();
         Log.Info("quit");
         // The engine's threads (network, sound) don't end by themselves: the process does, now.
-        Environment.Exit(0);
+        // Linux: with _exit, not Environment.Exit. exit() runs the C library's exit handlers and
+        // the Swift runtime's destructors while libdispatch's threads still run, and one of them
+        // then called into torn-down code (a crash on every quit). Nothing is left to save: the
+        // log is written line by line, and the engine saves its settings as they change.
+        Exit(0);
     }
+
+    [System.Runtime.InteropServices.DllImport("libc", EntryPoint = "_exit")]
+    private static extern void Exit(int status);
+
+    /// Linux: a stop signal (SIGTERM from logging out or `kill`, SIGINT, SIGHUP) quits as the
+    /// tray's Quit does, on the UI thread, instead of the runtime's default exit (the crash above).
+    private void QuitOnSignals()
+    {
+        foreach (var signal in new[] { System.Runtime.InteropServices.PosixSignal.SIGTERM,
+                     System.Runtime.InteropServices.PosixSignal.SIGINT, System.Runtime.InteropServices.PosixSignal.SIGHUP })
+        {
+            signals.Add(System.Runtime.InteropServices.PosixSignalRegistration.Create(signal, context =>
+            {
+                context.Cancel = true;
+                Log.Info($"quit: {context.Signal}");
+                Avalonia.Threading.Dispatcher.UIThread.Post(Quit);
+            }));
+        }
+    }
+    private readonly List<System.Runtime.InteropServices.PosixSignalRegistration> signals = [];
 }
