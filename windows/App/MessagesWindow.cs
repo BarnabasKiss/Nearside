@@ -298,7 +298,8 @@ public sealed class MessagesWindow : Window
     private readonly Dictionary<long, Microsoft.UI.Xaml.Media.Imaging.BitmapImage> pictures = [];
 
     /// A picture in a message: its preview once here (the engine asks the phone for it); click to
-    /// save the full picture to Downloads.
+    /// save the full picture to Downloads. Always the same square, cropped to fill, placeholder
+    /// included: a picture's size isn't known before it arrives, and one that grew moved the list.
     private unsafe UIElement Picture(long part, bool ready, HorizontalAlignment align)
     {
         if (ready && !pictures.ContainsKey(part))
@@ -318,9 +319,10 @@ public sealed class MessagesWindow : Window
         {
             Padding = new Thickness(0), BorderThickness = new Thickness(0), CornerRadius = new CornerRadius(14), HorizontalAlignment = align,
             Margin = new Thickness(0, 2, 0, 0), Background = (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"],
+            Width = 220, Height = 220,
             Content = pictures.TryGetValue(part, out var picture)
-                ? new Image { Source = picture, MaxWidth = 260, MaxHeight = 320, Stretch = Stretch.Uniform }
-                : new Grid { Width = 180, Height = 130, Children = { new ProgressRing { IsActive = true, Width = 20, Height = 20 } } },
+                ? new Image { Source = picture, Width = 220, Height = 220, Stretch = Stretch.UniformToFill }
+                : new Grid { Width = 220, Height = 220, Children = { new ProgressRing { IsActive = true, Width = 20, Height = 20 } } },
         };
         ToolTipService.SetToolTip(button, "Click to save to Downloads");
         button.Click += (_, _) =>

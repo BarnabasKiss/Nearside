@@ -361,11 +361,13 @@ private struct Bubble: View {
 }
 
 /// A picture in a message: its preview, loaded when it first shows; click to save the full
-/// picture to Downloads.
+/// picture to Downloads. Always the same square, cropped to fill, placeholder included: a
+/// picture's size isn't known before it arrives, and one that grew pushed the conversation about.
 private struct Picture: View {
     let part: Int64
     let store: MessagesStore
     @State private var saved = false
+    private static let side: CGFloat = 220
 
     var body: some View {
         Button {
@@ -376,15 +378,14 @@ private struct Picture: View {
                 if let data = store.image(part), let image = NSImage(data: data) {
                     Image(nsImage: image)
                         .resizable()
-                        .aspectRatio(image.size, contentMode: .fit)
-                        .frame(maxWidth: 240, maxHeight: 320)
+                        .scaledToFill()
                 } else {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    Rectangle()
                         .fill(.quaternary)
-                        .frame(width: 180, height: 130)
                         .overlay { ProgressView().controlSize(.small) }
                 }
             }
+            .frame(width: Self.side, height: Self.side)
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(.plain)
