@@ -166,6 +166,20 @@ final class USBChannel: Channel, @unchecked Sendable {
         outPacketSize = device.outPacketSize
         transferBuffer = UnsafeMutableRawPointer.allocate(byteCount: transferSize, alignment: 16)
         urb.initialize(to: USBDevFS.URB())
+        drainStale()
+    }
+
+    /// What the last program's connection left in the phone's queue (adbd's answer to its CLSE,
+    /// sent after that program stopped reading): read and dropped before our CNXN, or the
+    /// handshake reads it first and fails, and a second failure in a row made adbd restart its
+    /// USB side (the phone dropped off the bus). IOUSBHost and WinUSB lose it when they close.
+    private func drainStale() {
+        let scratch = UnsafeMutableRawPointer.allocate(byteCount: 16_384, alignment: 16)
+        defer { scratch.deallocate() }
+        for _ in 0..<64 { // bounded: whatever the phone keeps sending
+            var request = USBDevFS.BulkTransfer(endpoint: UInt32(inEndpoint), length: 16_384, timeout: 50, data: scratch)
+            if ioctl(fd, USBDevFS.bulk, &request) < 0 { return } // ETIMEDOUT: nothing (more) queued
+        }
     }
 
     deinit {
