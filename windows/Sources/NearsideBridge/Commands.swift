@@ -143,6 +143,17 @@ enum Commands {
         }
     }
 
+    /// A `nearside:` link or a Start-menu shortcut: the app with that package, only if it's one of
+    /// the phone's apps (emits "openApp" with what the window needs; nothing otherwise).
+    private static func openPackage(_ engine: SyncEngine, _ package: String) {
+        guard !package.isEmpty, package.count <= 255,
+              package.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "." || $0 == "_") }) else { return }
+        Task { @MainActor in
+            guard let app = await engine.phoneApps()?.first(where: { $0.package == package }) else { return }
+            Bridge.emit("openApp", ["package": app.package, "activity": app.activity, "label": app.label])
+        }
+    }
+
     /// The phone's apps ("apps"), then their icons as they're cached ("appIcons": id → PNG file).
     /// The list kept from last time (the Mac's file, phone-apps.json) comes at once with its
     /// cached icons, so the launcher never waits on the phone; the phone's own list follows.
