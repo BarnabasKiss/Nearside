@@ -88,7 +88,12 @@ internal static class PhotoTiles
     public static async Task<StorageFile> StreamedFile(string name, Func<Task<string?>> fetch)
     {
         var queue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
-        var safe = string.Concat(name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+        // No invisible format characters (a right-to-left mark could disguise the extension), no
+        // characters Windows refuses, and no trailing dots or spaces.
+        var safe = string.Concat(name
+            .Where(c => char.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.Format)
+            .Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)).TrimEnd('.', ' ');
+        if (safe.Length == 0) safe = "file";
         return await StorageFile.CreateStreamedFileAsync(safe, async request =>
         {
             try

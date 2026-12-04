@@ -202,11 +202,18 @@ public sealed class FilesWindow : Window
     }
 
     /// Dragged out, the file is handed over at once as a streamed file that's pulled when it's
-    /// dropped (Windows shows the copy's progress). Only what opens directly drags out: a copy
-    /// made that way has no Mark of the Web, so an installer or script is saved from the menu.
+    /// dropped (Windows shows the copy's progress). A copy made that way has no Mark of the Web,
+    /// so only kinds with no active content drag out: pictures, sound, video, plain text. Office
+    /// files and PDFs (whose Protected View relies on that mark), installers and scripts are
+    /// saved from the menu, which keeps it.
+    private static readonly HashSet<string> Draggables = [
+        ".jpg", ".jpeg", ".png", ".heic", ".heif", ".webp", ".gif", ".avif", ".bmp", ".tif", ".tiff",
+        ".mp3", ".m4a", ".aac", ".wav", ".flac", ".ogg", ".opus", ".mp4", ".m4v", ".mov", ".mkv", ".webm", ".txt", ".md",
+    ];
+
     private void Draggable(FrameworkElement row, PhoneFile file)
     {
-        if (!file.Opens) return;
+        if (!Draggables.Contains(Path.GetExtension(file.Name).ToLowerInvariant())) return;
         row.CanDrag = true;
         row.DragStarting += async (_, e) =>
         {
