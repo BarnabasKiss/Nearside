@@ -18,6 +18,7 @@ public sealed class FilesWindow : Window
     private readonly Button up = new() { Content = new FontIcon { Glyph = "", FontSize = 13 } };
     private readonly TextBlock where = new() { FontSize = 13, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly ProgressRing busy = new() { IsActive = true, Width = 16, Height = 16 };
+    private readonly TextBlock sending = new() { FontSize = 12, Foreground = Blocks.Secondary, VerticalAlignment = VerticalAlignment.Center };
     private readonly ProgressRing spinner = new() { IsActive = true, Width = 28, Height = 28, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel notice = new() { Spacing = 6, MaxWidth = 340, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock noticeTitle = new() { FontSize = 15, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center };
@@ -61,7 +62,8 @@ public sealed class FilesWindow : Window
         {
             bar.ColumnDefinitions.Add(new ColumnDefinition { Width = width });
         }
-        UIElement[] parts = [roots, up, where, busy, refresh];
+        var status = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { busy, sending } };
+        UIElement[] parts = [roots, up, where, status, refresh];
         for (var i = 0; i < parts.Length; i++)
         {
             Grid.SetColumn((FrameworkElement)parts[i], i);
@@ -82,7 +84,7 @@ public sealed class FilesWindow : Window
         notice.Children.Add(noticeDetail);
         var hint = new TextBlock
         {
-            Text = "Double-click to open, or drag files out.", FontSize = 12, Foreground = Blocks.Secondary,
+            Text = "Double-click to open, or drag files out. Drop files here to copy them to your phone.", FontSize = 12, Foreground = Blocks.Secondary,
             HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 6, 0, 8),
         };
         var root = new Grid();
@@ -109,6 +111,24 @@ public sealed class FilesWindow : Window
         root.Children.Add(hint);
         Content = root;
 
+        // Files from this PC dropped here go into the folder shown (not a phone file dragged back).
+        root.AllowDrop = true;
+        root.DragOver += (_, e) =>
+        {
+            if (PhotoTiles.Dragging || !e.DataView.Contains(StandardDataFormats.StorageItems) || !EngineHost.Current.Connected || folder.Length == 0) return;
+            e.AcceptedOperation = DataPackageOperation.Copy;
+            e.DragUIOverride.Caption = $"Copy to {EngineHost.Current.Files?.Trail.LastOrDefault()?.Name ?? "your phone"}";
+        };
+        root.Drop += async (_, e) =>
+        {
+            if (PhotoTiles.Dragging || !e.DataView.Contains(StandardDataFormats.StorageItems)) return;
+            var target = folder;
+            var deferral = e.GetDeferral();
+            IReadOnlyList<IStorageItem> items;
+            try { items = await e.DataView.GetStorageItemsAsync(); } finally { deferral.Complete(); }
+            var paths = items.OfType<StorageFile>().Select(f => f.Path).Where(p => !string.IsNullOrEmpty(p)).ToList();
+            if (paths.Count > 0) EngineHost.Command("sendFiles", new { paths, to = target });
+        };
         EngineHost.Event += OnEvent;
         Closed += (_, _) =>
         {
@@ -143,7 +163,9 @@ public sealed class FilesWindow : Window
         noticeDetail.Text = detail ?? "";
         notice.Visibility = title != null ? Visibility.Visible : Visibility.Collapsed;
         spinner.Visibility = title == null && entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        busy.Visibility = files?.Loading == true && entries.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        var sendingCount = s.Transfers.Count(t => t.ToPhone && t.Status == "inProgress");
+        sending.Text = sendingCount switch { 0 => "", 1 => "Sending 1 file", _ => $"Sending {sendingCount} files" };
+        busy.Visibility = sendingCount > 0 || files?.Loading == true && entries.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (files == null) return;
 
         var trail = files.Trail;

@@ -33,7 +33,7 @@ enum Commands {
         case "reinstallPhoneApp": engine.reinstallPhoneApp()
         case "sendFiles":
             let paths = c["paths"] as? [String] ?? []
-            engine.sendFiles(paths.map { URL(fileURLWithPath: $0) })
+            engine.sendFiles(paths.map { URL(fileURLWithPath: $0) }, to: c["to"] as? String)
         case "dismissTransfer":
             if let id = (c["id"] as? String).flatMap(UUID.init(uuidString:)) { engine.dismissTransfer(id) }
         case "listApps": listApps(engine)

@@ -994,8 +994,11 @@ public final class SyncEngine {
     }
 
     /// Sends files to the phone's Download/Nearside folder, one after another.
-    public func sendFiles(_ urls: [URL]) {
+    /// Into Download/Nearside, or `folder` (one the Files window shows: Download, Documents or
+    /// a folder in them), which is read again once they're there.
+    public func sendFiles(_ urls: [URL], to folder: String? = nil) {
         guard state == .connected, let serial = adbSerial else { return }
+        if let folder, !PhoneFiles.allowed(folder) { return }
         let jobs = urls.map { url in (url, Transfer(id: UUID(), name: url.lastPathComponent, direction: .toPhone, status: .inProgress)) }
         for (_, transfer) in jobs { addTransfer(transfer) }
         Task {
@@ -1005,15 +1008,18 @@ public final class SyncEngine {
                     setStatus(transfer.id, .failed("Folders can't be sent yet"))
                     continue
                 }
-                let result = await Task.detached { Adb.push(serial, file: url) }.value
+                let result = await Task.detached { folder.map { Adb.push(serial, file: url, to: $0) } ?? Adb.push(serial, file: url) }.value
                 switch result {
                 case .success(let name):
                     setStatus(transfer.id, .done(nil))
-                    link.send(["t": "file-received", "name": name])
+                    var received: [String: Any] = ["t": "file-received", "name": name]
+                    if let folder { received["folder"] = String(folder.dropFirst("/sdcard/".count)) } // "Documents/Receipts"
+                    link.send(received)
                 case .failure(let error):
                     setStatus(transfer.id, .failed(Self.friendly(error.message)))
                 }
             }
+            if let folder, files.isOpen, files.folder == folder { files.refresh() }
         }
     }
 

@@ -45,6 +45,7 @@ struct FilesView: View {
     let engine: SyncEngine
     @State private var opening: String?
     @State private var selection: Set<String> = []
+    @State private var dropping = false
 
     private var files: PhoneFiles { engine.files }
 
@@ -64,7 +65,36 @@ struct FilesView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // Files from the Mac dropped here go into the folder shown.
+            .overlay {
+                if dropping {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(Color.accentColor, lineWidth: 2)
+                        .background(Color.accentColor.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .overlay(Text("Drop to copy into \(files.trail.last?.name ?? "this folder")").font(.system(size: 13, weight: .semibold)))
+                        .padding(6)
+                        .allowsHitTesting(false)
+                }
+            }
+            .onDrop(of: [.fileURL], isTargeted: $dropping) { providers in
+                guard engine.state == .connected else { return false }
+                let folder = files.folder
+                Task { @MainActor in
+                    var urls: [URL] = []
+                    for provider in providers {
+                        if let url = try? await provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier) as? Data,
+                           let file = URL(dataRepresentation: url, relativeTo: nil) { urls.append(file) }
+                    }
+                    if !urls.isEmpty { engine.sendFiles(urls, to: folder) }
+                }
+                return true
+            }
         }
+    }
+
+    /// Files from this Mac on their way to the phone.
+    private var sending: Int {
+        engine.transfers.filter { $0.direction == .toPhone && $0.status == .inProgress }.count
     }
 
     /// The two folders, where in them, and a way back up.
@@ -80,7 +110,12 @@ struct FilesView: View {
                 .font(.system(size: 12, weight: .medium))
                 .lineLimit(1).truncationMode(.head)
             Spacer()
-            if files.loading, !files.entries.isEmpty { ProgressView().controlSize(.small) }
+            if sending > 0 {
+                ProgressView().controlSize(.small)
+                Text(sending == 1 ? "Sending 1 file" : "Sending \(sending) files").font(.system(size: 12)).foregroundStyle(.secondary)
+            } else if files.loading, !files.entries.isEmpty {
+                ProgressView().controlSize(.small)
+            }
             BarButton(symbol: "arrow.clockwise", help: "Read the folder again") { files.refresh() }
         }
         .padding(.horizontal, 12)
@@ -109,7 +144,7 @@ struct FilesView: View {
             if let file = only(paths) { open(file) } // a double-click, or Return
         }
         .safeAreaInset(edge: .bottom) {
-            Text("Double-click to open, or drag files out.")
+            Text("Double-click to open, or drag files out. Drop files here to copy them to your phone.")
                 .font(.system(size: 11)).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 6)

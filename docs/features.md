@@ -69,7 +69,8 @@ and each computer screenshot go to the phone's gallery.
 Files in the panel opens the phone's Download and Documents folders in a window, folders first,
 then files newest first. Double-click to open a file (documents, pictures, music and video open
 in their app; anything else is shown in its folder), drag it out, or right-click to save it to
-the Desktop or Downloads.
+the Desktop or Downloads. Drop files from the computer on the window to copy them into the
+folder it shows.
 
 ## Calls
 

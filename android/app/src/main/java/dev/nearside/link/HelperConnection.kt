@@ -88,7 +88,7 @@ object HelperConnection {
             "notif-dismiss" -> NotificationMirror.instance?.dismiss(msg.optString("key"))
             "notif-filter" -> NotificationMirror.setMuted(
                 msg.optJSONArray("muted")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotEmpty() }.toSet() }.orEmpty())
-            "file-received" -> context?.let { FileNotifications.received(it, msg.optString("name")) }
+            "file-received" -> context?.let { FileNotifications.received(it, msg.optString("name"), msg.optString("folder")) }
             "screenshot-received" -> context?.let { FileNotifications.screenshotReceived(it, msg.optString("name")) }
             "screenshot-sent" -> context?.let { FileNotifications.screenshotSent(it, msg.optString("name")) }
             "sms-threads", "sms-thread", "sms-send", "sms-read", "sms-image", "sms-save" -> context?.let { SmsBridge.handle(it, msg) }
