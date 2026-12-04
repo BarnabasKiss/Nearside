@@ -41,7 +41,10 @@ public final class WindowsPlatform: Platform, @unchecked Sendable {
         if gethostname(&name, name.count - 1) == 0, name[0] != 0 { return cString(name) }
         return "Linux"
     }
-    public var osName: String? { "linux" }
+    /// Sent in the helper hello, only for the phone's wording. Upstream's phone app knows "windows"
+    /// (→ "your PC") and treats anything else as a Mac ("Connected to your Mac"), so a Linux PC
+    /// says it's a PC until the phone app learns "linux" (android/.../helper/Main.kt, desktopKind).
+    public var osName: String? { "windows" }
     /// The phone app's versionCode, from phone-app.version next to the app (beside phone-app.apk):
     /// an older phone app is updated to it. None in development builds.
     public var bundledPhoneAppVersion: Int? {
