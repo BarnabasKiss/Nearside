@@ -59,6 +59,9 @@ public sealed class FilesWindow : Window
             bar.Children.Add(parts[i]);
         }
 
+        list.CanDragItems = true;
+        list.DragItemsStarting += OnDragItemsStarting;
+        list.DragItemsCompleted += (_, _) => PhotoTiles.Dragging = false;
         list.DoubleTapped += (_, _) => { if (list.SelectedIndex >= 0 && list.SelectedIndex < shown.Count) Open(shown[list.SelectedIndex]); };
         list.KeyDown += (_, e) =>
         {
@@ -177,6 +180,7 @@ public sealed class FilesWindow : Window
             grid.Children.Add(cells[i]);
         }
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(grid, file.Name);
+        grid.Tag = file;
 
         var open = new MenuFlyoutItem { Text = file.Folder || file.Opens ? "Open" : "Show in folder", Icon = new FontIcon { Glyph = "" } };
         open.Click += (_, _) => Open(file);
@@ -189,7 +193,6 @@ public sealed class FilesWindow : Window
             save.Click += (_, _) => EngineHost.Command("fileFetch", new { path = file.Path, @for = "save" });
             menu.Items.Add(desktop);
             menu.Items.Add(save);
-            Draggable(grid, file);
         }
         grid.ContextFlyout = menu;
         return grid;
@@ -211,19 +214,25 @@ public sealed class FilesWindow : Window
         ".mp3", ".m4a", ".aac", ".wav", ".flac", ".ogg", ".opus", ".mp4", ".m4v", ".mov", ".mkv", ".webm", ".txt", ".md",
     ];
 
-    private void Draggable(FrameworkElement row, PhoneFile file)
+    /// The list's own drag (a drag handler on each row took the click, so rows didn't select).
+    /// The streamed file is made when the drop asks for it, which can be on any thread.
+    private void OnDragItemsStarting(object sender, DragItemsStartingEventArgs e)
     {
-        if (!Draggables.Contains(Path.GetExtension(file.Name).ToLowerInvariant())) return;
-        row.CanDrag = true;
-        row.DragStarting += async (_, e) =>
+        if (e.Items.FirstOrDefault() is not FrameworkElement { Tag: PhoneFile file } || file.Folder
+            || !Draggables.Contains(Path.GetExtension(file.Name).ToLowerInvariant()))
         {
-            PhotoTiles.Dragging = true;
-            e.Data.RequestedOperation = DataPackageOperation.Copy;
-            e.AllowedOperations = DataPackageOperation.Copy;
-            var deferral = e.GetDeferral();
+            e.Cancel = true;
+            return;
+        }
+        PhotoTiles.Dragging = true;
+        e.Data.RequestedOperation = DataPackageOperation.Copy;
+        var queue = DispatcherQueue;
+        e.Data.SetDataProvider(StandardDataFormats.StorageItems, async request =>
+        {
+            var deferral = request.GetDeferral();
             try
             {
-                e.Data.SetStorageItems([await PhotoTiles.StreamedFile(file.Name, () => FetchForDrag(file.Path))]);
+                request.SetData(new List<IStorageItem> { await PhotoTiles.StreamedFile(file.Name, () => FetchForDrag(file.Path), queue) });
             }
             catch (Exception error)
             {
@@ -233,8 +242,7 @@ public sealed class FilesWindow : Window
             {
                 deferral.Complete();
             }
-        };
-        row.DropCompleted += (_, _) => PhotoTiles.Dragging = false;
+        });
     }
 
     private Task<string?> FetchForDrag(string remote)

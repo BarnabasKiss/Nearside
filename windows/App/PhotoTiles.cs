@@ -84,10 +84,11 @@ internal static class PhotoTiles
 
     /// A dragged file that exists at once and is filled when it's dropped: Windows copies from it
     /// like any file, showing its own progress while the phone sends it, so nobody waits before
-    /// dropping. `fetch` runs on this (the UI) thread, the engine's; the copy asks from any thread.
-    public static async Task<StorageFile> StreamedFile(string name, Func<Task<string?>> fetch)
+    /// dropping. `fetch` runs on `queue` (the UI thread's, the engine's: this thread's unless
+    /// given); the copy asks from any thread.
+    public static async Task<StorageFile> StreamedFile(string name, Func<Task<string?>> fetch, Microsoft.UI.Dispatching.DispatcherQueue? queue = null)
     {
-        var queue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+        queue ??= Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
         // No invisible format characters (a right-to-left mark could disguise the extension), no
         // characters Windows refuses, and no trailing dots or spaces.
         var safe = string.Concat(name
