@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The Linux app: Avalonia, on the engine in libNearsideBridge.so (linux/Package.swift: build it
+       first with `swift build` in linux/). Mirrors windows/App file for file (see linux/PORTING.md). -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Nearside</RootNamespace>
+    <AssemblyName>Nearside</AssemblyName>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <ApplicationIcon></ApplicationIcon>
+    <!-- The version, and the build number updates compare: a release sets both; a development
+         build has no build number, so it never looks for updates. -->
+    <Version Condition="'$(Version)' == ''">0.0.0</Version>
+    <NearsideBuild Condition="'$(NearsideBuild)' == ''"></NearsideBuild>
+    <!-- The Swift build that has the bridge: debug unless set. -->
+    <SwiftConfiguration Condition="'$(SwiftConfiguration)' == ''">debug</SwiftConfiguration>
+    <SwiftBuildDir Condition="'$(SwiftBuildDir)' == ''">../.build/$(SwiftConfiguration)</SwiftBuildDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.1" />
+    <PackageReference Include="Tmds.DBus.Protocol" Version="0.95.2" />
+    <PackageReference Include="QRCoder" Version="1.9.0" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(NearsideBuild)' != ''">
+    <AssemblyMetadata Include="NearsideBuild" Value="$(NearsideBuild)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="Assets/*.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="$(SwiftBuildDir)/libNearsideBridge.so" Link="libNearsideBridge.so"
+             CopyToOutputDirectory="PreserveNewest" Condition="Exists('$(SwiftBuildDir)/libNearsideBridge.so')" />
+    <!-- The phone app a development build installs (linux/scripts/fetch-apk.sh puts it there). -->
+    <Content Include="../build/phone-app.apk" Link="phone-app.apk"
+             CopyToOutputDirectory="PreserveNewest" Condition="Exists('../build/phone-app.apk')" />
+    <Content Include="../build/phone-app.version" Link="phone-app.version"
+             CopyToOutputDirectory="PreserveNewest" Condition="Exists('../build/phone-app.version')" />
+  </ItemGroup>
+</Project>
