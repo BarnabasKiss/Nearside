@@ -8,22 +8,22 @@ The engine (`core/`, Swift) is shared. The Linux app loads it as `libNearsideBri
 
 | windows/App | linux/App | Notes |
 |---|---|---|
-| `Nearside.csproj` | `Nearside.csproj` | Avalonia 12.2.1, Tmds.DBus.Protocol 0.95.2, QRCoder 1.9.0. Copies `../.build/$(SwiftConfiguration)/libNearsideBridge.so` and `../build/phone-app.apk` + `phone-app.version`, when they exist. |
+| `Nearside.csproj` | `Nearside.csproj` | Avalonia 12.2.1, Tmds.DBus.Protocol 0.95.2, QRCoder 1.9.0, FFmpeg.AutoGen 9.0.1.1 (binds the system's FFmpeg 9: `libavcodec.so.63`). Copies `../.build/$(SwiftConfiguration)/libNearsideBridge.so` and `../build/phone-app.apk` + `phone-app.version`, when they exist. |
 | `app.manifest` | not needed on Linux | Holds Windows' DPI awareness and OS compatibility; Avalonia handles scaling itself. |
-| `Program.cs` | `Program.cs` | Same single-instance logic; then Avalonia's `StartWithClassicDesktopLifetime` on the process's main thread, which is also the engine's MainActor. |
+| `Program.cs` | `Program.cs` | Same single-instance logic, plus `Nearside --launcher` (see "The launcher's shortcut"); then Avalonia's `StartWithClassicDesktopLifetime` on the process's main thread, which is also the engine's MainActor. |
 | `App.xaml` | `App.axaml` | Fluent theme that follows the system's light or dark. WinUI's brush names (`TextFillColorSecondaryBrush`...) are defined there, so the code reads the same. |
 | `App.xaml.cs` | `App.axaml.cs` | Same wiring and `--demo` handling. If `libNearsideBridge.so` is missing, it logs the problem and quits. |
 | `AppSettings.cs` | `AppSettings.cs` | JSON in `$XDG_CONFIG_HOME/Nearside/app.json` (Windows uses the registry). Same keys. |
 | `Log.cs` | `Log.cs` | `$XDG_STATE_HOME/Nearside/nearside.log` (default `~/.local/state`). |
-| `SingleInstance.cs` | `SingleInstance.cs` | A Unix socket in `$XDG_RUNTIME_DIR` (Windows uses a mutex and a window message). |
+| `SingleInstance.cs` | `SingleInstance.cs` | A Unix socket in `$XDG_RUNTIME_DIR` (Windows uses a mutex and a window message). One more line than Windows: `launcher`, sent by `Nearside --launcher`. |
 | `Startup.cs` | `Startup.cs` | An XDG autostart file, `~/.config/autostart/nearside.desktop`. |
-| `TrayIcon.cs` | `TrayIcon.cs` | Avalonia's TrayIcon, which appears as a StatusNotifierItem on KDE. Tray icons are PNGs. |
+| `TrayIcon.cs` | `TrayIcon.cs` | Avalonia's TrayIcon, which appears as a StatusNotifierItem on KDE. Tray icons are PNGs. Ctrl+Alt+N comes from `GlobalShortcut` (kglobalaccel) instead of RegisterHotKey, and from `Nearside --launcher`. |
 | `PanelWindow.xaml` | `PanelWindow.axaml` | Same layout and names. `Visibility` becomes `IsVisible`, `ThemeResource` becomes `DynamicResource`. |
 | `PanelWindow.xaml.cs` | `PanelWindow.axaml.cs` | A StatusNotifierItem doesn't say where it is, so the panel opens in the corner nearest the system panel. Dragging a photo out is still to do (see seams). |
 | `SetupWindow.xaml` | `SetupWindow.axaml` | `TextBox.Header` becomes a TextBlock above the box. |
 | `SetupWindow.xaml.cs` | `SetupWindow.axaml.cs` | The QR code is a PNG from QRCoder, loaded as an Avalonia Bitmap. |
-| `SettingsWindow.cs` | `SettingsWindow.cs` | Windows-only wording is adapted ("sign in", "application menu", "the desktop's media controls"). "Ask for Windows Hello" becomes "Ask for your password" (AuthGate is a stub). |
-| `Controls.cs` | `Controls.cs` | Choice and Blocks as on Windows, plus Avalonia stand-ins for WinUI controls: FontIcon, ProgressRing, InfoBar, SelectorBar/SelectorBarItem and ContentDialog. |
+| `SettingsWindow.cs` | `SettingsWindow.cs` | Windows-only wording is adapted ("sign in", "application menu", "the desktop's media controls"). "Ask for Windows Hello" becomes "Ask for your password" (AuthGate asks through polkit). |
+| `Controls.cs` | `Controls.cs` | Choice and Blocks as on Windows, plus Avalonia stand-ins for WinUI controls: FontIcon, ProgressRing, InfoBar, SelectorBar/SelectorBarItem and ContentDialog. ContentDialog takes a `Body` control in place of its text (WinUI's `Content = panel`). |
 | `NotificationList.cs` | `NotificationList.cs` | |
 | `NotificationApps.cs` | `NotificationApps.cs` | |
 | `Notifications.cs` | `Notifications.cs` | Uses freedesktop notifications over D-Bus (see below). |
@@ -31,26 +31,26 @@ The engine (`core/`, Swift) is shared. The Linux app loads it as `libNearsideBri
 | `Updates.cs` | `Updates.cs` | Checks the Linux fork's GitHub "latest release". Install opens the release page. There is no WinSparkle. |
 | `UpdateWindow.cs` | `UpdateWindow.cs` | The button reads "Open Download Page" instead of "Install and Restart". |
 | `Shots.cs` | `Shots.cs` | Renders the window with RenderTargetBitmap. |
-| `AuthGate.cs` | `AuthGate.cs` | **Stub**: keeps the setting and the API, and always allows. |
-| `SystemMedia.cs` | `SystemMedia.cs` | `MediaArt` is real. `SystemMedia` is a **stub**: MPRIS comes later. |
-| `CallCard.cs` | `CallCard.cs` | **Stub**: a ringing call still shows as a notification. |
-| `PhoneWindow.cs` | `PhoneWindow.cs` | **Stub**: `OpenAsync`, `Route` and `ShowDemo`. |
-| `Recents.cs` | none yet | Comes with PhoneWindow (phone-windows phase). |
-| `LauncherWindow.cs` | `LauncherWindow.cs` | **Stub**: a placeholder window. |
-| `MessagesWindow.cs` | `MessagesWindow.cs` | **Stub**: a placeholder window. |
-| `PhoneAppShortcuts.cs` | `PhoneAppShortcuts.cs` | `PackageFrom`, `SafePackage` and `Arguments` are real. Writing the shortcuts is a **stub** (later: `.desktop` files). |
-| `TaskbarIdentity.cs` | not needed on Linux | Windows' AppUserModelID and taskbar grouping. On Linux the window class (`WmClass = "Nearside"`) and the `.desktop` file do this. |
+| `AuthGate.cs` | `AuthGate.cs` | polkit instead of Windows Hello: `pkcheck --allow-user-interaction` for Nearside's action `dev.nearside.unlock` (`linux/polkit`, `auth_self_keep`), so KDE's agent asks for the user's password. If the action isn't installed it allows and logs it, as Windows without Hello. `auth_self_keep` remembers the password for about five minutes, so within that time "every open" and the settings' confirmation pass without a prompt. |
+| `SystemMedia.cs` | `SystemMedia.cs` | MPRIS instead of SMTC: `org.mpris.MediaPlayer2.Nearside` on its own session-bus connection, claimed and let go as Windows claims and releases SMTC. Title, artist, length, position and art (a file under `$XDG_CACHE_HOME/Nearside`, as `mpris:artUrl`). Play/Pause/Next/Previous/Seek/SetPosition send the same engine commands. |
+| `CallCard.cs` | `CallCard.cs` | A borderless, top-most window shown without focus, placed at the work area's bottom right. On Wayland, KWin may ignore that position. A ringing call stays a notification, as on Windows. |
+| `PhoneWindow.cs` | `PhoneWindow.cs` | Same toolbar, sizes (phone, foldable, tablet), overlay, notes list, Recents and commands. Pointer events become touches (the mouse is finger 0; its right button and hovering go as "mouse" commands, as on Windows); the wheel scrolls. Keys go to `Native.SessionKey` as Windows VK codes (`VirtualKeys.From`, from Avalonia's `Key`); typed text comes from `TextInput`; Ctrl+V pastes the clipboard's text. X11 has no WM_SIZING, so a user's resize is corrected to the picture's shape 250 ms after it ends (`KeepShape`). The notes layer uses the app's theme instead of a fixed dark one. Also holds `WindowIdentity` (see TaskbarIdentity). `ShowTest` is for `--video-test`. |
+| `Recents.cs` | `Recents.cs` | Same cards. Snapshots load as Avalonia Bitmaps. |
+| `LauncherWindow.cs` | `LauncherWindow.cs` | Same sections, search, keys and wording. The grouped GridView becomes a WrapPanel per section, with buttons as tiles. Icons are decoded once at 96 px (`Bitmap.DecodeToWidth`). |
+| `MessagesWindow.cs` | `MessagesWindow.cs` | Same layout, drafts and wording. ListView becomes ListBox; PreviewKeyDown becomes a tunnelling KeyDown handler (Enter sends, Shift+Enter makes a new line). |
+| `PhoneAppShortcuts.cs` | `PhoneAppShortcuts.cs` | Start-menu shortcuts become `.desktop` files in `$XDG_DATA_HOME/applications/nearside-phone-apps`, in a "Phone apps" submenu (an `applications-merged` menu file plus a `.directory`). Icons are drawn as on Windows and saved as PNGs. `nearside.desktop` registers `x-scheme-handler/nearside` for Nearside itself. Exec is the running app's launch command (`dotnet Nearside.dll` when run that way; packaging will fix it). Turning the setting off removes everything; `update-desktop-database` runs if present. |
+| `TaskbarIdentity.cs` | `WindowIdentity` in `PhoneWindow.cs` | Windows gives each app's window its own AppUserModelID. On Linux each app's window gets its own X11 class, `nearside-phone-apps-<package>` (XSetClassHint before it's shown). That matches the desktop-file id PhoneAppShortcuts writes (`nearside-phone-apps/<package>.desktop`), so Plasma's task manager groups the window under the app's own name and icon. The window icon is the app's icon, drawn as for shortcuts into `$XDG_DATA_HOME/Nearside/window-icons`. Nearside's own windows keep `WmClass = "Nearside"`. Avalonia runs on X11 (XWayland under Plasma Wayland), so this is WM_CLASS, not a Wayland app id. |
 | `Win32.cs` | not needed on Linux | Win32 P/Invoke for DPI, work area, foreground window and so on. Avalonia's `Screens` and `Window` APIs cover the same. |
 | `Engine/Native.cs` | `Engine/Native.cs` | Same imports from `NearsideBridge`, plus `nearside_linux_wake_fd` and `nearside_linux_drain`. |
 | `Engine/EngineHost.cs` | `Engine/EngineHost.cs` | Pumps the engine (see below). |
 | `Engine/Snapshot.cs` | `Engine/Snapshot.cs` | Copied unchanged. |
 | `Engine/Demo.cs` | `Engine/Demo.cs` | Copied unchanged. |
-| `Audio/Sound.cs` | `Audio/Sound.cs` | **Stub**: `SoundRouter.Install`. |
-| `Audio/Microphone.cs` | `Audio/Microphone.cs` | **Stub**: `MicRouter.Install`. |
-| `Video/VideoRouter.cs` | `Video/VideoRouter.cs` | **Stub**: `VideoRouter.Install`. |
-| `Video/CameraFeed.cs` | `Video/CameraFeed.cs` | **Stub**: keeps the `Front` setting; `Start` does nothing. |
-| `Video/Decoder.cs` | none yet | Video phase (FFmpeg / VA-API). |
-| `Video/VideoView.cs` | none yet | Video phase. |
+| `Audio/Sound.cs` | `Audio/Sound.cs` | Same Opus decoding (FFmpeg) and kinds (0 configure, 1 decode, 2 silence, 3 stop). The output is PulseAudio's simple API (`libpulse-simple.so.0`, served by PipeWire's pipewire-pulse) as float32, about 30 ms of buffer written in 10 ms pieces, on a thread per window that reads `Native.AudioRead`. Windows uses WASAPI. |
+| `Audio/Microphone.cs` | `Audio/Microphone.cs` | PulseAudio's simple API records 48 kHz mono s16 directly, so there is no mixing or resampling. Its thread reads 20 ms chunks and passes each to `Native.MicChunk`. |
+| `Video/VideoRouter.cs` | `Video/VideoRouter.cs` | Same routing by session. Frames go to the view as FFmpeg frames when it draws with OpenGL, as BGRA otherwise. Install does nothing if FFmpeg's libraries are missing. |
+| `Video/CameraFeed.cs` | `Video/CameraFeed.cs` | A v4l2loopback device labelled "Nearside Camera" (`linux/modprobe`) instead of the camera DLL and its pipe. Pictures go as 1920x1080 YUYV via write(). The phone's camera turns on while an app streams, detected by v4l2loopback's client-usage event (0.13 or later). |
+| `Video/Decoder.cs` | `Video/Decoder.cs` | FFmpeg through FFmpeg.AutoGen, with VA-API in place of D3D11VA. If the card can't decode the stream (FFmpeg then falls back quietly; seen as a first frame without `hw_frames_ctx`), it reopens on the processor with slice threads. `NEARSIDE_SOFTWARE_DECODE=1` skips the card. There's no keeping frames on the card: they're copied to memory (NV12) for the view. |
+| `Video/VideoView.cs` | `Video/VideoView.cs` | An Avalonia `OpenGlControlBase` uploads NV12 or YUV420 planes and converts them in a shader (BT.601 or BT.709, limited or full range, from the frame's tags). Where OpenGL doesn't start within 2 s, or with `NEARSIDE_VIDEO_BITMAP=1`, sws converts to BGRA into a WriteableBitmap. Windows uses a SwapChainPanel. |
 | `Assets/Logo.png` | `Assets/Logo.png` | |
 | `Assets/Nearside.ico` | `Assets/Nearside.png` | 256 px, taken from the ico. |
 | `Assets/tray-*.ico` | `Assets/tray-*.png` | 48 px, taken from the icos. |
@@ -62,6 +62,44 @@ Linux-only files, with no Windows twin:
   - `Open`: opens a file or link with xdg-open.
   - `Reveal`: shows a file in the file manager (FileManager1 over D-Bus).
   - `Folder`: looks up the XDG user folders.
+- `GlobalShortcut.cs`: Ctrl+Alt+N through KDE's kglobalaccel (see below).
+- `DevTests.cs`: hidden `--video-test <file.h264> [seconds]` and `--sound-test <file.ogg>`, to check video and sound with no phone (see below).
+
+## The launcher's shortcut
+
+On KDE, `GlobalShortcut` registers Ctrl+Alt+N with kglobalaccel over D-Bus: component `nearside`, action `launcher`. It then listens for `globalShortcutPressed`. The shortcut appears in System Settings → Keyboard → Shortcuts under "Nearside", where it can be changed. If another app holds Ctrl+Alt+N, the log says so.
+
+Without kglobalaccel (other desktops), bind a key to this command in the desktop's own shortcut settings:
+
+```
+Nearside --launcher
+```
+
+(Run from a build, that's `dotnet /path/to/Nearside.dll --launcher`.) The command asks the running Nearside to open its launcher, through SingleInstance. On KDE you can do the same in System Settings → Keyboard → Shortcuts → Add New → Command or Script.
+
+## Video and sound
+
+These use the system's FFmpeg 9 (`libavcodec.so.63`; on Fedora, `ffmpeg-libs` from RPM Fusion) and PulseAudio's client library (`libpulse-simple.so.0`, which pipewire-pulse serves).
+
+To decode on the graphics card, VA-API needs a driver that can decode H.264 and HEVC. Fedora's stock `mesa-va-drivers` has these codecs turned off; swap it for RPM Fusion's:
+
+```
+sudo dnf swap mesa-va-drivers mesa-va-drivers-freeworld
+```
+
+Without that driver, video decodes on the processor; the log says "decoding on the processor".
+
+To test without a phone:
+
+- `--video-test <file.h264> [seconds]` feeds an H.264 Annex B file at 60 frames a second and logs each second's frame rate and decode and draw times.
+- `--sound-test <file.ogg>` plays an Ogg Opus file's packets through the sound path, for 2 s at most.
+
+To make test files:
+
+```
+ffmpeg -f lavfi -i testsrc2=size=1080x2400:rate=60 -t 10 -c:v libx264 -profile:v main -bf 0 -bsf:v h264_mp4toannexb test.h264
+ffmpeg -f lavfi -i "sine=frequency=440:duration=1.5" -af volume=0.15 -ac 2 -c:a libopus test.ogg
+```
 
 ## How the engine is pumped
 
@@ -82,6 +120,28 @@ Notifications use `org.freedesktop.Notifications` over D-Bus, the same as Plasma
 - **Calls** get urgency critical. Each quick reply is its own button, because freedesktop notifications have no combo box.
 - **Not ported:** Windows' right-click "Mute notifications from {app}". Freedesktop notifications have no menu; the panel's card still offers it.
 
+## Installing the system pieces
+
+Two features need files outside the user's home folder. Without them, Nearside still runs: phone apps open without a password, and there is no camera.
+
+**Password before phone apps (polkit):**
+
+```
+sudo install -m 644 linux/polkit/dev.nearside.unlock.policy /usr/share/polkit-1/actions/
+```
+
+**Nearside Camera (v4l2loopback):** you need the v4l2loopback module (on Fedora, `akmod-v4l2loopback`).
+
+```
+sudo install -m 644 linux/modprobe/nearside-camera.conf /etc/modprobe.d/nearside-camera.conf
+sudo install -m 644 linux/modprobe/nearside-camera-load.conf /etc/modules-load.d/nearside-camera.conf
+sudo modprobe -r v4l2loopback; sudo modprobe v4l2loopback
+```
+
+The camera then appears as `/dev/video42`. A module already loaded with other options has to be reloaded, as in the last line.
+
+**Locking again.** Phone apps lock again on logind's session `Lock` signal, when `LockedHint` turns true (Plasma's screen locker sets it), and on `PrepareForSleep(true)`. The display turning off alone doesn't lock them.
+
 ## Seams left for later phases
 
 Every stub is marked `TODO(phase: …)` in its file. To list them all:
@@ -92,14 +152,6 @@ grep -rn "TODO(phase" linux/App
 
 | Phase | Where | What it needs |
 |---|---|---|
-| video | `Video/VideoRouter.cs`; to add: `Video/Decoder.cs`, `Video/VideoView.cs` | `Native.SetVideoHandler`, a decoder, and a view to draw the frames. |
-| phone windows | `PhoneWindow.cs`; to add: `Recents.cs` | Built on the video phase. |
-| audio | `Audio/Sound.cs`, `Audio/Microphone.cs`, `SystemMedia.cs` | PipeWire/PulseAudio for sound and the mic; MPRIS for media controls. |
-| launcher | `LauncherWindow.cs`, `PhoneAppShortcuts.cs`, `TrayIcon.cs` | The Ctrl+Alt+N hotkey through kglobalaccel, and `.desktop` shortcuts. |
-| messages | `MessagesWindow.cs` | |
-| calls | `CallCard.cs` | |
-| camera | `Video/CameraFeed.cs` | v4l2loopback. |
-| lock gate | `AuthGate.cs`, `TrayIcon.cs` | A password prompt (polkit or similar), and logind's Lock/PrepareForSleep signals. |
 | panel polish | `PanelWindow.axaml.cs` | Dragging a photo out of the panel; `FetchForDrag` is already in place. |
 | packaging | `Updates.cs` | Installing updates in place. |
 
@@ -138,3 +190,10 @@ dotnet run -- --demo --shot /tmp/panel.png
 ```
 
 The last command saves a screenshot of the panel. Add `--settings`, or `--setup <page>`, to capture those windows instead.
+
+Other demo flags:
+
+- `--messages`, `--call`: the Messages window and the call card. These work with `--shot`.
+- `--media`: a made-up track in the desktop's media controls (MPRIS).
+- `--shortcuts` writes the demo's apps as desktop entries when the setting is on; `--shortcuts-off` removes them. Point `XDG_DATA_HOME`, `XDG_CONFIG_HOME` and `XDG_RUNTIME_DIR` at a scratch folder first.
+- `--camera-test` (not a demo flag): a test picture in place of the phone's camera.

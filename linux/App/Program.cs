@@ -9,9 +9,13 @@ public static class Program
     {
         // One Nearside per user: a second start opens the running one's panel instead, or hands it
         // its `nearside:` link (a phone-app shortcut, a link from another launcher).
-        if (!SingleInstance.Claim(wake: App.LinkArgument() == null))
+        // `Nearside --launcher` (Linux, for a shortcut bound in the desktop's settings) opens its
+        // launcher instead.
+        var openLauncher = args is ["--launcher"];
+        if (!SingleInstance.Claim(wake: App.LinkArgument() == null && !openLauncher))
         {
             if (App.LinkArgument() is { } link) SingleInstance.SendLink(link);
+            else if (openLauncher) SingleInstance.SendLauncher();
             return;
         }
         // The engine's main actor is the process's main thread (Swift's main queue is tied to it),

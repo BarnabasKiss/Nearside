@@ -27,6 +27,8 @@
     <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.1" />
     <PackageReference Include="Tmds.DBus.Protocol" Version="0.95.2" />
     <PackageReference Include="QRCoder" Version="1.9.0" />
+    <!-- Linux: video and Opus through the system's FFmpeg 9 (libavcodec.so.63; on Fedora from RPM Fusion). -->
+    <PackageReference Include="FFmpeg.AutoGen" Version="9.0.1.1" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(NearsideBuild)' != ''">

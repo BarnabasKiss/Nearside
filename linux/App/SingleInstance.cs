@@ -5,7 +5,8 @@ namespace Nearside;
 
 /// One Nearside per signed-in user. A second start asks the first to open its panel, then exits.
 /// On Linux: a Unix domain socket in $XDG_RUNTIME_DIR (private to the user); the first start
-/// listens on it, a second one connects and sends one line: "show", or "link <nearside: link>".
+/// listens on it, a second one connects and sends one line: "show", "launcher" (`Nearside --launcher`, for a
+/// desktop shortcut), or "link <nearside: link>".
 internal static class SingleInstance
 {
     private static readonly string SocketPath = Path.Combine(
@@ -14,6 +15,7 @@ internal static class SingleInstance
     private static Socket? listener;
     private static Action? onShow;
     private static Action<string>? onLink;
+    private static Action? onLauncher;
 
     /// True if this is the only one running (keep going); false after waking the other one.
     /// With `wake`, the other one opens its panel.
@@ -42,6 +44,12 @@ internal static class SingleInstance
 
     /// Hands a `nearside:` link to the running Nearside. False if it isn't there.
     public static bool SendLink(string link) => link.Length <= 2048 && !link.Contains('\n') && Send($"link {link}");
+
+    /// Asks the running Nearside to open its launcher. False if it isn't there.
+    public static bool SendLauncher() => Send("launcher");
+
+    /// Calls `requested` (on a pool thread) each time another start asks for the launcher.
+    public static void OnLauncherRequested(Action requested) => onLauncher = requested;
 
     /// Calls `requested` (on a pool thread) each time another start asks for the panel.
     public static void OnShowRequested(Action requested) => onShow = requested;
@@ -84,6 +92,11 @@ internal static class SingleInstance
                 }
                 var text = Encoding.UTF8.GetString(buffer, 0, length).Split('\n')[0];
                 if (text == "show") onShow?.Invoke();
+                else if (text == "launcher")
+                {
+                    Log.Info("another start asked for the launcher");
+                    onLauncher?.Invoke();
+                }
                 else if (text.StartsWith("link ", StringComparison.Ordinal)) onLink?.Invoke(text[5..]);
             }
             catch (SocketException e)

@@ -15,8 +15,8 @@ namespace Nearside;
 internal sealed class TrayIcon : IDisposable
 {
     private readonly Action onSelect, onSettings, onQuit;
-    /// The launcher's shortcut was pressed.
-    // TODO(phase: launcher): Ctrl+Alt+N through KDE's global shortcuts (org.kde.kglobalaccel).
+    /// The launcher's shortcut was pressed: Ctrl+Alt+N through KDE's global shortcuts
+    /// (GlobalShortcut), or `Nearside --launcher` from another start (SingleInstance).
     public Action? OnHotKey { get; set; }
     /// A `nearside:` link handed over by a second start.
     public Action<string>? OnLink { get; set; }
@@ -49,8 +49,66 @@ internal sealed class TrayIcon : IDisposable
         Application.Current!.ActualThemeVariantChanged += (_, _) => Show();
         // A second start's `nearside:` link (WM_COPYDATA to the tray's window on Windows).
         SingleInstance.OnLinkReceived(link => Dispatcher.UIThread.Post(() => OnLink?.Invoke(link)));
-        // TODO(phase: lock gate): the session locking or sleeping locks phone apps again
-        // (AuthGate.Lock), from logind's Lock and PrepareForSleep signals.
+        // Ctrl+Alt+N (RegisterHotKey on Windows).
+        _ = GlobalShortcut.RegisterAsync(() => Dispatcher.UIThread.Post(() => Guard(() => OnHotKey?.Invoke())));
+        SingleInstance.OnLauncherRequested(() => Dispatcher.UIThread.Post(() => Guard(() => OnHotKey?.Invoke())));
+        // Locking or sleeping this PC locks phone apps again (a password to show them).
+        WatchLocks();
+    }
+
+    private readonly List<IDisposable> lockWatches = [];
+
+    /// Linux: logind on the system bus (WTSRegisterSessionNotification and power broadcasts on
+    /// Windows): this session's Lock signal and its LockedHint turning true (Plasma's screen
+    /// locker sets that), and the Manager's PrepareForSleep(true). The display turning off alone
+    /// doesn't lock here (Windows' ConsoleDisplayState has no logind twin).
+    private async void WatchLocks()
+    {
+        const string Login = "org.freedesktop.login1";
+        try
+        {
+            var bus = Tmds.DBus.Protocol.DBusConnection.System;
+            // "auto": this process's session, or the user's graphical one when Nearside runs
+            // outside it (Plasma starts autostart apps as systemd user services).
+            var session = await bus.CallMethodAsync(SessionMessage(bus), (Tmds.DBus.Protocol.Message m, object? _) => m.GetBodyReader().ReadObjectPathAsString());
+            void Locked(string why) => Dispatcher.UIThread.Post(() =>
+            {
+                Log.Info($"session {why}: phone apps locked");
+                AuthGate.Lock();
+            });
+            lockWatches.Add(await bus.WatchSignalAsync(Login, session, $"{Login}.Session", "Lock",
+                (Tmds.DBus.Protocol.Message _, object? _) => true,
+                (Tmds.DBus.Protocol.Notification<bool> n) => { if (n.HasValue) Locked("locked"); },
+                Tmds.DBus.Protocol.ObserverFlags.None, emitOnCapturedContext: false));
+            lockWatches.Add(await bus.WatchSignalAsync(Login, session, "org.freedesktop.DBus.Properties", "PropertiesChanged",
+                (Tmds.DBus.Protocol.Message m, object? _) =>
+                {
+                    var r = m.GetBodyReader();
+                    r.ReadString();
+                    return r.ReadDictionaryOfStringToVariantValue().TryGetValue("LockedHint", out var hint) && hint.GetBool();
+                },
+                (Tmds.DBus.Protocol.Notification<bool> n) => { if (n.HasValue && n.Value) Locked("locked"); },
+                Tmds.DBus.Protocol.ObserverFlags.None, emitOnCapturedContext: false));
+            lockWatches.Add(await bus.WatchSignalAsync(Login, "/org/freedesktop/login1", $"{Login}.Manager", "PrepareForSleep",
+                (Tmds.DBus.Protocol.Message m, object? _) => m.GetBodyReader().ReadBool(),
+                (Tmds.DBus.Protocol.Notification<bool> n) => { if (n.HasValue && n.Value) Locked("going to sleep"); },
+                Tmds.DBus.Protocol.ObserverFlags.None, emitOnCapturedContext: false));
+        }
+        catch (Exception e)
+        {
+            AuthGate.NoLockSignal = true; // can't tell a lock: ask every time
+            Log.Error($"no session lock signals from logind ({e.GetType().Name}): the password is asked every time");
+        }
+    }
+
+    /// logind's Manager.GetSession("auto"): the message (a writer can't live across an await).
+    private static Tmds.DBus.Protocol.MessageBuffer SessionMessage(Tmds.DBus.Protocol.DBusConnection bus)
+    {
+        using var writer = bus.GetMessageWriter();
+        writer.WriteMethodCallHeader(destination: "org.freedesktop.login1", path: "/org/freedesktop/login1",
+            @interface: "org.freedesktop.login1.Manager", member: "GetSession", signature: "s");
+        writer.WriteString("auto");
+        return writer.CreateMessage();
     }
 
     /// The icon's place on screen, to open the panel next to it. A StatusNotifierItem doesn't say
@@ -120,6 +178,7 @@ internal sealed class TrayIcon : IDisposable
 
     public void Dispose()
     {
+        foreach (var watch in lockWatches) watch.Dispose();
         icon.IsVisible = false;
         icon.Dispose();
     }

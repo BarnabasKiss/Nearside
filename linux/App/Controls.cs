@@ -367,6 +367,8 @@ public sealed class ContentDialog
     public Window? Owner { get; init; }
     public string Title { get; init; } = "";
     public string Content { get; init; } = "";
+    /// Linux: WinUI's Content can be any element (a form); this shows in place of the text when set.
+    public Control? Body { get; init; }
     public string PrimaryButtonText { get; init; } = "OK";
     public string CloseButtonText { get; init; } = "Cancel";
     public bool PrimaryIsDefault { get; init; } = true;
@@ -390,7 +392,7 @@ public sealed class ContentDialog
             Children =
             {
                 new TextBlock { Text = Title, FontSize = 18, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap },
-                new TextBlock { Text = Content, TextWrapping = TextWrapping.Wrap },
+                Body ?? new TextBlock { Text = Content, TextWrapping = TextWrapping.Wrap },
                 new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0), Children = { primary, close } },
             },
         };

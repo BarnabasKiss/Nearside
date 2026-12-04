@@ -55,6 +55,7 @@ public partial class App : Application
             + $"{Environment.GetEnvironmentVariable("XDG_SESSION_TYPE") ?? "?"} session, {Environment.GetEnvironmentVariable("XDG_CURRENT_DESKTOP") ?? "?"}");
 
         var line = Arguments();
+        if (DevTests.Run(line)) return; // Linux: --video-test, --sound-test (no phone needed)
         if (line.Contains("--demo"))
         {
             RunDemo(line);
@@ -128,7 +129,17 @@ public partial class App : Application
     {
         string? Value(string flag) => Array.IndexOf(line, flag) is var i and > 0 && i + 1 < line.Length ? line[i + 1] : null;
         var page = Value("--setup");
+        // Linux: --shortcuts writes the demo's apps as desktop entries (with the setting on; point
+        // XDG_DATA_HOME and XDG_CONFIG_HOME at a scratch folder to test it).
+        if (line.Contains("--shortcuts")) PhoneAppShortcuts.Start();
+        if (line.Contains("--shortcuts-off")) PhoneAppShortcuts.SetOn(false); // as Settings' switch: removes them all
         EngineHost.StartDemo(setup: page != null, muted: line.Contains("--muted"), away: line.Contains("--away"), photos: line.Contains("--photos"));
+        // Linux: --media puts a made-up track in the desktop's media controls (MPRIS), until quit.
+        if (line.Contains("--media"))
+        {
+            media = new SystemMedia(queue!);
+            media.Update(EngineHost.Current with { Media = new NowPlaying { App = "Music", Title = "Northern Lights", Artist = "The Demo Band", Playing = true, Duration = 215, Position = 42, Can = ["next", "prev", "seek"] } });
+        }
         Task saved = Task.CompletedTask;
         var shot = Value("--shot");
         if (line.Contains("--call"))
