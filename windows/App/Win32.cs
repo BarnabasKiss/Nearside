@@ -172,6 +172,8 @@ internal static unsafe partial class Win32
     public const uint WM_COPYDATA = 0x004A;
     /// WM_COPYDATA's dwData for a `nearside:` link handed over by a second start.
     public const nint LinkMessage = 0x4E534C4B; // "NSLK"
+    /// WM_COPYDATA's dwData for files from Explorer's Send to, handed over by a second start.
+    public const nint FilesMessage = 0x4E534653; // "NSFS"
 
     [StructLayout(LayoutKind.Sequential)]
     public struct COPYDATASTRUCT

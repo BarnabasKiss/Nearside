@@ -332,6 +332,7 @@ final class StatusItemController: NSObject {
     private(set) lazy var phoneApps = PhoneWindowManager(engine: engine)
     private var callPanel: CallPanelController?
     private var nowPlaying: MacNowPlaying?
+    private var sendService: SendToPhoneService?
 
     init(engine: SyncEngine) {
         self.engine = engine
@@ -388,6 +389,7 @@ final class StatusItemController: NSObject {
         }
         callPanel = CallPanelController(engine: engine, anchor: { [weak button] in button?.window?.frame })
         nowPlaying = MacNowPlaying(engine: engine)
+        sendService = SendToPhoneService(engine: engine) { [weak self] in self?.show() }
         if Webcam.available { Webcam.start(engine: engine) }
         _ = phoneApps // its hot key (⌥⌘P) works from launch
 

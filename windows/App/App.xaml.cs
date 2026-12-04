@@ -36,6 +36,7 @@ public partial class App : Application
         tray = new TrayIcon(onSelect: TogglePanel, onSettings: OpenSettings, onQuit: Quit) { OnHotKey = OpenLauncher };
         if (Updates.Available) tray.OnCheckForUpdates = Updates.Check;
         tray.OnLink = OpenLink;
+        tray.OnSendFiles = SendFiles;
         EngineHost.Changed += snapshot =>
         {
             tray.Update(snapshot);
@@ -87,7 +88,9 @@ public partial class App : Application
             }
         };
         PhoneAppShortcuts.Start();
+        SendToPhone.Install();
         if (LinkArgument() is { } startLink) OpenLink(startLink);
+        if (SendToPhone.Arguments() is { Length: > 0 } startFiles) SendFiles(startFiles);
         if (EngineHost.Current.NeedsSetup) OpenSetup();
         // --open-phone: the phone window opens once connected (for testing).
         if (line.Contains("--open-phone"))
@@ -239,12 +242,40 @@ public partial class App : Application
         return args.Length == 3 && args[1] == "--link" && args[2].StartsWith("nearside:", StringComparison.OrdinalIgnoreCase) ? args[2] : null;
     }
 
-    /// The command line's switches (--demo, --open-phone...), none when started for a link: a
-    /// link comes from elsewhere, and must not be able to carry switches.
+    /// The command line's switches (--demo, --open-phone...), none when started for a link or
+    /// for Send to: those come from elsewhere, and must not be able to carry switches.
     private static string[] Arguments()
     {
         var args = Environment.GetCommandLineArgs();
-        return args.Length > 1 && args[1] == "--link" ? [] : args;
+        return args.Length > 1 && (args[1] == "--link" || args[1] == SendToPhone.Switch) ? [] : args;
+    }
+
+    private string[]? pendingFiles;
+
+    /// Files from Explorer's Send to: to the phone, as if dropped on the panel (which opens to
+    /// show them go). Waits for the phone if it isn't connected yet, as Nearside just started.
+    private void SendFiles(string[] paths)
+    {
+        if (paths.Length == 0) return;
+        Log.Info($"Send to: {paths.Length} file(s) for the phone");
+        if (EngineHost.Current.Connected)
+        {
+            EngineHost.Command("sendFiles", new { paths });
+            if (tray != null) panel?.ShowNearTray(tray);
+            return;
+        }
+        var first = pendingFiles == null;
+        pendingFiles = [.. pendingFiles ?? [], .. paths];
+        if (!first) return;
+        void WhenConnected(Snapshot s)
+        {
+            if (!s.Connected || pendingFiles == null) return;
+            EngineHost.Changed -= WhenConnected;
+            EngineHost.Command("sendFiles", new { paths = pendingFiles });
+            pendingFiles = null;
+            if (tray != null) panel?.ShowNearTray(tray);
+        }
+        EngineHost.Changed += WhenConnected;
     }
 
     private string? pendingPackage;

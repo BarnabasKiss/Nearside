@@ -20,6 +20,8 @@ internal sealed unsafe class TrayIcon : IDisposable
     public Action? OnHotKey { get; set; }
     /// A `nearside:` link handed over by a second start.
     public Action<string>? OnLink { get; set; }
+    /// Files from Explorer's Send to, handed over by a second start (paths that exist).
+    public Action<string[]>? OnSendFiles { get; set; }
     /// "Check for updates" in the menu (release builds only).
     public Action? OnCheckForUpdates { get; set; }
     private readonly uint taskbarCreated;
@@ -190,6 +192,13 @@ internal sealed unsafe class TrayIcon : IDisposable
                 if (data.dwData == Win32.LinkMessage && data.lpData != 0 && data.cbData is > 0 and <= 2048 && data.cbData % 2 == 0)
                 {
                     self.OnLink?.Invoke(new string((char*)data.lpData, 0, (int)data.cbData / 2));
+                    return 1;
+                }
+                // Files from Send to: one path per line (Explorer's command line, at most 32K characters).
+                if (data.dwData == Win32.FilesMessage && data.lpData != 0 && data.cbData is > 0 and <= 65536 && data.cbData % 2 == 0)
+                {
+                    var paths = new string((char*)data.lpData, 0, (int)data.cbData / 2).Split('\n');
+                    self.OnSendFiles?.Invoke(SendToPhone.Files(paths));
                     return 1;
                 }
             }

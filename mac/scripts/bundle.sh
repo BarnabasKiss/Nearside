@@ -89,6 +89,18 @@ cat > "$APP/Contents/Info.plist" <<PLIST
       <key>CFBundleURLSchemes</key><array><string>$SCHEME</string></array>
     </dict>
   </array>
+  <!-- Finder's right-click menu (Quick Actions / Services): send the chosen files to the phone
+       (SendToPhoneService). -->
+  <key>NSServices</key>
+  <array>
+    <dict>
+      <key>NSMenuItem</key><dict><key>default</key><string>Send to Phone with $NAME</string></dict>
+      <key>NSMessage</key><string>sendToPhone</string>
+      <key>NSPortName</key><string>$NAME</string>
+      <key>NSSendFileTypes</key><array><string>public.item</string></array>
+      <key>NSRequiredContext</key><dict/>
+    </dict>
+  </array>
   <key>NSHumanReadableCopyright</key><string>AGPL-3.0-or-later</string>
   <!-- Wireless debugging: find the phone over Bonjour and connect to it on this network. -->
   <!-- "Mac screenshots go to the phone": screenshots are saved on the Desktop by default. -->
