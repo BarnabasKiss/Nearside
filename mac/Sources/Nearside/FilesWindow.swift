@@ -68,12 +68,17 @@ struct FilesView: View {
             // Files from the Mac dropped here go into the folder shown.
             .overlay {
                 if dropping {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(Color.accentColor, lineWidth: 2)
-                        .background(Color.accentColor.opacity(0.06), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .overlay(Text("Drop to copy into \(files.trail.last?.name ?? "this folder")").font(.system(size: 13, weight: .semibold)))
-                        .padding(6)
-                        .allowsHitTesting(false)
+                    // Solid, so the words don't sit on the list under them.
+                    VStack(spacing: 8) {
+                        Image(systemName: "arrow.down.doc").font(.system(size: 26, weight: .medium)).foregroundStyle(Color.accentColor)
+                        Text("Drop to copy into \(files.trail.last?.name ?? "this folder")").font(.system(size: 14, weight: .semibold))
+                        Text("on your \(engine.phoneName)").font(.system(size: 12)).foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.accentColor, lineWidth: 2))
+                    .padding(6)
+                    .allowsHitTesting(false)
                 }
             }
             .onDrop(of: [.fileURL], isTargeted: $dropping) { providers in

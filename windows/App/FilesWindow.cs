@@ -112,23 +112,14 @@ public sealed class FilesWindow : Window
         Content = root;
 
         // Files from this PC dropped here go into the folder shown (not a phone file dragged back).
-        root.AllowDrop = true;
-        root.DragOver += (_, e) =>
+        // The list takes drops itself, and the window's background needs a fill to be a target at all.
+        root.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        foreach (var target in new UIElement[] { root, list })
         {
-            if (PhotoTiles.Dragging || !e.DataView.Contains(StandardDataFormats.StorageItems) || !EngineHost.Current.Connected || folder.Length == 0) return;
-            e.AcceptedOperation = DataPackageOperation.Copy;
-            e.DragUIOverride.Caption = $"Copy to {EngineHost.Current.Files?.Trail.LastOrDefault()?.Name ?? "your phone"}";
-        };
-        root.Drop += async (_, e) =>
-        {
-            if (PhotoTiles.Dragging || !e.DataView.Contains(StandardDataFormats.StorageItems)) return;
-            var target = folder;
-            var deferral = e.GetDeferral();
-            IReadOnlyList<IStorageItem> items;
-            try { items = await e.DataView.GetStorageItemsAsync(); } finally { deferral.Complete(); }
-            var paths = items.OfType<StorageFile>().Select(f => f.Path).Where(p => !string.IsNullOrEmpty(p)).ToList();
-            if (paths.Count > 0) EngineHost.Command("sendFiles", new { paths, to = target });
-        };
+            target.AllowDrop = true;
+            target.DragOver += OnDragOver;
+            target.Drop += OnDrop;
+        }
         EngineHost.Event += OnEvent;
         Closed += (_, _) =>
         {
@@ -311,6 +302,27 @@ public sealed class FilesWindow : Window
         dragFetches[remote] = fetch;
         EngineHost.Command("fileFetch", new { path = remote, @for = "drag" });
         return fetch.Task;
+    }
+
+    private void OnDragOver(object sender, DragEventArgs e)
+    {
+        e.Handled = true;
+        if (PhotoTiles.Dragging || !e.DataView.Contains(StandardDataFormats.StorageItems) || !EngineHost.Current.Connected || folder.Length == 0) return;
+        e.AcceptedOperation = DataPackageOperation.Copy;
+        e.DragUIOverride.Caption = $"Copy to {EngineHost.Current.Files?.Trail.LastOrDefault()?.Name ?? "your phone"}";
+    }
+
+    private async void OnDrop(object sender, DragEventArgs e)
+    {
+        e.Handled = true;
+        if (PhotoTiles.Dragging || !e.DataView.Contains(StandardDataFormats.StorageItems)) return;
+        var target = folder;
+        var deferral = e.GetDeferral();
+        IReadOnlyList<IStorageItem> items;
+        try { items = await e.DataView.GetStorageItemsAsync(); } finally { deferral.Complete(); }
+        var paths = items.OfType<StorageFile>().Select(f => f.Path).Where(p => !string.IsNullOrEmpty(p)).ToList();
+        if (paths.Count > 0) EngineHost.Command("sendFiles", new { paths, to = target });
+        Log.Info($"files: {paths.Count} dropped to send");
     }
 
     private void OnEvent(string name, System.Text.Json.JsonElement e)
