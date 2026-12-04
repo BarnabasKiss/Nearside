@@ -69,7 +69,7 @@ public final class SyncEngine {
                  "The phone has forgotten this \(computer), for example because it was removed from Wireless debugging's paired devices. Set it up again to pair them.")
             case .otherPhone:
                 ("Another device answers as \(phone)",
-                 "A device on this network answers as \(phone) but isn't the phone this \(computer) paired with, so Nearside doesn't connect to it. If you reset your phone, set it up again below.")
+                 "A device on this network answers as \(phone) but isn't the phone this \(computer) paired with, so Nearside doesn't connect to it. If you reset your phone or installed a system update on it, set it up again below.")
             }
         }
     }
