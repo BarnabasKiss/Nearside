@@ -552,7 +552,7 @@ public sealed partial class PanelWindow : Window
 
     private void OnDragOver(object sender, DragEventArgs e)
     {
-        if (!e.DataView.Contains(StandardDataFormats.StorageItems) || PhotoTiles.Dragging) return; // a phone photo isn't sent back
+        if (!e.DataView.Contains(StandardDataFormats.StorageItems) || PhotoTiles.IsOurs(e.DataView)) return; // a phone photo isn't sent back
         var connected = EngineHost.Current.Connected;
         e.AcceptedOperation = connected ? DataPackageOperation.Copy : DataPackageOperation.None;
         var phone = EngineHost.Current.PhoneName;

@@ -72,7 +72,6 @@ public sealed class FilesWindow : Window
 
         list.CanDragItems = true;
         list.DragItemsStarting += OnDragItemsStarting;
-        list.DragItemsCompleted += (_, _) => PhotoTiles.Dragging = false;
         list.DoubleTapped += (_, _) => { if (list.SelectedIndex >= 0 && list.SelectedIndex < shown.Count) Open(shown[list.SelectedIndex]); };
         list.KeyDown += (_, e) =>
         {
@@ -271,7 +270,7 @@ public sealed class FilesWindow : Window
             if (e.Items.FirstOrDefault() is FrameworkElement { Tag: PhoneFile { Folder: false } }) dragNote.IsOpen = true;
             return;
         }
-        PhotoTiles.Dragging = true;
+        PhotoTiles.MarkOurs(e.Data);
         e.Data.RequestedOperation = DataPackageOperation.Copy;
         var queue = DispatcherQueue;
         e.Data.SetDataProvider(StandardDataFormats.StorageItems, async request =>
@@ -307,7 +306,7 @@ public sealed class FilesWindow : Window
     private void OnDragOver(object sender, DragEventArgs e)
     {
         e.Handled = true;
-        if (PhotoTiles.Dragging || !e.DataView.Contains(StandardDataFormats.StorageItems) || !EngineHost.Current.Connected || folder.Length == 0) return;
+        if (PhotoTiles.IsOurs(e.DataView) || !e.DataView.Contains(StandardDataFormats.StorageItems) || !EngineHost.Current.Connected || folder.Length == 0) return;
         e.AcceptedOperation = DataPackageOperation.Copy;
         e.DragUIOverride.Caption = $"Copy to {EngineHost.Current.Files?.Trail.LastOrDefault()?.Name ?? "your phone"}";
     }
@@ -315,7 +314,7 @@ public sealed class FilesWindow : Window
     private async void OnDrop(object sender, DragEventArgs e)
     {
         e.Handled = true;
-        if (PhotoTiles.Dragging || !e.DataView.Contains(StandardDataFormats.StorageItems)) return;
+        if (PhotoTiles.IsOurs(e.DataView) || !e.DataView.Contains(StandardDataFormats.StorageItems)) return;
         var target = folder;
         var deferral = e.GetDeferral();
         IReadOnlyList<IStorageItem> items;

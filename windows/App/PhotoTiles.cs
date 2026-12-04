@@ -17,8 +17,16 @@ internal static class PhotoTiles
     /// Photos being pulled for a drag (or pulled: the file stays in the cache until Nearside quits).
     private static readonly Dictionary<long, TaskCompletionSource<string?>> dragFetches = [];
 
-    /// A phone photo is being dragged (so it isn't taken for a file to send back).
+    /// A phone photo is being dragged (so the click that ends it doesn't open it).
     public static bool Dragging { get; set; }
+
+    private const string Mark = "NearsidePhoneFile";
+
+    /// Marks a drag of a phone photo or file, so no drop target here takes it as a file to send
+    /// back. (A flag cleared when the drag ends stuck on when Windows didn't say it had.)
+    public static void MarkOurs(DataPackage data) => data.Properties[Mark] = true;
+
+    public static bool IsOurs(DataPackageView data) => data.Properties.ContainsKey(Mark);
 
     /// A photo is about to open or show in Explorer (the panel gets out of its way).
     public static event Action? Opening;
@@ -58,6 +66,7 @@ internal static class PhotoTiles
             if (thumbnail() is { } image) e.DragUI.SetContentFromBitmapImage(image);
             e.Data.RequestedOperation = DataPackageOperation.Copy;
             e.AllowedOperations = DataPackageOperation.Copy;
+            MarkOurs(e.Data);
             var deferral = e.GetDeferral();
             try
             {
