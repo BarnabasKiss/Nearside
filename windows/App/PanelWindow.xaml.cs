@@ -23,6 +23,7 @@ public sealed partial class PanelWindow : Window
     public event Action? SettingsRequested;
     public event Action? PhoneRequested;
     public event Action? MessagesRequested;
+    public event Action? PhotosRequested;
     public bool IsShown { get; private set; }
 
     private readonly ObservableCollection<ClipRow> clips = [];
@@ -72,8 +73,9 @@ public sealed partial class PanelWindow : Window
         EngineHost.Changed += Render;
         EngineHost.Event += (name, e) =>
         {
-            if (name == "photoFetched") PhotoFetched(e);
+            if (name == "photoFetched") PhotoTiles.Fetched(e);
         };
+        PhotoTiles.Opening += HidePanel; // out of the way of the window that's about to open
         Render(EngineHost.Current);
     }
 
@@ -316,7 +318,6 @@ public sealed partial class PanelWindow : Window
 
     private readonly Dictionary<long, BitmapImage> thumbnails = [];
     private List<long> shownPhotos = [];
-    private static readonly HashSet<string> ImageTypes = [".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic", ".heif", ".bmp", ".avif", ".tif", ".tiff"];
 
     /// The phone's recent photos and screenshots (newest first): click one to open it here.
     private void RenderPhotos(Snapshot s)
@@ -331,6 +332,7 @@ public sealed partial class PanelWindow : Window
         shownPhotos = ids;
         PhotoStrip.Children.Clear();
         foreach (var photo in items) PhotoStrip.Children.Add(PhotoTile(photo));
+        PhotoStrip.Children.Add(SeeAllTile());
     }
 
     private unsafe void LoadThumbnail(long id)
@@ -351,7 +353,7 @@ public sealed partial class PanelWindow : Window
         _ = SetSourceAsync(image, jpeg);
     }
 
-    private static async Task SetSourceAsync(BitmapImage image, byte[] jpeg)
+    internal static async Task SetSourceAsync(BitmapImage image, byte[] jpeg)
     {
         using var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
         await stream.WriteAsync(System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.AsBuffer(jpeg));
@@ -361,7 +363,6 @@ public sealed partial class PanelWindow : Window
 
     private UIElement PhotoTile(PhonePhoto photo)
     {
-        // Hover dims the picture slightly.
         var picture = new Border
         {
             Width = 64, Height = 64, CornerRadius = new CornerRadius(8),
@@ -369,135 +370,33 @@ public sealed partial class PanelWindow : Window
                 ? new ImageBrush { ImageSource = image, Stretch = Stretch.UniformToFill }
                 : (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"],
         };
-        // Not a Button: a button keeps the pointer, so it can't be dragged out.
-        var tile = new ContentControl
-        {
-            Width = 64, Height = 64, Content = picture, IsTabStop = true, UseSystemFocusVisuals = true, CanDrag = true,
-            CornerRadius = new CornerRadius(8),
-        };
-        // Resting on a photo starts pulling it, so a drag that follows has the file in time
-        // (Explorer gives up on a drop whose file takes more than a moment).
-        tile.PointerEntered += (_, _) => { picture.Opacity = 0.85; _ = FetchForDrag(photo.Id); };
-        tile.PointerExited += (_, _) => picture.Opacity = 1;
-        var description = $"{(photo.IsScreenshot ? "Screenshot" : "Photo")}, {DateTimeOffset.FromUnixTimeMilliseconds(photo.Date).LocalDateTime:g}";
-        ToolTipService.SetToolTip(tile, description);
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(tile, description);
-        void Open() => EngineHost.Command("photoFetch", new { id = photo.Id, @for = "open" });
-        tile.Tapped += (_, _) => { if (!draggingPhoto) Open(); };
-        tile.KeyDown += (_, e) =>
-        {
-            if (e.Key is not (Windows.System.VirtualKey.Enter or Windows.System.VirtualKey.Space)) return;
-            Open();
-            e.Handled = true;
-        };
-        // Dragged out (to the desktop, a folder, a chat): the file is pulled from the phone when the
-        // drag starts, from the moment the mouse goes down (a click opens it anyway).
-        // Started here once the mouse moves a few pixels with the button down: CanDrag alone never
-        // started one inside the strip.
-        Windows.Foundation.Point? pressedAt = null;
-        tile.PointerPressed += (_, e) =>
-        {
-            _ = FetchForDrag(photo.Id);
-            pressedAt = e.GetCurrentPoint(tile).Position;
-        };
-        tile.PointerReleased += (_, e) => { pressedAt = null; tile.ReleasePointerCapture(e.Pointer); };
-        tile.PointerCaptureLost += (_, _) => pressedAt = null;
-        tile.DropCompleted += (_, e) => { draggingPhoto = false; Log.Info($"photo drag: dropped ({e.DropResult})"); };
-        tile.DragStarting += (_, e) =>
-        {
-            draggingPhoto = true;
-            Log.Info("photo drag: started");
-            if (thumbnails.TryGetValue(photo.Id, out var thumbnail)) e.DragUI.SetContentFromBitmapImage(thumbnail);
-            e.Data.RequestedOperation = DataPackageOperation.Copy;
-            e.AllowedOperations = DataPackageOperation.Copy;
-            // The file is promised, not waited for: the drag starts at once, and wherever it's
-            // dropped asks for the file then (the pull, begun on mouse-down, is usually done).
-            e.Data.SetDataProvider(StandardDataFormats.StorageItems, async request =>
-            {
-                var deferral = request.GetDeferral();
-                try
-                {
-                    if (await FetchForDrag(photo.Id) is { } path)
-                    {
-                        request.SetData(new List<IStorageItem> { await StorageFile.GetFileFromPathAsync(path) });
-                        Log.Info("photo drag: file handed over");
-                    }
-                    else
-                    {
-                        Log.Info("photo drag: the photo couldn't be pulled");
-                    }
-                }
-                catch (Exception error)
-                {
-                    Log.Info($"photo drag: {error.GetType().Name}");
-                }
-                finally
-                {
-                    deferral.Complete();
-                }
-            });
-        };
-        var desktop = new MenuFlyoutItem { Text = "Save to Desktop", Icon = new FontIcon { Glyph = "\uE7F4" } };
-        desktop.Click += (_, _) => EngineHost.Command("photoFetch", new { id = photo.Id, @for = "desktop" });
-        var save = new MenuFlyoutItem { Text = "Save to Downloads", Icon = new FontIcon { Glyph = "\uE896" } };
-        save.Click += (_, _) => EngineHost.Command("photoFetch", new { id = photo.Id, @for = "save" });
-        var open = new MenuFlyoutItem { Text = "Open", Icon = new FontIcon { Glyph = "\uE8A7" } };
-        open.Click += (_, _) => EngineHost.Command("photoFetch", new { id = photo.Id, @for = "open" });
-        tile.ContextFlyout = new MenuFlyout { Items = { open, desktop, save } };
-        return tile;
+        return PhotoTiles.Tile(photo, picture, () => thumbnails.GetValueOrDefault(photo.Id));
     }
 
-    /// Photos being pulled for a drag (or pulled: the file stays in the cache until Nearside quits).
-    private readonly Dictionary<long, TaskCompletionSource<string?>> dragFetches = [];
-    private bool draggingPhoto;
-
-    private Task<string?> FetchForDrag(long id)
+    /// The last tile in the strip: all of the phone's photos, in their own window.
+    private UIElement SeeAllTile()
     {
-        if (dragFetches.TryGetValue(id, out var running) && (!running.Task.IsCompleted || running.Task.Result is { } done && File.Exists(done)))
+        var content = new StackPanel
         {
-            return running.Task;
-        }
-        var fetch = new TaskCompletionSource<string?>();
-        dragFetches[id] = fetch;
-        EngineHost.Command("photoFetch", new { id, @for = "drag" });
-        return fetch.Task;
-    }
-
-    /// A photo pulled from the phone (marked as downloaded): opened in its app, kept in Downloads,
-    /// or handed to a drag.
-    private void PhotoFetched(System.Text.Json.JsonElement e)
-    {
-        string? fetched = e.TryGetProperty("path", out var given) && given.GetString() is { } file && File.Exists(file) ? file : null;
-        if (e.GetProperty("for").GetString() == "drag")
-        {
-            if (dragFetches.TryGetValue(e.GetProperty("id").GetInt64(), out var waiting)) waiting.TrySetResult(fetched);
-            return;
-        }
-        if (fetched is not { } path) return;
-        var explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
-        HidePanel(); // out of the way of the window that's about to open
-        var purpose = e.GetProperty("for").GetString();
-        if (purpose is "save" or "desktop")
-        {
-            var folder = purpose == "desktop" ? Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)
-                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
-            var target = Path.Combine(folder, Path.GetFileName(path));
-            for (var n = 2; File.Exists(target); n++)
+            Spacing = 2, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center,
+            Children =
             {
-                target = Path.Combine(folder, $"{Path.GetFileNameWithoutExtension(path)} ({n}){Path.GetExtension(path)}");
-            }
-            File.Copy(path, target); // with its Mark of the Web
-            if (purpose == "save") Process.Start(explorer, $"/select,\"{target}\""); // the desktop shows it already
-        }
-        else if (ImageTypes.Contains(Path.GetExtension(path).ToLowerInvariant()))
+                new FontIcon { Glyph = "\uE8B9", FontSize = 16 },
+                new TextBlock { Text = "See all", FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center },
+            },
+        };
+        var button = new Button
         {
-            // Only pictures open directly (the name comes from the phone): anything else is shown in its folder.
-            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
-        }
-        else
+            Width = 64, Height = 64, Padding = new Thickness(0), CornerRadius = new CornerRadius(8), Content = content,
+            Style = (Style)Application.Current.Resources["SubtleButtonStyle"],
+        };
+        ToolTipService.SetToolTip(button, "Browse all the photos on your phone");
+        button.Click += (_, _) =>
         {
-            Process.Start(explorer, $"/select,\"{path}\"");
-        }
+            HidePanel();
+            PhotosRequested?.Invoke();
+        };
+        return button;
     }
 
     private static string Items(int count) => count == 1 ? "1 item" : $"{count} items";
@@ -643,7 +542,7 @@ public sealed partial class PanelWindow : Window
 
     private void OnDragOver(object sender, DragEventArgs e)
     {
-        if (!e.DataView.Contains(StandardDataFormats.StorageItems) || draggingPhoto) return; // a phone photo isn't sent back
+        if (!e.DataView.Contains(StandardDataFormats.StorageItems) || PhotoTiles.Dragging) return; // a phone photo isn't sent back
         var connected = EngineHost.Current.Connected;
         e.AcceptedOperation = connected ? DataPackageOperation.Copy : DataPackageOperation.None;
         var phone = EngineHost.Current.PhoneName;

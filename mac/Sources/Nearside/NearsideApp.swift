@@ -328,6 +328,7 @@ final class StatusItemController: NSObject {
     private let popover = NSPopover()
     private var shelf: DropShelfController?
     private lazy var messagesWindow = MessagesWindowController(engine: engine)
+    private lazy var photosWindow = PhotosWindowController(engine: engine)
     private lazy var setupWindow = SetupWindowController(engine: engine)
     private(set) lazy var phoneApps = PhoneWindowManager(engine: engine)
     private var callPanel: CallPanelController?
@@ -352,6 +353,9 @@ final class StatusItemController: NSObject {
         }, openApp: { [weak self] package in
             self?.popover.performClose(nil)
             self?.phoneApps.open(package: package)
+        }, openPhotos: { [weak self] in
+            self?.popover.performClose(nil)
+            self?.photosWindow.show()
         }).tint(Theme.accent))
         popover.contentSize = NSSize(width: 380, height: 540)
 

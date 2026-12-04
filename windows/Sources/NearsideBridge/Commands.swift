@@ -50,8 +50,12 @@ enum Commands {
             if open { engine.retryNow() } // still looking for the phone: look now
             Bridge.observe() // the snapshot gains (or loses) the photos
             Bridge.emit("changed")
+        // The Photos window: all of the phone's photos, a page at a time.
+        case "libraryOpen": if c["open"] as? Bool ?? false { engine.library.open() } else { engine.library.close() }
+        case "libraryMore": engine.library.loadMore()
         case "photoFetch":
-            if let id = (c["id"] as? NSNumber)?.int64Value, let photo = engine.photos.items.first(where: { $0.id == id }) {
+            if let id = (c["id"] as? NSNumber)?.int64Value,
+               let photo = engine.photos.items.first(where: { $0.id == id }) ?? engine.library.items.first(where: { $0.id == id }) {
                 let purpose = c["for"] as? String ?? "open"
                 Task { @MainActor in
                     let url = await engine.fetchPhoto(photo)

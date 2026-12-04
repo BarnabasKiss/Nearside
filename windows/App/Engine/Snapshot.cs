@@ -48,6 +48,8 @@ public sealed record Snapshot
     public CallsView Calls { get; init; } = new();
     /// Only while the panel is open (and recent photos are on).
     public PhotosView? Photos { get; init; }
+    /// Only while the Photos window is open: how far it got (the photos: Native.LibraryItems).
+    public LibraryView? Library { get; init; }
     /// Only while the Messages window is open.
     public MessagesView? Messages { get; init; }
 
@@ -112,6 +114,8 @@ public sealed record PhotosView
     public bool Denied { get; init; }
     public List<PhonePhoto> Items { get; init; } = [];
 }
+
+public sealed record LibraryView(bool Loading, bool More, bool Denied, int Count, int Thumbs);
 
 public sealed record PhonePhoto(long Id, string Name, long Date, bool IsScreenshot, int Width, int Height, bool Thumbnail);
 

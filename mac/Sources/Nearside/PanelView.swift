@@ -10,6 +10,7 @@ struct PanelView: View {
     let openApps: () -> Void
     /// Opens a phone app (by package) in a window.
     let openApp: (String) -> Void
+    var openPhotos: () -> Void = {}
     /// Phone clips that were unseen when the panel opened; they keep their "New" tag while open.
     @State private var highlighted: Set<UUID> = []
     @State private var showingSettings = false
@@ -45,7 +46,7 @@ struct PanelView: View {
                                 Divider()
                             }
                             if engine.recentPhotos, !engine.photos.items.isEmpty {
-                                PhotoStrip(engine: engine)
+                                PhotoStrip(engine: engine, seeAll: openPhotos)
                                 Divider()
                             }
                             // Only the features that are on (Settings → Features); tabs when both are.

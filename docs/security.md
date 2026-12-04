@@ -129,7 +129,8 @@ phone.
   `file://`, never our own files). File names are sanitised on both sides.
 - Photos: the phone app holds `READ_MEDIA_IMAGES` only while "Show the phone's recent photos" or
   "New phone screenshots go to this computer" is on (the computer revokes it otherwise). It
-  lists photos only while the computer asks: the panel is open, or the screenshot hand-off is on.
+  lists photos only while the computer asks: the panel or the Photos window is open, or the
+  screenshot hand-off is on.
   The computer keeps
   thumbnails in memory only. Full files are pulled when the user takes one, into a cache emptied
   at launch, and only from plain paths under `/sdcard/`.

@@ -167,6 +167,9 @@ conversation read also presses that conversation notification's "Mark as read" a
 - **On the phone:** `PhotoFeed` in the phone app lists the 12 newest images from MediaStore, only while the computer asks (`photos-watch`). The computer asks while the panel is open, or while phone screenshots go to the computer.
   - A ContentObserver sends the list again when it changes.
   - Thumbnails go one per message, and only for ids the computer doesn't have (Binder messages are limited to about 1 MB).
+- **The Photos window ("See all"):** the whole library a page at a time (`library-page`, 120 newest first, before a `{date,id}` cursor the phone hands back), only to the computer that asked.
+  - Each page's thumbnails follow (`library-thumbs`), made on their own thread so the next page never waits behind them; closing the window drops those still queued (`library-close`).
+  - Nothing is kept: the list and thumbnails live in memory while the window is open. Windows makes tiles only for the rows on screen.
 - **Phone → computer:** the computer pulls a full photo with adb sync from its `/sdcard/…` path, only when the user drags or opens it, into a cache folder that's emptied at launch.
   - It only accepts plain paths under `/sdcard/`.
   - New screenshots, when that setting is on, are pulled into Downloads, quarantined.

@@ -33,6 +33,7 @@ public partial class App : Application
         panel.SettingsRequested += OpenSettings;
         panel.PhoneRequested += OpenLauncher;
         panel.MessagesRequested += OpenMessages;
+        panel.PhotosRequested += OpenPhotos;
         tray = new TrayIcon(onSelect: TogglePanel, onSettings: OpenSettings, onQuit: Quit) { OnHotKey = OpenLauncher };
         if (Updates.Available) tray.OnCheckForUpdates = Updates.Check;
         tray.OnLink = OpenLink;
@@ -207,6 +208,18 @@ public partial class App : Application
             messages.Closed += (_, _) => messages = null;
         }
         messages.ShowCentered();
+    }
+
+    private PhotosWindow? photos;
+
+    private void OpenPhotos()
+    {
+        if (photos == null)
+        {
+            photos = new PhotosWindow();
+            photos.Closed += (_, _) => photos = null;
+        }
+        photos.ShowCentered();
     }
 
     private void OpenLauncher()

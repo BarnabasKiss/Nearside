@@ -3,32 +3,29 @@ import NearsideMac
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The phone's newest photos and screenshots in the panel. Drag one anywhere to get the full
-/// file (pulled from the phone when it's dropped); click to open it in Preview.
+/// The phone's newest photos and screenshots in the panel, and a way to all of them.
 struct PhotoStrip: View {
     let engine: SyncEngine
+    let seeAll: () -> Void
     @State private var opening: Int64?
 
     var body: some View {
         let photos = engine.photos
+        let actions = PhotoActions(engine: engine, opening: $opening)
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text("Recent photos").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
                 Spacer()
                 Text("Drag out, or click to open").font(.system(size: 10.5)).foregroundStyle(.tertiary)
+                Button("See all", action: seeAll)
+                    .buttonStyle(.link).font(.system(size: 11))
+                    .help("Browse all the photos on your phone")
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(photos.items) { photo in
-                        Thumbnail(photo: photo, data: photos.thumbnails[photo.id], busy: opening == photo.id)
-                            .onTapGesture { open(photo) }
-                            .onDrag { provider(for: photo) }
-                            .contextMenu {
-                                Button("Open") { open(photo) }
-                                Button("Save to Desktop") { save(photo, to: .desktopDirectory) }
-                                Button("Save to Downloads") { save(photo, to: .downloadsDirectory) }
-                            }
-                            .help("\(photo.name)\(photo.isScreenshot ? " (screenshot)" : "") · \(photo.date.formatted(.relative(presentation: .named)))")
+                        PhotoThumbnail(photo: photo, data: photos.thumbnails[photo.id], busy: opening == photo.id, side: 58)
+                            .photoActions(actions, photo)
                     }
                 }
             }
@@ -36,8 +33,17 @@ struct PhotoStrip: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
     }
+}
 
-    private func open(_ photo: PhonePhoto) {
+/// What a phone photo's tile does, in the strip and in the Photos window: click opens it in
+/// Preview, a drag gets the full file (pulled from the phone when it's dropped), the menu saves it.
+@MainActor
+struct PhotoActions {
+    let engine: SyncEngine
+    /// The photo being pulled to open (one at a time).
+    @Binding var opening: Int64?
+
+    func open(_ photo: PhonePhoto) {
         guard opening == nil else { return }
         opening = photo.id
         Task {
@@ -51,7 +57,7 @@ struct PhotoStrip: View {
     }
 
     /// A copy in that folder (quarantined, as pulled), under a free name; Downloads shows it in Finder.
-    private func save(_ photo: PhonePhoto, to directory: FileManager.SearchPathDirectory) {
+    func save(_ photo: PhonePhoto, to directory: FileManager.SearchPathDirectory) {
         Task {
             guard let url = await engine.fetchPhoto(photo),
                   let folder = FileManager.default.urls(for: directory, in: .userDomainMask).first else { return }
@@ -68,11 +74,12 @@ struct PhotoStrip: View {
     }
 
     /// A promise of the file: Finder (or any app) asks for it on drop, and only then is it pulled.
-    private func provider(for photo: PhonePhoto) -> NSItemProvider {
+    func provider(for photo: PhonePhoto) -> NSItemProvider {
         let provider = NSItemProvider()
         // Without the extension: macOS adds the type's own, which made "PXL_1.jpg.jpeg".
         provider.suggestedName = (photo.name as NSString).deletingPathExtension
         let type = UTType(filenameExtension: (photo.name as NSString).pathExtension) ?? .image
+        let engine = engine
         provider.registerFileRepresentation(forTypeIdentifier: type.identifier, fileOptions: [], visibility: .all) { done in
             Task { @MainActor in
                 if let url = await engine.fetchPhoto(photo) {
@@ -87,10 +94,24 @@ struct PhotoStrip: View {
     }
 }
 
-private struct Thumbnail: View {
+extension View {
+    func photoActions(_ actions: PhotoActions, _ photo: PhonePhoto) -> some View {
+        onTapGesture { actions.open(photo) }
+            .onDrag { actions.provider(for: photo) }
+            .contextMenu {
+                Button("Open") { actions.open(photo) }
+                Button("Save to Desktop") { actions.save(photo, to: .desktopDirectory) }
+                Button("Save to Downloads") { actions.save(photo, to: .downloadsDirectory) }
+            }
+            .help("\(photo.name)\(photo.isScreenshot ? " (screenshot)" : "") · \(photo.date.formatted(.relative(presentation: .named)))")
+    }
+}
+
+struct PhotoThumbnail: View {
     let photo: PhonePhoto
     let data: Data?
     let busy: Bool
+    let side: CGFloat
 
     var body: some View {
         ZStack {
@@ -100,7 +121,7 @@ private struct Thumbnail: View {
             }
             if busy { ProgressView().controlSize(.small) }
         }
-        .frame(width: 58, height: 58)
+        .frame(width: side, height: side)
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.primary.opacity(0.08)))
         .contentShape(RoundedRectangle(cornerRadius: 8))

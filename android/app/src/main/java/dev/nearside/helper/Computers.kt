@@ -137,7 +137,7 @@ object Computers {
             else -> all.toList()
         }
         targets.forEach { sendTo(it, msg) }
-        if (all.size > 1 && (to != null || targets.size != all.size) && type != "photo-thumb") {
+        if (all.size > 1 && (to != null || targets.size != all.size) && type != "photo-thumb" && type != "library-thumb") {
             trace("$type to ${targets.joinToString { it.name }.ifEmpty { "nobody" }}${if (to != null) " (a reply)" else ""}")
         }
         return all.isNotEmpty()

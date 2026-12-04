@@ -195,6 +195,8 @@ public final class SyncEngine {
 
     /// The phone's newest photos and screenshots (the panel's strip).
     public let photos = RecentPhotos()
+    /// All of the phone's photos, while the Photos window is open.
+    public let library = PhotoLibrary()
 
     /// Show the phone's recent photos in the panel. Turning it off revokes the phone app's photo
     /// permission, so nothing on the phone can list them.
@@ -517,6 +519,7 @@ public final class SyncEngine {
         }
         try? FileManager.default.removeItem(at: Self.photoCache)
         photos.send = { [weak self] in self?.link.send($0) }
+        library.send = { [weak self] in self?.link.send($0) }
         calls.send = { [weak self] in self?.link.send($0) }
         media.send = { [weak self] in self?.link.send($0) }
         calls.onAudioRoute = { [weak self] in self?.routeCallAudio(toMac: $0) }
@@ -527,6 +530,7 @@ public final class SyncEngine {
         link.onDisconnect = { [weak self] in
             guard let self, state == .connected else { return }
             photos.connectionLost()
+            library.connectionLost()
             calls.connectionLost()
             media.clear()
             state = .searching
@@ -807,9 +811,11 @@ public final class SyncEngine {
             appLinked = message["linked"] as? Bool ?? false
             if appLinked { sendNotificationFilter() }
             // Calls are kept while the app relinks: its catch-up ("notif-active") prunes ended ones.
-            if appLinked { photos.linked() } else { phoneStatus = nil; photos.connectionLost() }
+            if appLinked { photos.linked(); library.linked() } else { phoneStatus = nil; photos.connectionLost(); library.connectionLost() }
         case "photos", "photo-thumb":
             if recentPhotos || screenshotsToMac { photos.handle(message) }
+        case "library-page", "library-thumb":
+            library.handle(message)
         case "call", "call-ended", "call-number", "call-muted":
             if showCalls, mirrorNotifications { calls.handle(message) }
         case "media":

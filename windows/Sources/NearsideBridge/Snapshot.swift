@@ -84,6 +84,12 @@ enum Snapshot {
                 },
             ] as [String: Any]
         }
+        if engine.library.isOpen {
+            // The photos themselves come from nearside_library_items, from the first not yet read.
+            let library = engine.library
+            s["library"] = ["loading": library.loading, "more": library.more, "denied": library.denied,
+                            "count": library.items.count, "thumbs": library.thumbnails.count] as [String: Any]
+        }
         switch engine.phoneAppProblem {
         case nil: break
         case .otherSignature: s["phoneAppProblem"] = ["kind": "otherSignature"]

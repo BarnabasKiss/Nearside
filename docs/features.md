@@ -60,8 +60,9 @@ without opening anything on the phone.
 
 The panel shows your phone's newest photos and screenshots while it's open. Drag one into any
 app or folder to get the full file, click to open it, or right-click to save it to the Desktop
-or Downloads. You can also have each new phone screenshot land in Downloads, and each computer
-screenshot go to the phone's gallery.
+or Downloads. "See all" opens every photo on the phone in a window, newest first by month,
+where they work the same way. You can also have each new phone screenshot land in Downloads,
+and each computer screenshot go to the phone's gallery.
 
 ## Calls
 

@@ -177,6 +177,29 @@ public func nearside_photo_thumbnail(_ id: Int64, _ length: UnsafeMutablePointer
     return copy
 }
 
+/// The Photos window's photos from index `from` on, as JSON (free it with nearside_free).
+@_cdecl("nearside_library_items")
+public func nearside_library_items(_ from: Int32) -> UnsafeMutablePointer<CChar>? {
+    duplicate(MainActor.assumeIsolated {
+        let items = Bridge.engine?.library.items ?? []
+        let start = min(max(Int(from), 0), items.count)
+        return Bridge.json(items[start...].map { p -> [String: Any] in
+            ["id": p.id, "name": p.name, "date": Snapshot.millis(p.date), "isScreenshot": p.isScreenshot,
+             "width": p.width, "height": p.height, "thumbnail": false]
+        })
+    })
+}
+
+/// A Photos window thumbnail (JPEG); free it with nearside_free. Null if it isn't here yet.
+@_cdecl("nearside_library_thumbnail")
+public func nearside_library_thumbnail(_ id: Int64, _ length: UnsafeMutablePointer<Int32>) -> UnsafeMutableRawPointer? {
+    let data = MainActor.assumeIsolated { Bridge.engine?.library.thumbnails[id] }
+    guard let data, let copy = malloc(data.count) else { length.pointee = 0; return nil }
+    data.copyBytes(to: copy.assumingMemoryBound(to: UInt8.self), count: data.count)
+    length.pointee = Int32(data.count)
+    return copy
+}
+
 /// A picture's preview from a text message (JPEG); free it with nearside_free. Null if not here.
 @_cdecl("nearside_sms_image")
 public func nearside_sms_image(_ part: Int64, _ length: UnsafeMutablePointer<Int32>) -> UnsafeMutableRawPointer? {
