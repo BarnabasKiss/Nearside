@@ -125,9 +125,8 @@ Return sends, Shift-Return starts a new line. RCS chats stay in Google Messages.
 - **To the phone:** drag files onto the menu-bar icon, or onto the drop shelf that slides out
   while you drag toward the top of the screen. On Windows, drop them on the panel. A transfers
   list shows progress.
-- **From Finder or Explorer:** right-click files and choose **Quick Actions → Send to Phone with
-  Nearside** (on some Macs it's under **Services**), or on Windows **Send to → Your phone
-  (Nearside)**.
+- **From Finder or Explorer:** right-click files and choose **Services → Send to Phone with
+  Nearside**, or on Windows **Send to → Your phone (Nearside)**.
 - **To the computer:** use **Send to computer** in Android's share sheet. Files land in your
   Downloads. Share a link (from Chrome, say) and the computer shows it in a notification: click **Open** to
   open it in the browser. Share some text and it's on the computer's clipboard, ready to paste.

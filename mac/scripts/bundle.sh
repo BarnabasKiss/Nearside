@@ -89,7 +89,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
       <key>CFBundleURLSchemes</key><array><string>$SCHEME</string></array>
     </dict>
   </array>
-  <!-- Finder's right-click menu (Quick Actions / Services): send the chosen files to the phone
+  <!-- Finder's right-click menu (Services): send the chosen files to the phone
        (SendToPhoneService). -->
   <key>NSServices</key>
   <array>

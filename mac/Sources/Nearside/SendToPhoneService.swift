@@ -1,7 +1,7 @@
 import AppKit
 import NearsideCore
 
-/// "Send to Phone with Nearside" in Finder's right-click menu (Quick Actions, or Services): the
+/// "Send to Phone with Nearside" in Finder's right-click menu (Services): the
 /// chosen files go to the phone as if dropped on the menu-bar icon. Declared in Info.plist
 /// (NSServices, bundle.sh); macOS starts Nearside for it if it isn't running.
 @MainActor
