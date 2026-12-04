@@ -77,7 +77,7 @@ final class MacNowPlaying {
                 // On the main thread (as macOS calls these); else handed to it, answered at once.
                 guard Thread.isMainThread else {
                     nonisolated(unsafe) let event = event
-                    DispatchQueue.main.async { MainActor.assumeIsolated { self?.handle(event, act) } }
+                    DispatchQueue.main.async { MainActor.assumeIsolated { _ = self?.handle(event, act) } }
                     return .success
                 }
                 return MainActor.assumeIsolated { self?.handle(event, act) ?? .noActionableNowPlayingItem }
