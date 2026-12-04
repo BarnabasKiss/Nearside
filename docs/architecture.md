@@ -170,6 +170,11 @@ conversation read also presses that conversation notification's "Mark as read" a
 - **The Photos window ("See all"):** the whole library a page at a time (`library-page`, 120 newest first, before a `{date,id}` cursor the phone hands back), only to the computer that asked.
   - Each page's thumbnails follow (`library-thumbs`), made on their own thread so the next page never waits behind them; closing the window drops those still queued (`library-close`).
   - Nothing is kept: the list and thumbnails live in memory while the window is open. Windows makes tiles only for the rows on screen.
+
+### Files on the phone
+- **The Files window** reads `/sdcard/Download` and `/sdcard/Documents` with adb sync's `LIST`, one folder at a time while it's open, so the phone app needs no storage permission. Names arrive as they are, with no shell in between.
+- Only those two folders and what's under them can be listed (`PhoneFiles.allowed`: no `.` or `..`); hidden entries and anything that isn't a plain file or folder are left out.
+- A file is pulled like a photo (quarantined, into the cache emptied at launch) only when it's opened, saved or dropped. Only documents, pictures, sound and video open in their app; anything else is shown in its folder.
 - **Phone → computer:** the computer pulls a full photo with adb sync from its `/sdcard/…` path, only when the user drags or opens it, into a cache folder that's emptied at launch.
   - It only accepts plain paths under `/sdcard/`.
   - New screenshots, when that setting is on, are pulled into Downloads, quarantined.

@@ -313,6 +313,12 @@ public enum Adb {
         return (try? adb.pull(remote, to: local)) != nil
     }
 
+    /// A folder's entries on the phone, or nil when it couldn't be read.
+    static func list(_ remote: String) -> [AdbConnection.Entry]? {
+        guard let adb = Native.current() else { return nil }
+        return try? adb.list(remote)
+    }
+
     /// Android revokes an ADB host after 7 days without a fresh connection; reconnecting renews it.
     static func renewAuthorization(pinned: String) {
         Native.disconnect()

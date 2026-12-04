@@ -18,7 +18,7 @@ internal static class PhotoTiles
     private static readonly Dictionary<long, TaskCompletionSource<string?>> dragFetches = [];
 
     /// A phone photo is being dragged (so it isn't taken for a file to send back).
-    public static bool Dragging { get; private set; }
+    public static bool Dragging { get; set; }
 
     /// A photo is about to open or show in Explorer (the panel gets out of its way).
     public static event Action? Opening;
@@ -118,9 +118,15 @@ internal static class PhotoTiles
             return;
         }
         if (fetched is not { } path) return;
-        var explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
         Opening?.Invoke();
-        var purpose = e.GetProperty("for").GetString();
+        Deliver(path, e.GetProperty("for").GetString(), ImageTypes.Contains(Path.GetExtension(path).ToLowerInvariant()));
+    }
+
+    /// A file pulled from the phone, for what it was asked: copied to Downloads ("save") or the
+    /// desktop, else opened in its app when `opens`, or shown in its folder.
+    public static void Deliver(string path, string? purpose, bool opens)
+    {
+        var explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
         if (purpose is "save" or "desktop")
         {
             var folder = purpose == "desktop" ? Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)
@@ -133,9 +139,9 @@ internal static class PhotoTiles
             File.Copy(path, target); // with its Mark of the Web
             if (purpose == "save") Process.Start(explorer, $"/select,\"{target}\""); // the desktop shows it already
         }
-        else if (ImageTypes.Contains(Path.GetExtension(path).ToLowerInvariant()))
+        else if (opens)
         {
-            // Only pictures open directly (the name comes from the phone): anything else is shown in its folder.
+            // Only what's known to be safe opens directly (the name comes from the phone): anything else is shown in its folder.
             Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
         }
         else

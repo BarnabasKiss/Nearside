@@ -34,6 +34,7 @@ public partial class App : Application
         panel.PhoneRequested += OpenLauncher;
         panel.MessagesRequested += OpenMessages;
         panel.PhotosRequested += OpenPhotos;
+        panel.FilesRequested += OpenFiles;
         tray = new TrayIcon(onSelect: TogglePanel, onSettings: OpenSettings, onQuit: Quit) { OnHotKey = OpenLauncher };
         if (Updates.Available) tray.OnCheckForUpdates = Updates.Check;
         tray.OnLink = OpenLink;
@@ -211,6 +212,17 @@ public partial class App : Application
     }
 
     private PhotosWindow? photos;
+    private FilesWindow? files;
+
+    private void OpenFiles()
+    {
+        if (files == null)
+        {
+            files = new FilesWindow();
+            files.Closed += (_, _) => files = null;
+        }
+        files.ShowCentered();
+    }
 
     private void OpenPhotos()
     {

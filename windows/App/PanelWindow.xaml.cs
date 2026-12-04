@@ -24,6 +24,7 @@ public sealed partial class PanelWindow : Window
     public event Action? PhoneRequested;
     public event Action? MessagesRequested;
     public event Action? PhotosRequested;
+    public event Action? FilesRequested;
     public bool IsShown { get; private set; }
 
     private readonly ObservableCollection<ClipRow> clips = [];
@@ -163,15 +164,18 @@ public sealed partial class PanelWindow : Window
         StatusText.Text = text;
         ShowPhoneStatus(s.Connected ? s.PhoneStatus : null, s.OverUSB, phone);
         if (s.Connected && s.PhoneStatus != null) StatusText.Text = phone; // the icons say USB
-        // Not connected: only Settings (full width) of the four.
+        // Not connected: only Settings (full width). Messages only while text messages are on
+        // (Settings → Features). The buttons shown share the row equally.
         var connectedOnly = s.Connected ? Visibility.Visible : Visibility.Collapsed;
-        SendFilesButton.Visibility = PhoneButton.Visibility = connectedOnly;
-        // Messages only while text messages are on (Settings → Features): Send takes its place.
+        SendFilesButton.Visibility = PhoneButton.Visibility = FilesButton.Visibility = connectedOnly;
         MessagesButton.Visibility = s.Connected && s.Settings.TextMessages ? Visibility.Visible : Visibility.Collapsed;
-        Grid.SetColumnSpan(SendFilesButton, s.Settings.TextMessages ? 1 : 2);
-        Grid.SetColumn(SendFilesButton, s.Settings.TextMessages ? 2 : 1);
-        Grid.SetColumn(SettingsButton, s.Connected ? 3 : 0);
-        Grid.SetColumnSpan(SettingsButton, s.Connected ? 1 : 4);
+        var row = new FrameworkElement[] { PhoneButton, MessagesButton, FilesButton, SendFilesButton, SettingsButton }
+            .Where(b => b.Visibility == Visibility.Visible).ToList();
+        for (var i = 0; i < row.Count; i++)
+        {
+            Grid.SetColumn(row[i], i);
+            Grid.SetColumnSpan(row[i], i == row.Count - 1 ? 5 - i : 1);
+        }
 
         SetupPrompt.Visibility = s.NeedsSetup ? Visibility.Visible : Visibility.Collapsed;
         Main.Visibility = s.NeedsSetup ? Visibility.Collapsed : Visibility.Visible;
@@ -489,6 +493,12 @@ public sealed partial class PanelWindow : Window
     {
         HidePanel();
         MessagesRequested?.Invoke();
+    }
+
+    private void OnFiles(object sender, RoutedEventArgs e)
+    {
+        HidePanel();
+        FilesRequested?.Invoke();
     }
 
     private void OnPhone(object sender, RoutedEventArgs e)

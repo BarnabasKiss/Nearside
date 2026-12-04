@@ -197,6 +197,8 @@ public final class SyncEngine {
     public let photos = RecentPhotos()
     /// All of the phone's photos, while the Photos window is open.
     public let library = PhotoLibrary()
+    /// The phone's Download and Documents folders, while the Files window is open.
+    public let files = PhoneFiles()
 
     /// Show the phone's recent photos in the panel. Turning it off revokes the phone app's photo
     /// permission, so nothing on the phone can list them.
@@ -520,6 +522,10 @@ public final class SyncEngine {
         try? FileManager.default.removeItem(at: Self.photoCache)
         photos.send = { [weak self] in self?.link.send($0) }
         library.send = { [weak self] in self?.link.send($0) }
+        files.list = { [weak self] path in
+            guard let self, state == .connected, adbSerial != nil else { return nil }
+            return await Task.detached { Adb.list(path) }.value
+        }
         calls.send = { [weak self] in self?.link.send($0) }
         media.send = { [weak self] in self?.link.send($0) }
         calls.onAudioRoute = { [weak self] in self?.routeCallAudio(toMac: $0) }
@@ -811,7 +817,7 @@ public final class SyncEngine {
             appLinked = message["linked"] as? Bool ?? false
             if appLinked { sendNotificationFilter() }
             // Calls are kept while the app relinks: its catch-up ("notif-active") prunes ended ones.
-            if appLinked { photos.linked(); library.linked() } else { phoneStatus = nil; photos.connectionLost(); library.connectionLost() }
+            if appLinked { photos.linked(); library.linked(); files.reconnected() } else { phoneStatus = nil; photos.connectionLost(); library.connectionLost() }
         case "photos", "photo-thumb":
             if recentPhotos || screenshotsToMac { photos.handle(message) }
         case "library-page", "library-thumb":
@@ -1119,12 +1125,27 @@ public final class SyncEngine {
     /// Pulls a phone photo into a cache folder (for a drag or a preview). The files are the
     /// user's own photos, so they're kept out of Downloads until the user drops one somewhere.
     public func fetchPhoto(_ photo: PhonePhoto) async -> URL? {
+        await fetch(remote: photo.path, name: photo.name, key: String(photo.id))
+    }
+
+    /// The same for a file in the phone's Download or Documents (the Files window). A file
+    /// changed on the phone since is pulled again.
+    public func fetchFile(_ file: PhoneFile) async -> URL? {
+        let version = "\(file.path)|\(file.size)|\(file.modified.timeIntervalSince1970)"
+        let key: String
+        if let known = fileKeys[version] { key = known } else { key = "file-\(fileKeys.count + 1)"; fileKeys[version] = key }
+        return await fetch(remote: file.path, name: file.name, key: key)
+    }
+
+    @ObservationIgnored private var fileKeys: [String: String] = [:]
+
+    /// Pulls `remote` into the cache under its own folder (`key`), or finds it there.
+    private func fetch(remote: String, name: String, key: String) async -> URL? {
         guard state == .connected, let serial = adbSerial else { return nil }
-        if let running = photoFetches[photo.id] { return await running.value } // a drag and a click at once
-        let folder = Self.photoCache.appendingPathComponent(String(photo.id), isDirectory: true)
-        let local = folder.appendingPathComponent(FileNames.safe(photo.name))
+        if let running = photoFetches[key] { return await running.value } // a drag and a click at once
+        let folder = Self.photoCache.appendingPathComponent(key, isDirectory: true)
+        let local = folder.appendingPathComponent(FileNames.safe(name))
         if FileManager.default.fileExists(atPath: local.path) { return local }
-        let remote = photo.path
         let fetch = Task<URL?, Never> {
             // Pulled under a temporary name and quarantined before it gets its real one, so
             // nothing can open it unmarked.
@@ -1150,12 +1171,12 @@ public final class SyncEngine {
             }
             return local
         }
-        photoFetches[photo.id] = fetch
-        defer { photoFetches[photo.id] = nil }
+        photoFetches[key] = fetch
+        defer { photoFetches[key] = nil }
         return await fetch.value
     }
 
-    @ObservationIgnored private var photoFetches: [Int64: Task<URL?, Never>] = [:]
+    @ObservationIgnored private var photoFetches: [String: Task<URL?, Never>] = [:]
 
     /// Waits for a live connection to the phone again, up to `seconds`.
     private func reconnected(within seconds: Double) async -> Bool {

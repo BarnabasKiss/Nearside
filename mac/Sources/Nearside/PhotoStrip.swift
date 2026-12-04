@@ -56,16 +56,30 @@ struct PhotoActions {
         }
     }
 
-    /// A copy in that folder (quarantined, as pulled), under a free name; Downloads shows it in Finder.
     func save(_ photo: PhonePhoto, to directory: FileManager.SearchPathDirectory) {
+        let engine = engine
+        Pulled.save(to: directory) { await engine.fetchPhoto(photo) }
+    }
+
+    func provider(for photo: PhonePhoto) -> NSItemProvider {
+        let engine = engine
+        return Pulled.provider(name: photo.name) { await engine.fetchPhoto(photo) }
+    }
+}
+
+/// A file pulled from the phone when it's taken: saved into a folder, or promised to a drag.
+@MainActor
+enum Pulled {
+    /// A copy in that folder (quarantined, as pulled), under a free name; Downloads shows it in Finder.
+    static func save(to directory: FileManager.SearchPathDirectory, _ fetch: @escaping @MainActor () async -> URL?) {
         Task {
-            guard let url = await engine.fetchPhoto(photo),
+            guard let url = await fetch(),
                   let folder = FileManager.default.urls(for: directory, in: .userDomainMask).first else { return }
             let name = url.deletingPathExtension().lastPathComponent, ext = url.pathExtension
             var target = folder.appendingPathComponent(url.lastPathComponent)
             var n = 2
             while FileManager.default.fileExists(atPath: target.path) {
-                target = folder.appendingPathComponent("\(name) (\(n))").appendingPathExtension(ext)
+                target = folder.appendingPathComponent(ext.isEmpty ? "\(name) (\(n))" : "\(name) (\(n)).\(ext)")
                 n += 1
             }
             guard (try? FileManager.default.copyItem(at: url, to: target)) != nil else { return }
@@ -74,15 +88,15 @@ struct PhotoActions {
     }
 
     /// A promise of the file: Finder (or any app) asks for it on drop, and only then is it pulled.
-    func provider(for photo: PhonePhoto) -> NSItemProvider {
+    static func provider(name: String, _ fetch: @escaping @MainActor () async -> URL?) -> NSItemProvider {
         let provider = NSItemProvider()
+        let ext = (name as NSString).pathExtension
         // Without the extension: macOS adds the type's own, which made "PXL_1.jpg.jpeg".
-        provider.suggestedName = (photo.name as NSString).deletingPathExtension
-        let type = UTType(filenameExtension: (photo.name as NSString).pathExtension) ?? .image
-        let engine = engine
+        provider.suggestedName = ext.isEmpty ? name : (name as NSString).deletingPathExtension
+        let type = UTType(filenameExtension: ext) ?? .data
         provider.registerFileRepresentation(forTypeIdentifier: type.identifier, fileOptions: [], visibility: .all) { done in
             Task { @MainActor in
-                if let url = await engine.fetchPhoto(photo) {
+                if let url = await fetch() {
                     done(url, false, nil)
                 } else {
                     done(nil, false, CocoaError(.fileReadUnknown))

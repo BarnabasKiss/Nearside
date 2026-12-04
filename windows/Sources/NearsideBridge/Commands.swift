@@ -53,6 +53,21 @@ enum Commands {
         // The Photos window: all of the phone's photos, a page at a time.
         case "libraryOpen": if c["open"] as? Bool ?? false { engine.library.open() } else { engine.library.close() }
         case "libraryMore": engine.library.loadMore()
+        // The Files window: the phone's Download and Documents.
+        case "filesOpen": if c["open"] as? Bool ?? false { engine.files.open() } else { engine.files.close() }
+        case "filesGo": if let path = c["path"] as? String { engine.files.go(path) }
+        case "filesUp": engine.files.up()
+        case "filesRefresh": engine.files.refresh()
+        case "fileFetch":
+            if let path = c["path"] as? String, let file = engine.files.entries.first(where: { $0.path == path && !$0.isFolder }) {
+                let purpose = c["for"] as? String ?? "open"
+                Task { @MainActor in
+                    let url = await engine.fetchFile(file)
+                    var reply: [String: Any] = ["remote": path, "for": purpose, "opens": file.opensDirectly]
+                    if let url { reply["path"] = url.path }
+                    Bridge.emit("fileFetched", reply)
+                }
+            }
         case "photoFetch":
             if let id = (c["id"] as? NSNumber)?.int64Value,
                let photo = engine.photos.items.first(where: { $0.id == id }) ?? engine.library.items.first(where: { $0.id == id }) {

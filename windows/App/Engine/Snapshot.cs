@@ -50,6 +50,8 @@ public sealed record Snapshot
     public PhotosView? Photos { get; init; }
     /// Only while the Photos window is open: how far it got (the photos: Native.LibraryItems).
     public LibraryView? Library { get; init; }
+    /// Only while the Files window is open.
+    public FilesView? Files { get; init; }
     /// Only while the Messages window is open.
     public MessagesView? Messages { get; init; }
 
@@ -113,6 +115,23 @@ public sealed record PhotosView
 {
     public bool Denied { get; init; }
     public List<PhonePhoto> Items { get; init; } = [];
+}
+
+public sealed record FilesView
+{
+    public string Folder { get; init; } = "";
+    public bool Loading { get; init; }
+    public bool Failed { get; init; }
+    public List<FolderStep> Trail { get; init; } = [];
+    public List<PhoneFile> Entries { get; init; } = [];
+}
+
+public sealed record FolderStep(string Name, string Path);
+
+/// Opens: a click opens it in its app (a document, picture, song or video); else it's shown in its folder.
+public sealed record PhoneFile(string Name, string Path, bool Folder, long Size, long Modified, bool Opens)
+{
+    public DateTimeOffset When => DateTimeOffset.FromUnixTimeMilliseconds(Modified);
 }
 
 public sealed record LibraryView(bool Loading, bool More, bool Denied, int Count, int Thumbs);

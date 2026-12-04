@@ -11,6 +11,7 @@ struct PanelView: View {
     /// Opens a phone app (by package) in a window.
     let openApp: (String) -> Void
     var openPhotos: () -> Void = {}
+    var openFiles: () -> Void = {}
     /// Phone clips that were unseen when the panel opened; they keep their "New" tag while open.
     @State private var highlighted: Set<UUID> = []
     @State private var showingSettings = false
@@ -116,12 +117,16 @@ struct PanelView: View {
                     HeaderButton(title: "Messages", symbol: "message", enabled: !showingSettings,
                                  help: "Text messages", action: openMessages)
                 }
-                HeaderButton(title: "Send files", symbol: "paperplane", enabled: connected && !showingSettings,
+                HeaderButton(title: "Files", symbol: "folder", enabled: !showingSettings,
+                             help: "Your \(engine.phoneName)'s Download and Documents folders", action: openFiles)
+                HeaderButton(title: "Send", symbol: "paperplane", enabled: connected && !showingSettings,
                              help: "Send files to your \(engine.phoneName) (or drop them here)", action: chooseFiles)
                 }
-                HeaderButton(title: "Settings", symbol: showingSettings ? "xmark" : "gearshape", selected: showingSettings,
+                // Only the icon while connected, so the phone's buttons fit beside it.
+                HeaderButton(title: connected ? "" : "Settings", symbol: showingSettings ? "xmark" : "gearshape", selected: showingSettings,
                              help: showingSettings ? "Close settings" : "Settings") { showingSettings.toggle() }
                     .keyboardShortcut(",", modifiers: .command)
+                    .frame(maxWidth: connected ? 34 : .infinity)
             }
         }
         .padding(.horizontal, 14)
@@ -144,7 +149,7 @@ private struct HeaderButton: View {
         Button(action: action) {
             HStack(spacing: 4) {
                 Image(systemName: symbol).font(.system(size: 11, weight: .medium))
-                Text(title).font(.system(size: 11.5, weight: .medium)).lineLimit(1)
+                if !title.isEmpty { Text(title).font(.system(size: 11.5, weight: .medium)).lineLimit(1) }
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 5)

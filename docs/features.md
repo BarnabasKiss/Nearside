@@ -64,6 +64,13 @@ or Downloads. "See all" opens every photo on the phone in a window, newest first
 where they work the same way. You can also have each new phone screenshot land in Downloads,
 and each computer screenshot go to the phone's gallery.
 
+## Files on the phone
+
+Files in the panel opens the phone's Download and Documents folders in a window, folders first,
+then files newest first. Double-click to open a file (documents, pictures, music and video open
+in their app; anything else is shown in its folder), drag it out, or right-click to save it to
+the Desktop or Downloads.
+
 ## Calls
 
 Incoming calls ring on the Mac with Answer, Decline, or decline with a text, for phone calls and

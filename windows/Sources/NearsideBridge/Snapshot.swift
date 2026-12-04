@@ -84,6 +84,17 @@ enum Snapshot {
                 },
             ] as [String: Any]
         }
+        if engine.files.isOpen {
+            let files = engine.files
+            s["files"] = [
+                "folder": files.folder, "loading": files.loading, "failed": files.failed,
+                "trail": files.trail.map { ["name": $0.name, "path": $0.path] },
+                "entries": files.entries.map { f -> [String: Any] in
+                    ["name": f.name, "path": f.path, "folder": f.isFolder, "size": f.size, "modified": millis(f.modified),
+                     "opens": f.opensDirectly]
+                },
+            ] as [String: Any]
+        }
         if engine.library.isOpen {
             // The photos themselves come from nearside_library_items, from the first not yet read.
             let library = engine.library
