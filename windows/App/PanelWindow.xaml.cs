@@ -529,12 +529,9 @@ public sealed partial class PanelWindow : Window
         PhoneRequested?.Invoke();
     }
 
-    private void OnClipGetMore(object sender, RoutedEventArgs e)
-    {
-        EngineHost.Command("useWirelessDebugging");
-        HidePanel();
-        SetupPageRequested?.Invoke("phone");
-    }
+    /// The clipboard's one-line note: the full explanation, with the way to the full setup.
+    private async void OnClipGetMore(object sender, RoutedEventArgs e) =>
+        await ExplainLocked("Picking up what you copy on the phone");
 
     /// From outside the panel (a shortcut, a link, a notification): the panel opens to say it.
     internal async void ShowLocked(string feature, TrayIcon tray)

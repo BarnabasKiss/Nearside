@@ -52,21 +52,19 @@ struct HistoryView: View {
             .padding(.vertical, 10)
 
             // The simple setup can't pick up what's copied on the phone: say so, and how to get it.
+            // One line; "Learn more" has the whole story and the way to the full setup.
             if !engine.hasShell {
-                HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: "lock.fill").font(.system(size: 11)).foregroundStyle(.secondary).padding(.top, 2)
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Copies here reach your phone. From the phone, share text to Nearside; picking up what you copy there needs Wireless debugging.")
-                            .font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                        Button("Get More Features…") { LockedPrompt.getMoreFeatures() }
-                            .controlSize(.small).buttonStyle(SecondaryButtonStyle())
-                    }
+                HStack(spacing: 6) {
+                    Image(systemName: "lock.fill").font(.system(size: 10))
+                    Text("Phone copies need Wireless debugging").lineLimit(1)
+                    Spacer(minLength: 4)
+                    Button("Learn more") { LockedPrompt.show("Picking up what you copy on the phone") }
+                        .buttonStyle(.link)
                 }
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .padding(.horizontal, 12)
-                .padding(.bottom, 8)
+                .font(.system(size: 11.5))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 14)
+                .padding(.bottom, 6)
             }
 
             if items.isEmpty {

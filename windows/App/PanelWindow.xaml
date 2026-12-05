@@ -291,17 +291,17 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <!-- The simple setup can't pick up what's copied on the phone: says so, and how to get it. -->
-                <Border x:Name="ClipLockNote" Grid.Row="1" Grid.ColumnSpan="2" Padding="10" CornerRadius="6" Visibility="Collapsed"
-                        Background="{ThemeResource SubtleFillColorSecondaryBrush}">
-                    <StackPanel Spacing="6">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <FontIcon Glyph="&#xE72E;" FontSize="11" VerticalAlignment="Top" Margin="0,2,0,0" />
-                            <TextBlock FontSize="11.5" TextWrapping="Wrap" MaxWidth="320" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                       Text="Copies here reach your phone. From the phone, share text to Nearside; picking up what you copy there needs Wireless debugging." />
-                        </StackPanel>
-                        <Button Content="Get More Features…" FontSize="12" Click="OnClipGetMore" />
-                    </StackPanel>
-                </Border>
+                <Grid x:Name="ClipLockNote" Grid.Row="1" Grid.ColumnSpan="2" ColumnSpacing="6" Visibility="Collapsed" Margin="2,0,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xE72E;" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <TextBlock Grid.Column="1" FontSize="11.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="Phone copies need Wireless debugging" />
+                    <HyperlinkButton Grid.Column="2" Content="Learn more" FontSize="11.5" Padding="4,1" Click="OnClipGetMore" />
+                </Grid>
                 <TextBox x:Name="SearchBox" PlaceholderText="Search history" TextChanged="OnSearch" />
                 <ComboBox x:Name="FilterBox" Grid.Column="1" SelectedIndex="0" SelectionChanged="OnFilter" MinWidth="104">
                     <x:String>All</x:String>
