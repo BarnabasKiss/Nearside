@@ -189,8 +189,7 @@ class MainActivity : Activity() {
             action = "Allow" to { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) })
         // An update a computer sent that hasn't been installed yet (refused, or not now).
         PhoneUpdate.ready(this)?.let { _ ->
-            row("Update ready", false, "", "A newer Nearside from your computer is waiting to be installed.",
-                action = "Install" to { PhoneUpdate.install(this) })
+            row("Update ready", false, "", PhoneUpdate.HELP, action = "Install" to { PhoneUpdate.install(this) })
         }
         // A computer on the simple setup places calls through the app, which needs asking here
         // (Wireless debugging places them through the helper, without it).
@@ -265,7 +264,7 @@ class MainActivity : Activity() {
         val paired = DirectKeys.paired(this).values
         checklist.removeAllViews()
         row("Paired", paired.isNotEmpty(), "With ${paired.joinToString()}.", "Scan the code your $computer shows to pair.")
-        if (PhoneUpdate.ready(this) != null) row("Update ready", false, "", "A newer Nearside from your $computer is waiting to be installed.",
+        if (PhoneUpdate.ready(this) != null) row("Update ready", false, "", PhoneUpdate.HELP,
             action = "Install" to { PhoneUpdate.install(this) })
         row("Notifications", NotificationMirror.instance != null,
             "Your notifications, calls and what's playing show on your $computer.", "Allow notification access so they can.",

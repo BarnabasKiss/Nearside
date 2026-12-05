@@ -39,6 +39,11 @@ object PhoneUpdate {
         return install(context)
     }
 
+    /** What the app's "Update ready" row says: the update, and how to get past Android's block. */
+    const val HELP = "A newer Nearside from your computer is waiting. If Android blocks it: in the Play Store, tap your " +
+        "profile picture, Play Protect, then the gear, and turn off Scan apps with Play Protect for this install " +
+        "(with Advanced Protection on, pause it first). Turn them back on afterwards."
+
     /** The kept update's version, while it's newer than the one installed; null otherwise. */
     fun ready(context: Context): Long? = pending(context).takeIf { it.exists() }?.let { version(context, it) }
         ?: run { pending(context).delete(); null }
@@ -114,7 +119,7 @@ object PhoneUpdate {
                     val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE).orEmpty()
                     dev.nearside.Trace.note("update: not installed ($status): $message")
                     val text = if (status == PackageInstaller.STATUS_FAILURE_BLOCKED)
-                        "Android blocked it: Advanced Protection allows apps only from an app store. Pause it in Settings, then tap Install in Nearside."
+                        "Play Protect or Advanced Protection blocked it. Open Nearside to see how to install it."
                     else "Android didn't install it. Open Nearside to try again."
                     notify(context, "Nearside couldn't update", text, app)
                 }

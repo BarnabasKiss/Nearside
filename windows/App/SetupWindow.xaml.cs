@@ -53,7 +53,7 @@ public sealed partial class SetupWindow : Window
 
         BuildPathPage();
         SimpleSteps.Children.Add(Blocks.Instruction(1, "Open your phone's **Camera** and point it at this code. Tap the link that appears."));
-        SimpleSteps.Children.Add(Blocks.Instruction(2, "If you don't have the Nearside app yet, the page has it: download and install it, then come back to the page."));
+        SimpleSteps.Children.Add(Blocks.Instruction(2, "If you don't have the Nearside app yet, the page has it: download and install it, then come back to the page. If Android blocks the install, the page says what to do."));
         SimpleSteps.Children.Add(Blocks.Instruction(3, "Tap **Open Nearside**, then **Pair**."));
         SimpleSteps.Children.Add(new TextBlock { Text = "Keep your phone on the same Wi-Fi as this PC.", FontSize = 12, Foreground = Blocks.Secondary });
 

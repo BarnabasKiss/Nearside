@@ -88,7 +88,7 @@ struct SimplePairingView: View {
         HStack(alignment: .top, spacing: 24) {
             VStack(alignment: .leading, spacing: 14) {
                 Instruction(number: 1, text: "Open your phone's **Camera** and point it at this code. Tap the link that appears.")
-                Instruction(number: 2, text: "If you don't have the Nearside app yet, the page has it: download and install it, then come back to the page.")
+                Instruction(number: 2, text: "If you don't have the Nearside app yet, the page has it: download and install it, then come back to the page. If Android blocks the install, the page says what to do.")
                 Instruction(number: 3, text: "Tap **Open Nearside**, then **Pair**.")
                 Label("Keep your phone on the same Wi-Fi as this Mac.", systemImage: "wifi")
                     .font(.footnote).foregroundStyle(.secondary)

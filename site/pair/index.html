@@ -27,6 +27,10 @@
   .go.quiet { background: transparent; color: var(--accent-text); border: 1px solid var(--line); }
   .go:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
   .note { font-size: 15px; margin-top: 22px; }
+  .blocked { margin-top: 14px; color: var(--soft); }
+  .blocked summary { cursor: pointer; font-weight: 600; color: var(--accent-text); padding: 6px 0; }
+  .blocked summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; border-radius: 4px; }
+  .blocked p, .blocked ol { margin: 8px 0 0; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -50,11 +54,22 @@
       <h2>1. Get the Nearside app</h2>
       <p>Skip this if it's already on your phone.</p>
       <ol>
-        <li>Download it below. Your phone may say the file can be harmful: it's Nearside's own signed app, so choose Download anyway.</li>
+        <li>Download it below. Your browser may warn about the file: it's Nearside's own signed app, so choose Download anyway.</li>
         <li>Open it, and if asked, allow your browser to install apps.</li>
         <li>Come back to this page.</li>
       </ol>
       <a class="go quiet" href="https://github.com/ramiejleh/Nearside/releases/latest/download/Nearside-phone.apk">Download the Nearside app</a>
+      <details class="blocked">
+        <summary>If Android blocks the install</summary>
+        <p>Android's Play Protect stops apps from outside an app store that read notifications and texts, which Nearside needs to show them on your computer. To install it anyway, pause the scan for this one install:</p>
+        <ol>
+          <li>Open the Play Store, tap your profile picture, then <strong>Play Protect</strong>.</li>
+          <li>Tap the gear and turn off <strong>Scan apps with Play Protect</strong>.</li>
+          <li>Install Nearside, then turn the scan back on.</li>
+        </ol>
+        <p>With Advanced Protection on (Settings, Security and privacy), pause it the same way first.</p>
+        <p>Nearside is open source and signed by its developer; the release page lists the file's checksum. Rather not change these settings? The full setup on your computer installs the app for you through Wireless debugging.</p>
+      </details>
     </div>
 
     <div class="step">
