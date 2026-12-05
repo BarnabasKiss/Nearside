@@ -30,6 +30,7 @@ public partial class App : Application
         queue = DispatcherQueue.GetForCurrentThread();
         panel = new PanelWindow();
         panel.SetupRequested += OpenSetup;
+        panel.SetupPageRequested += OpenSetupAt;
         panel.SettingsRequested += OpenSettings;
         panel.PhoneRequested += OpenLauncher;
         panel.MessagesRequested += OpenMessages;
@@ -198,6 +199,13 @@ public partial class App : Application
         setup.ShowCentered();
     }
 
+    /// Moving between the setups: the setup window at that page.
+    private void OpenSetupAt(string page)
+    {
+        OpenSetup();
+        setup!.ShowFrom(page);
+    }
+
     private LauncherWindow? launcher;
     private MessagesWindow? messages;
 
@@ -253,6 +261,7 @@ public partial class App : Application
         {
             settings = new SettingsWindow();
             settings.SetupRequested += OpenSetup;
+            settings.SetupPageRequested += OpenSetupAt;
             settings.Closed += (_, _) => settings = null;
         }
         settings.ShowCentered();

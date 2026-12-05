@@ -24,7 +24,9 @@ enum Commands {
         case "qrStart": engine.startQRPairing()
         case "qrStop": engine.stopQRPairing()
         case "directPairStart": engine.startDirectPairing()
-        case "directPairStop": if engine.state == .needsSetup { engine.cancelDirectPairing() }
+        case "directPairStop": if engine.directPairing != nil { engine.cancelDirectPairing() }
+        case "useWirelessDebugging": engine.useWirelessDebugging()
+        case "useSimpleSetup": engine.useSimpleSetup()
         case "resetSetup": engine.resetSetup()
         case "useHere": engine.useHere()
         case "retryNow": engine.retryNow()

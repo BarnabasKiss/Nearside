@@ -71,6 +71,9 @@ enum Snapshot {
         if let qr = engine.qrPairing { s["qrPayload"] = qr.payload }
         if let offer = engine.directPairing { s["directPairLink"] = offer.link }
         s["connectionMode"] = engine.connectionMode.rawValue
+        // What this connection can't do (the simple setup), shown locked with a way to get it.
+        s["locked"] = FeatureID.allCases.filter { !engine.isAvailable($0) }.map(\.rawValue)
+        s["hasDirectPairing"] = engine.hasDirectPairing
         if let hidden = engine.clipboardToastHidden { s["clipboardToastHidden"] = hidden }
         if let status = engine.phoneStatus {
             var p: [String: Any] = ["battery": status.battery, "charging": status.charging, "wifi": status.wifi]

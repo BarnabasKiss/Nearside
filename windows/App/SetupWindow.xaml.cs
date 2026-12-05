@@ -89,10 +89,19 @@ public sealed partial class SetupWindow : Window
         if (Enum.TryParse<Page>(name, ignoreCase: true, out var p)) Show(p);
     }
 
+    /// Opens at a page when moving between the setups: "phone" (Get more features) or "simplePair".
+    public void ShowFrom(string name)
+    {
+        if (!Enum.TryParse<Page>(name, ignoreCase: true, out var p)) return;
+        simple = p == Page.SimplePair;
+        Show(p);
+    }
+
     private void OnChanged(Snapshot s)
     {
         // Pairing ends with the phone connecting: move on by itself.
-        if (page is Page.Pair or Page.SimplePair && s.Connected && !s.IsPairing) Show(Page.Choices);
+        // (The simple pairing only once this PC uses it: switching from Wireless debugging, it's connected already.)
+        if ((page == Page.Pair || page == Page.SimplePair && s.ConnectionMode == "direct") && s.Connected && !s.IsPairing) Show(Page.Choices);
         else Render(s);
     }
 

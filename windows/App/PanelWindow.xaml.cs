@@ -20,6 +20,8 @@ public sealed partial class PanelWindow : Window
     private const int WidthDips = 400, HeightDips = 560;
 
     public event Action? SetupRequested;
+    /// Moving to Wireless debugging from a locked feature: the setup window at "phone".
+    public event Action<string>? SetupPageRequested;
     public event Action? SettingsRequested;
     public event Action? PhoneRequested;
     public event Action? MessagesRequested;
@@ -169,6 +171,11 @@ public sealed partial class PanelWindow : Window
         var connectedOnly = s.Connected ? Visibility.Visible : Visibility.Collapsed;
         SendFilesButton.Visibility = PhoneButton.Visibility = FilesButton.Visibility = connectedOnly;
         MessagesButton.Visibility = s.Connected && s.Settings.TextMessages ? Visibility.Visible : Visibility.Collapsed;
+        // Not in the simple setup: a lock, and a click says why.
+        PhoneIcon.Glyph = s.Locked.Contains("phoneApps") ? "\uE72E" : "\uED35";
+        FilesIcon.Glyph = s.Locked.Contains("files") ? "\uE72E" : "\uE8B7";
+        ToolTipService.SetToolTip(PhoneButton, s.Locked.Contains("phoneApps") ? "Needs Wireless debugging" : "Open a phone app on this PC");
+        ToolTipService.SetToolTip(FilesButton, s.Locked.Contains("files") ? "Needs Wireless debugging" : "Your phone's Download and Documents folders");
         var row = new FrameworkElement[] { PhoneButton, MessagesButton, FilesButton, SendFilesButton, SettingsButton }
             .Where(b => b.Visibility == Visibility.Visible).ToList();
         for (var i = 0; i < row.Count; i++)
@@ -495,16 +502,36 @@ public sealed partial class PanelWindow : Window
         MessagesRequested?.Invoke();
     }
 
-    private void OnFiles(object sender, RoutedEventArgs e)
+    private async void OnFiles(object sender, RoutedEventArgs e)
     {
+        if (EngineHost.Current.Locked.Contains("files")) { await ExplainLocked("Browsing the phone's files"); return; }
         HidePanel();
         FilesRequested?.Invoke();
     }
 
-    private void OnPhone(object sender, RoutedEventArgs e)
+    private async void OnPhone(object sender, RoutedEventArgs e)
     {
+        if (EngineHost.Current.Locked.Contains("phoneApps")) { await ExplainLocked("Phone apps in windows"); return; }
         HidePanel();
         PhoneRequested?.Invoke();
+    }
+
+    /// A feature the simple setup doesn't have: what it needs, and the way to get it.
+    private async Task ExplainLocked(string feature)
+    {
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Content.XamlRoot,
+            Title = $"{feature} needs Wireless debugging",
+            Content = new TextBlock { Text = LockedFeatures.Explanation, TextWrapping = TextWrapping.Wrap },
+            PrimaryButtonText = "Get More Features…",
+            CloseButtonText = "Not Now",
+            DefaultButton = ContentDialogButton.Primary,
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        EngineHost.Command("useWirelessDebugging");
+        HidePanel();
+        SetupPageRequested?.Invoke("phone");
     }
 
     private async void OnReinstall(object sender, RoutedEventArgs e)

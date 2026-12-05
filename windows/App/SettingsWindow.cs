@@ -131,6 +131,11 @@ public sealed class SettingsWindow : Window
 
     /// The user asked to set up a phone again (after forgetting this one).
     public event Action? SetupRequested;
+    /// Moving between the setups: the setup window at "phone" (Get more features) or "simplePair".
+    public event Action<string>? SetupPageRequested;
+    /// Shown only where this connection has them (not in the simple setup).
+    private readonly StackPanel phoneAppsSection = new() { Spacing = 8 }, phoneFilesSection = new() { Spacing = 8 }, cameraSection = new() { Spacing = 8 };
+    private Border? simpleRow, fullRow;
 
     public SettingsWindow()
     {
@@ -250,17 +255,20 @@ public sealed class SettingsWindow : Window
         page.Children.Add(Header("Screenshots"));
         page.Children.Add(screenshots);
         page.Children.Add(screenshotsToPhone);
-        page.Children.Add(Header("Phone apps"));
-        page.Children.Add(Row("Ask for Windows Hello", "Phone apps work while your phone is locked, so this PC asks before showing them.", hello));
-        page.Children.Add(Row("Open the launcher", "From anywhere: Ctrl+Alt+N.", new TextBlock()));
-        page.Children.Add(startMenu);
-        page.Children.Add(enterSends);
-        page.Children.Add(qualityRow);
-        page.Children.Add(Row("Frame rate", "Above 60, scrolling is smoother on a fast screen; it needs good Wi-Fi and Android 14 or later. For windows opened from now on.", frameRate));
-        page.Children.Add(Header("Files on your phone"));
-        page.Children.Add(fileDragsRow);
-        page.Children.Add(Header("Phone camera"));
-        page.Children.Add(Row("Camera", "Apps on this PC can use your phone as a webcam: choose \u201CNearside Camera\u201D. The back camera is the better one; this takes effect the next time an app starts it.", cameraSide));
+        phoneAppsSection.Children.Add(Header("Phone apps"));
+        phoneAppsSection.Children.Add(Row("Ask for Windows Hello", "Phone apps work while your phone is locked, so this PC asks before showing them.", hello));
+        phoneAppsSection.Children.Add(Row("Open the launcher", "From anywhere: Ctrl+Alt+N.", new TextBlock()));
+        phoneAppsSection.Children.Add(startMenu);
+        phoneAppsSection.Children.Add(enterSends);
+        phoneAppsSection.Children.Add(qualityRow);
+        phoneAppsSection.Children.Add(Row("Frame rate", "Above 60, scrolling is smoother on a fast screen; it needs good Wi-Fi and Android 14 or later. For windows opened from now on.", frameRate));
+        page.Children.Add(phoneAppsSection);
+        phoneFilesSection.Children.Add(Header("Files on your phone"));
+        phoneFilesSection.Children.Add(fileDragsRow);
+        page.Children.Add(phoneFilesSection);
+        cameraSection.Children.Add(Header("Phone camera"));
+        cameraSection.Children.Add(Row("Camera", "Apps on this PC can use your phone as a webcam: choose \u201CNearside Camera\u201D. The back camera is the better one; this takes effect the next time an app starts it.", cameraSide));
+        page.Children.Add(cameraSection);
         page.Children.Add(Header("Clipboard"));
         page.Children.Add(Row("Keep in history", "Older items are removed as new ones arrive.", historyLimit));
         page.Children.Add(arrival);
@@ -268,6 +276,34 @@ public sealed class SettingsWindow : Window
         page.Children.Add(Header("Phone"));
         page.Children.Add(Row("Paired with", null, pairedWith));
         page.Children.Add(Row("Phone app", null, appLinked));
+        var getMore = new Button { Content = "Get More Features…" };
+        getMore.Click += (_, _) =>
+        {
+            EngineHost.Command("useWirelessDebugging");
+            Close();
+            SetupPageRequested?.Invoke("phone");
+        };
+        simpleRow = Row("Simple setup", LockedFeatures.Explanation, getMore);
+        page.Children.Add(simpleRow);
+        var useSimple = new Button { Content = "Use Simple Setup…" };
+        useSimple.Click += async (_, _) =>
+        {
+            var dialog = new ContentDialog
+            {
+                XamlRoot = Content.XamlRoot,
+                Title = "Use fewer features, without Wireless debugging?",
+                Content = "The simple setup works without developer options, but leaves out phone apps in windows, call sound on this PC, the phone's files and the webcam."
+                    + (EngineHost.Current.HasDirectPairing ? "" : " Your phone scans a code to pair for it."),
+                PrimaryButtonText = "Switch",
+                CloseButtonText = "Cancel",
+            };
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+            if (EngineHost.Current.HasDirectPairing) { EngineHost.Command("useSimpleSetup"); return; }
+            Close();
+            SetupPageRequested?.Invoke("simplePair");
+        };
+        fullRow = Row("Full setup, with Wireless debugging", "Every feature. The simple setup works without developer options, with fewer.", useSimple);
+        page.Children.Add(fullRow);
         page.Children.Add(battery);
         page.Children.Add(sharedPhone);
         alsoConnectedRow = Row("Also connected", null, alsoConnected);
@@ -326,6 +362,12 @@ public sealed class SettingsWindow : Window
         toast.Visibility = s.Connected && s.ClipboardToastHidden != null ? Visibility.Visible : Visibility.Collapsed;
         toast.IsOn = s.ClipboardToastHidden ?? false;
         pairedWith.Text = s.NeedsSetup ? "Nothing yet" : s.PhoneName;
+        var simple = s.ConnectionMode == "direct";
+        if (simpleRow != null) simpleRow.Visibility = !s.NeedsSetup && simple ? Visibility.Visible : Visibility.Collapsed;
+        if (fullRow != null) fullRow.Visibility = !s.NeedsSetup && !simple ? Visibility.Visible : Visibility.Collapsed;
+        phoneAppsSection.Visibility = s.Locked.Contains("phoneApps") ? Visibility.Collapsed : Visibility.Visible;
+        phoneFilesSection.Visibility = s.Locked.Contains("files") ? Visibility.Collapsed : Visibility.Visible;
+        cameraSection.Visibility = s.Locked.Contains("webcam") ? Visibility.Collapsed : Visibility.Visible;
         appLinked.Text = !s.Connected ? "Not connected" : s.AppLinked ? "Linked" : "Not linked";
         forget.IsEnabled = !s.NeedsSetup;
         // Kept on the phone: the same switch shows on every computer paired with it.
@@ -363,4 +405,10 @@ public sealed class SettingsWindow : Window
             Child = grid,
         };
     }
+}
+
+/// What the simple setup leaves out, said the same way wherever it's offered.
+internal static class LockedFeatures
+{
+    public const string Explanation = "The simple setup connects to the Nearside app only. With Wireless debugging, Nearside also opens phone apps in windows here, plays calls through this PC, shows the phone's files and uses its camera as a webcam. Setup takes about two minutes, and your phone stays paired.";
 }

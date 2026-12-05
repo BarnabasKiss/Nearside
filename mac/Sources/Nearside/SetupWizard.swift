@@ -86,7 +86,8 @@ struct SetupWizard: View {
         .onDisappear { permissions.stopWatching() }
         // Pairing ends with the phone connecting: move on by itself.
         .onChange(of: engine.state) { _, state in
-            if (page == .pair || page == .simplePair) && state == .connected { page = .choices }
+            // (The simple pairing only once this Mac uses it: switching from Wireless debugging, it's connected already.)
+            if (page == .pair || page == .simplePair && engine.connectionMode == .direct) && state == .connected { page = .choices }
         }
     }
 

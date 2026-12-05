@@ -39,6 +39,10 @@ public sealed record Snapshot
     public string? DirectPairLink { get; init; }
     /// "wirelessDebugging" (every feature) or "direct" (the simple setup).
     public string ConnectionMode { get; init; } = "wirelessDebugging";
+    /// Features this connection can't do (FeatureID raw values): the simple setup's locked ones.
+    public List<string> Locked { get; init; } = [];
+    /// Paired for the simple setup already: switching to it needs no new code.
+    public bool HasDirectPairing { get; init; }
     public bool? ClipboardToastHidden { get; init; }
     public PhoneStatus? PhoneStatus { get; init; }
     /// What's playing on the phone, while Now playing is on.
