@@ -22,6 +22,9 @@ public final class PhoneNotifications: NSObject, SystemNotifications, UNUserNoti
 
     /// What clicking a phone notification does: "phone" (open it there) or "mac" (in a window).
     nonisolated static let clickKey = "PhoneApps.notificationClick"
+    /// False in the simple setup: no phone-app windows, so no "Open on Mac", and a click opens
+    /// the notification on the phone. Set by the app when the connection changes.
+    nonisolated(unsafe) public static var openOnMacAvailable = true
     nonisolated private static let openOnMac = "mac"
 
     private static let plainCategory = "phone-notification"
@@ -42,15 +45,16 @@ public final class PhoneNotifications: NSObject, SystemNotifications, UNUserNoti
         // Titles come from phone apps, so hash an unambiguous encoding rather than joining
         // strings: no title can make two different button sets share a category.
         let encoded = (try? JSONSerialization.data(withJSONObject: actions.map { [$0.isReply ? "R" : "B", $0.title] })) ?? Data()
-        let id = actions.isEmpty ? Self.plainCategory
-            : "phone:" + SHA256.hash(data: encoded).map { String(format: "%02x", $0) }.joined()
+        let onMac = Self.openOnMacAvailable
+        let id = actions.isEmpty && onMac ? Self.plainCategory
+            : "phone:" + SHA256.hash(data: encoded).map { String(format: "%02x", $0) }.joined() + (onMac ? "" : ":simple")
         if categories[id] == nil {
             let buttons: [UNNotificationAction] = actions.enumerated().map { index, action in
                 action.isReply
                     ? UNTextInputNotificationAction(identifier: "a\(index)", title: action.title, options: [],
                                                     textInputButtonTitle: "Send", textInputPlaceholder: "Reply…")
                     : UNNotificationAction(identifier: "a\(index)", title: action.title, options: [])
-            } + [UNNotificationAction(identifier: Self.openOnMac, title: "Open on Mac", options: [.foreground])]
+            } + (onMac ? [UNNotificationAction(identifier: Self.openOnMac, title: "Open on Mac", options: [.foreground])] : [])
             // customDismissAction makes macOS tell us when the user closes a notification.
             categories[id] = UNNotificationCategory(identifier: id, actions: buttons, intentIdentifiers: [],
                                                     options: [.customDismissAction])
@@ -211,7 +215,7 @@ public final class PhoneNotifications: NSObject, SystemNotifications, UNUserNoti
         let info = response.notification.request.content.userInfo
         let pkg = info["pkg"] as? String ?? "", app = info["app"] as? String ?? ""
         Self.log.notice("notification response: \(action, privacy: .public)")
-        let clickOpensOnMac = UserDefaults.standard.string(forKey: Self.clickKey) != "phone" // unset: on the Mac
+        let clickOpensOnMac = Self.openOnMacAvailable && UserDefaults.standard.string(forKey: Self.clickKey) != "phone" // unset: on the Mac
         if action == UNNotificationDismissActionIdentifier {
             await dismissed(key)
         } else if action == Self.openOnMac || (action == UNNotificationDefaultActionIdentifier && clickOpensOnMac && !pkg.isEmpty) {

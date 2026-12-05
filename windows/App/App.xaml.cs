@@ -30,6 +30,7 @@ public partial class App : Application
         queue = DispatcherQueue.GetForCurrentThread();
         panel = new PanelWindow();
         panel.SetupRequested += OpenSetup;
+        LockedPrompt.Show = feature => panel?.ShowLocked(feature, tray!);
         panel.SetupPageRequested += OpenSetupAt;
         panel.SettingsRequested += OpenSettings;
         panel.PhoneRequested += OpenLauncher;
@@ -246,6 +247,7 @@ public partial class App : Application
     private void OpenLauncher()
     {
         if (!EngineHost.Current.Connected) return;
+        if (!AppSettings.PhoneAppsAvailable) { LockedPrompt.Show?.Invoke("Phone apps in windows"); return; }
         if (launcher == null)
         {
             launcher = new LauncherWindow();
@@ -325,6 +327,7 @@ public partial class App : Application
             return;
         }
         Log.Info("link: a phone app"); // which one stays out of the log
+        if (EngineHost.Current.Connected && !AppSettings.PhoneAppsAvailable) { LockedPrompt.Show?.Invoke("Phone apps in windows"); return; }
         if (EngineHost.Current.Connected && EngineHost.Current.AppLinked)
         {
             EngineHost.Command("openPackage", new { package });

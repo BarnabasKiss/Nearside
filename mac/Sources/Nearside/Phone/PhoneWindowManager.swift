@@ -89,11 +89,19 @@ final class PhoneWindowManager {
     }
 
     func showLauncher() {
-        guard engine.state == .connected else { return }
+        guard engine.state == .connected, available() else { return }
         launcher.show()
     }
 
+    /// Phone-app windows need Wireless debugging: in the simple setup, every way in says so.
+    private func available() -> Bool {
+        if engine.isAvailable(.phoneApps) { return true }
+        LockedPrompt.show("Phone apps in windows")
+        return false
+    }
+
     func open(_ app: PhoneApp) {
+        guard available() else { return }
         // One window per app: a second open brings the existing one forward.
         if let existing = windows.first(where: { $0.app.package == app.package }) {
             Task { if await auth.authenticate(opening: false) { unlockWindows(); existing.show() } }
@@ -126,6 +134,7 @@ final class PhoneWindowManager {
     /// A phone notification's "Open on Mac": in its app's window (opening one if needed), where
     /// the notification opens as tapping it on the phone would.
     func openNotification(key: String, package: String, label: String) {
+        guard available() else { return }
         if let existing = windows.first(where: { $0.app.package == package }) {
             Task {
                 guard await auth.authenticate(opening: false) else { return }
@@ -211,6 +220,7 @@ final class PhoneWindowManager {
     /// From a launcher: only an app the phone has (a link can't open anything else). Just after
     /// launch the list may still be loading: then once more when it's in.
     func open(package: String, retry: Bool = true) {
+        guard available() else { return }
         if let app = library.app(package: package) { return open(app) }
         guard retry else { return NSLog("Nearside: no phone app \(package)") }
         library.refresh()
@@ -218,6 +228,7 @@ final class PhoneWindowManager {
     }
 
     func open(id: String) {
+        guard available() else { return }
         if let app = library.app(id: id) { return open(app) }
         let parts = id.split(separator: "/", maxSplits: 1).map(String.init)
         guard parts.count == 2 else { return }

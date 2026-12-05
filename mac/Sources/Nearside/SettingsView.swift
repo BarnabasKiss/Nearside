@@ -115,12 +115,21 @@ struct SettingsView: View {
 
                 Section("Notifications") {
                     NotificationAppsRow(engine: engine) { showingApps = true }
-                    Picker(selection: $notificationClick) {
-                        Text("On your phone").tag("phone")
-                        Text("On this Mac").tag("mac")
-                    } label: {
-                        Text("Clicking a notification opens it")
-                        Text("Either way, “Open on Mac” in a notification’s options opens it in a window here.")
+                    if engine.isAvailable(.phoneApps) {
+                        Picker(selection: $notificationClick) {
+                            Text("On your phone").tag("phone")
+                            Text("On this Mac").tag("mac")
+                        } label: {
+                            Text("Clicking a notification opens it")
+                            Text("Either way, “Open on Mac” in a notification’s options opens it in a window here.")
+                        }
+                    } else {
+                        LabeledContent {
+                            Button("Get More Features…", action: getMoreFeatures).buttonStyle(SecondaryButtonStyle())
+                        } label: {
+                            Label("Clicking a notification opens it on your phone", systemImage: "lock.fill")
+                            Text("Opening it here, in a window, needs Wireless debugging.")
+                        }
                     }
                 }
                 .disabled(!engine.mirrorNotifications)
@@ -338,7 +347,9 @@ struct SettingsView: View {
                             Text("Notify when the battery is low")
                             Text("Once, at \(PhoneStatus.LowBatteryAlert.threshold)%, unless it's charging.")
                         }
-                        if engine.state != .needsSetup {
+                        if engine.state != .needsSetup, engine.connectionMode == .direct {
+                            LabeledContent("Several computers", value: "Every computer paired this way can use the phone at once.")
+                        } else if engine.state != .needsSetup {
                             // Kept on the phone: the same switch shows on every computer paired with it.
                             Toggle(isOn: Binding(get: { engine.sharedPhone ?? false }, set: { engine.setSharedPhone($0) })) {
                                 Text("Use this phone on several computers at once (experimental)")

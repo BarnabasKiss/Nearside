@@ -191,7 +191,7 @@ internal sealed class Notifications
             }
             // "Open on PC": the app in a window here, at this notification (room permitting: 5 buttons).
             var package = e.GetProperty("package").GetString() ?? "";
-            if (index < 5 && package.Length > 0)
+            if (index < 5 && package.Length > 0 && AppSettings.PhoneAppsAvailable)
             {
                 builder.AddButton(new AppNotificationButton("Open on PC").AddArgument("key", Arg(key)).AddArgument("here", "1")
                     .AddArgument("package", Arg(package)).AddArgument("app", Arg(app)));
@@ -318,7 +318,7 @@ internal sealed class Notifications
             input.TryGetValue("reply", out var text);
             EngineHost.Command("notifAction", new { key, i = index, text });
         }
-        else if (AppSettings.NotificationClickOpensHere && args.GetValueOrDefault("package") is { Length: > 0 } package)
+        else if (AppSettings.ClickOpensHere && args.GetValueOrDefault("package") is { Length: > 0 } package)
         {
             EngineHost.Command("notifOpenHere", new { key, package, app = args.GetValueOrDefault("app") });
         }

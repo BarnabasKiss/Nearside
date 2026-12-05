@@ -256,6 +256,8 @@ public sealed partial class PanelWindow : Window
         var onClipboard = clipsOn && (!notesOn || tab == "clipboard");
         NotificationsHost.Visibility = notesOn && !onClipboard ? Visibility.Visible : Visibility.Collapsed;
         SearchRow.Visibility = HistoryList.Visibility = HistoryFooter.Visibility = onClipboard ? Visibility.Visible : Visibility.Collapsed;
+        var simple = s.ConnectionMode == "direct";
+        ClipLockNote.Visibility = simple ? Visibility.Visible : Visibility.Collapsed;
         if (!notesOn && !clipsOn)
         {
             EmptyHistory.Visibility = Visibility.Visible;
@@ -282,6 +284,7 @@ public sealed partial class PanelWindow : Window
         EmptyHistory.Visibility = shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         EmptyTitle.Text = filtering ? "Nothing matches" : "Nothing copied yet";
         EmptyText.Text = filtering ? "Try other words, or show everything."
+            : simple ? $"Copy text on this PC and it shows up here, and on your {phone}'s clipboard."
             : $"Copy text on this PC or on your {phone} and it shows up here, ready on both.";
         var count = s.History.Count;
         FooterText.Text = count == 0 ? "" : $"{Items(count)}  ·  Click to copy to both devices";
@@ -524,6 +527,21 @@ public sealed partial class PanelWindow : Window
         if (EngineHost.Current.Locked.Contains("phoneApps")) { await ExplainLocked("Phone apps in windows"); return; }
         HidePanel();
         PhoneRequested?.Invoke();
+    }
+
+    private void OnClipGetMore(object sender, RoutedEventArgs e)
+    {
+        EngineHost.Command("useWirelessDebugging");
+        HidePanel();
+        SetupPageRequested?.Invoke("phone");
+    }
+
+    /// From outside the panel (a shortcut, a link, a notification): the panel opens to say it.
+    public async void ShowLocked(string feature, TrayIcon tray)
+    {
+        ShowNearTray(tray);
+        await Task.Delay(150); // shown before its dialog
+        await ExplainLocked(feature);
     }
 
     /// A feature the simple setup doesn't have: what it needs, and the way to get it.

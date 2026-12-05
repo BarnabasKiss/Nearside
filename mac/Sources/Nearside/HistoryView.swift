@@ -51,8 +51,26 @@ struct HistoryView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
 
+            // The simple setup can't pick up what's copied on the phone: say so, and how to get it.
+            if !engine.hasShell {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "lock.fill").font(.system(size: 11)).foregroundStyle(.secondary).padding(.top, 2)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Copies here reach your phone. From the phone, share text to Nearside; picking up what you copy there needs Wireless debugging.")
+                            .font(.system(size: 11.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        Button("Get More Features…") { LockedPrompt.getMoreFeatures() }
+                            .controlSize(.small).buttonStyle(SecondaryButtonStyle())
+                    }
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .padding(.horizontal, 12)
+                .padding(.bottom, 8)
+            }
+
             if items.isEmpty {
-                EmptyHistory(isFiltering: !query.isEmpty || filter != .all, phoneName: engine.phoneName)
+                EmptyHistory(isFiltering: !query.isEmpty || filter != .all, phoneName: engine.phoneName, simple: !engine.hasShell)
             } else {
                 // Re-render every 30 s so relative times ("2m") stay fresh.
                 TimelineView(.periodic(from: .now, by: 30)) { context in
@@ -275,6 +293,7 @@ struct SourceBadge: View {
 struct EmptyHistory: View {
     let isFiltering: Bool
     let phoneName: String
+    var simple = false
 
     var body: some View {
         VStack(spacing: 10) {
@@ -285,6 +304,7 @@ struct EmptyHistory: View {
             Text(isFiltering ? "No matches" : "Nothing copied yet")
                 .font(.headline)
             Text(isFiltering ? "Try a different search or filter."
+                             : simple ? "Copy something on this Mac and it appears here, and on your \(phoneName)'s clipboard."
                              : "Copy something on your \(phoneName) or this Mac and it appears here, on both clipboards.")
                 .font(.callout)
                 .foregroundStyle(.secondary)

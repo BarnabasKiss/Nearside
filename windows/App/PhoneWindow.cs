@@ -77,6 +77,8 @@ public sealed class PhoneWindow : Window
     /// Opens one after Windows Hello, if asked for (see AuthGate).
     public static async Task<PhoneWindow?> OpenAsync(string? package = null, string? activity = null, string? label = null, string? notification = null)
     {
+        // The simple setup has no phone-app windows: every way in says so, with the way to get them.
+        if (!AppSettings.PhoneAppsAvailable) { LockedPrompt.Show?.Invoke("Phone apps in windows"); return null; }
         var owner = Open.Values.FirstOrDefault();
         var ownerHandle = owner != null ? owner.hwnd : 0;
         if (!await AuthGate.AuthenticateAsync(ownerHandle, opening: true)) return null;

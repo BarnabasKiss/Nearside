@@ -46,9 +46,15 @@ public final class SyncEngine {
         public var needsSetup: Bool { self == .notTrusted }
 
         /// What the panel says while looking for the phone: a title and what to do.
-        /// `computer` is "Mac" or "PC".
-        public func advice(phone: String, computer: String) -> (title: String, detail: String) {
+        /// `computer` is "Mac" or "PC"; `simple`: the setup without Wireless debugging.
+        public func advice(phone: String, computer: String, simple: Bool = false) -> (title: String, detail: String) {
             switch self {
+            case .notFound where simple:
+                ("Looking for \(phone)…",
+                 "Keep it nearby on the same Wi-Fi as this \(computer). If it's been a while, open Nearside on the phone once: Android can pause apps it thinks aren't used.")
+            case .offline where simple:
+                ("Looking for \(phone)…",
+                 "This \(computer) isn't on a network. Connect it to the same Wi-Fi as the phone.")
             case .notFound:
                 ("Looking for \(phone)…",
                  "Keep it nearby on the same Wi-Fi as this \(computer), with Wireless debugging on, or plug it in. Android can turn Wireless debugging off when the phone changes Wi-Fi.")
@@ -365,7 +371,11 @@ public final class SyncEngine {
     /// How this computer reaches the phone: through Wireless debugging (every feature), or
     /// straight to the Nearside app (fewer features, no developer options).
     public enum ConnectionMode: String, Sendable { case wirelessDebugging, direct }
-    public private(set) var connectionMode: ConnectionMode = .wirelessDebugging
+    public private(set) var connectionMode: ConnectionMode = .wirelessDebugging {
+        didSet { if connectionMode != oldValue { onConnectionModeChanged?(connectionMode) } }
+    }
+    /// The connection mode changed (the apps adjust what they offer, such as "Open on Mac").
+    public var onConnectionModeChanged: ((ConnectionMode) -> Void)?
 
     /// The phone's key for the direct link (pinned when pairing), as hex.
     @ObservationIgnored private var directPhoneKey: Data? {

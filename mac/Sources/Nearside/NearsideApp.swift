@@ -400,6 +400,15 @@ final class StatusItemController: NSObject {
             Webcam.shared?.phoneStopped()
         }
         engine.onShareFailed = { [weak self] pkg, accepts in self?.phoneApps.shareFailed(package: pkg, accepts: accepts) }
+        // What the simple setup can't do: no "Open on Mac" on notifications, and every locked
+        // feature's way to the full setup.
+        PhoneNotifications.openOnMacAvailable = engine.connectionMode != .direct
+        engine.onConnectionModeChanged = { PhoneNotifications.openOnMacAvailable = $0 != .direct }
+        LockedPrompt.getMoreFeatures = { [weak self] in
+            self?.popover.performClose(nil)
+            self?.engine.useWirelessDebugging()
+            self?.setupWindow.show(from: .phone)
+        }
         engine.onOpenNotificationOnMac = { [weak self] key, pkg, app in
             self?.phoneApps.openNotification(key: key, package: pkg, label: app)
         }

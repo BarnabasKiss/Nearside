@@ -56,7 +56,7 @@ enum Snapshot {
         if let inUseOn = engine.inUseOn { s["inUseOn"] = inUseOn }
         if engine.state == .searching {
             let problem = engine.searchProblem ?? .notFound
-            let advice = problem.advice(phone: engine.phoneName, computer: "PC")
+            let advice = problem.advice(phone: engine.phoneName, computer: "PC", simple: engine.connectionMode == .direct)
             s["away"] = ["problem": problem.rawValue, "needsSetup": problem.needsSetup,
                          "title": advice.title, "detail": advice.detail, "trying": engine.isTrying]
         }

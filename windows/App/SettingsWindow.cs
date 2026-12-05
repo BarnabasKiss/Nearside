@@ -135,7 +135,7 @@ public sealed class SettingsWindow : Window
     public event Action<string>? SetupPageRequested;
     /// Locked in the simple setup: shown with "Needs Wireless debugging" and their controls off.
     private readonly LockableSection phoneAppsSection, phoneFilesSection, cameraSection;
-    private Border? simpleRow, fullRow;
+    private Border? simpleRow, fullRow, clickRow, clickLockedRow, simpleSharingRow;
 
     public SettingsWindow()
     {
@@ -251,7 +251,12 @@ public sealed class SettingsWindow : Window
         });
         page.Children.Add(Header("Notifications"));
         page.Children.Add(notificationApps.Entry);
-        page.Children.Add(Row("Clicking a notification opens it", "Either way, “Open on PC” in a notification opens it in a window here.", notificationClick));
+        clickRow = Row("Clicking a notification opens it", "Either way, “Open on PC” in a notification opens it in a window here.", notificationClick);
+        page.Children.Add(clickRow);
+        var clickMore = new Button { Content = "Get More Features…" };
+        clickMore.Click += (_, _) => GetMoreFeatures();
+        clickLockedRow = Row("Clicking a notification opens it on your phone", "Opening it here, in a window, needs Wireless debugging.", clickMore);
+        page.Children.Add(clickLockedRow);
         page.Children.Add(Header("Calls"));
         page.Children.Add(ring);
         page.Children.Add(Header("Now playing"));
@@ -302,6 +307,8 @@ public sealed class SettingsWindow : Window
         page.Children.Add(fullRow);
         page.Children.Add(battery);
         page.Children.Add(sharedPhone);
+        simpleSharingRow = Row("Several computers", "Every computer paired this way can use the phone at once.", new TextBlock());
+        page.Children.Add(simpleSharingRow);
         alsoConnectedRow = Row("Also connected", null, alsoConnected);
         page.Children.Add(alsoConnectedRow);
         page.Children.Add(Row("Use another phone, or pair again", null, forget));
@@ -373,7 +380,11 @@ public sealed class SettingsWindow : Window
         // Kept on the phone: the same switch shows on every computer paired with it.
         sharedPhone.IsOn = s.SharedPhone ?? false;
         sharedPhone.CanChange = s.Connected && s.SharedPhone != null;
-        sharedPhone.Visibility = s.NeedsSetup ? Visibility.Collapsed : Visibility.Visible;
+        sharedPhone.Visibility = s.NeedsSetup || s.ConnectionMode == "direct" ? Visibility.Collapsed : Visibility.Visible;
+        if (simpleSharingRow != null) simpleSharingRow.Visibility = !s.NeedsSetup && s.ConnectionMode == "direct" ? Visibility.Visible : Visibility.Collapsed;
+        var phoneApps = !s.Locked.Contains("phoneApps");
+        if (clickRow != null) clickRow.Visibility = phoneApps ? Visibility.Visible : Visibility.Collapsed;
+        if (clickLockedRow != null) clickLockedRow.Visibility = phoneApps ? Visibility.Collapsed : Visibility.Visible;
         alsoConnected.Text = string.Join(", ", s.OtherComputers);
         if (alsoConnectedRow != null)
             alsoConnectedRow.Visibility = s.SharedPhone == true && s.OtherComputers.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -448,4 +459,11 @@ public sealed class SettingsWindow : Window
 internal static class LockedFeatures
 {
     public const string Explanation = "The simple setup connects to the Nearside app only. With Wireless debugging, Nearside also opens phone apps in windows here, plays calls through this PC, shows the phone's files and uses its camera as a webcam. Setup takes about two minutes, and your phone stays paired.";
+}
+
+/// A feature the simple setup doesn't have, reached from outside the panel: set by the app to
+/// open the panel and say what it needs, with the way to the full setup.
+internal static class LockedPrompt
+{
+    public static Action<string>? Show;
 }

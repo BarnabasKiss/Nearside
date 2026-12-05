@@ -281,11 +281,27 @@
 
             <Grid x:Name="NotificationsHost" Grid.Row="4" Grid.RowSpan="3" />
 
-            <Grid x:Name="SearchRow" Grid.Row="4" Padding="12,10,12,6" ColumnSpacing="8">
+            <Grid x:Name="SearchRow" Grid.Row="4" Padding="12,10,12,6" ColumnSpacing="8" RowSpacing="8">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <!-- The simple setup can't pick up what's copied on the phone: says so, and how to get it. -->
+                <Border x:Name="ClipLockNote" Grid.Row="1" Grid.ColumnSpan="2" Padding="10" CornerRadius="6" Visibility="Collapsed"
+                        Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                    <StackPanel Spacing="6">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon Glyph="&#xE72E;" FontSize="11" VerticalAlignment="Top" Margin="0,2,0,0" />
+                            <TextBlock FontSize="11.5" TextWrapping="Wrap" MaxWidth="320" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       Text="Copies here reach your phone. From the phone, share text to Nearside; picking up what you copy there needs Wireless debugging." />
+                        </StackPanel>
+                        <Button Content="Get More Features…" FontSize="12" Click="OnClipGetMore" />
+                    </StackPanel>
+                </Border>
                 <TextBox x:Name="SearchBox" PlaceholderText="Search history" TextChanged="OnSearch" />
                 <ComboBox x:Name="FilterBox" Grid.Column="1" SelectedIndex="0" SelectionChanged="OnFilter" MinWidth="104">
                     <x:String>All</x:String>

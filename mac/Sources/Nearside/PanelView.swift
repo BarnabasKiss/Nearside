@@ -168,6 +168,24 @@ struct LockedRow: View {
     }
 }
 
+/// A feature the simple setup doesn't have, reached from outside the panel (Spotlight, a launcher
+/// link, the shortcut, a notification): what it needs, and the way to the full setup.
+@MainActor
+enum LockedPrompt {
+    /// Moves to Wireless debugging and opens its setup (set by the menu-bar controller).
+    static var getMoreFeatures: () -> Void = {}
+
+    static func show(_ feature: String) {
+        NSApp.activate()
+        let alert = NSAlert()
+        alert.messageText = "\(feature) needs Wireless debugging"
+        alert.informativeText = LockedFeatures.explanation
+        alert.addButton(withTitle: "Get More Features…")
+        alert.addButton(withTitle: "Not Now")
+        if alert.runModal() == .alertFirstButtonReturn { getMoreFeatures() }
+    }
+}
+
 /// What the simple setup leaves out, said the same way wherever it's offered.
 enum LockedFeatures {
     static let explanation = "The simple setup connects to the Nearside app only. With Wireless debugging, Nearside also opens phone apps in windows here, plays calls through this Mac, shows the phone's files and uses its camera as a webcam. Setup takes about two minutes, and your phone stays paired."
@@ -477,7 +495,7 @@ private struct PanelNotifications: View {
                         ForEach(engine.phoneNotifications) { note in
                             NotificationCard(note: note, icon: icon(note.package), engine: engine) {
                                 // As a click on the notification does: on the phone, or here (Settings).
-                                let here = UserDefaults.standard.string(forKey: "PhoneApps.notificationClick") != "phone"
+                                let here = engine.isAvailable(.phoneApps) && UserDefaults.standard.string(forKey: "PhoneApps.notificationClick") != "phone"
                                 engine.openPhoneNotification(note, here: here)
                             }
                             .transition(.asymmetric(insertion: .opacity, removal: .move(edge: .trailing).combined(with: .opacity)))
@@ -538,7 +556,7 @@ private struct PhoneAway: View {
                 Spacer()
             } else {
                 let problem = engine.searchProblem ?? .notFound
-                let advice = problem.advice(phone: engine.phoneName, computer: "Mac")
+                let advice = problem.advice(phone: engine.phoneName, computer: "Mac", simple: engine.connectionMode == .direct)
                 Text(advice.title).font(.system(size: 14, weight: .semibold)).multilineTextAlignment(.center)
                 Text(advice.detail)
                     .font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)

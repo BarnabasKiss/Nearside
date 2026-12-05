@@ -26,6 +26,13 @@ internal static class AppSettings
         set => Set("NotificationClick", value ? "pc" : "phone");
     }
 
+    /// Phone-app windows work on this connection (not in the simple setup): "Open on PC", and a
+    /// click opening a notification here, need them.
+    public static bool PhoneAppsAvailable => !Engine.EngineHost.Current.Locked.Contains("phoneApps");
+
+    /// A click opens the notification here: the setting, where this connection can.
+    public static bool ClickOpensHere => NotificationClickOpensHere && PhoneAppsAvailable;
+
     /// Which phone files drag out of the Files window: "safe" (the default), "documents" or
     /// "all". A dragged copy has no Mark of the Web; saving from the menu keeps it.
     public static string FileDrags
