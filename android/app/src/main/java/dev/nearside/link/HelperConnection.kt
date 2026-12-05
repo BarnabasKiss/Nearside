@@ -75,7 +75,10 @@ object HelperConnection {
         } catch (_: RemoteException) {
             false
         }
-        return viaHelper || dev.nearside.direct.DirectServer.send(msg)
+        // Both: computers on Wireless debugging and on the simple setup can share a phone. A reply
+        // ("to") names one computer; the other side finds no such computer and drops it.
+        val direct = dev.nearside.direct.DirectServer.send(JSONObject(msg.toString()))
+        return viaHelper || direct
     }
 
     private fun handle(msg: JSONObject) {
