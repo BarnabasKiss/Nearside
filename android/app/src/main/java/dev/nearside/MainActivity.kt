@@ -20,6 +20,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.Manifest
+import android.os.Build
 import android.content.pm.PackageManager
 import dev.nearside.direct.DirectKeys
 import dev.nearside.link.HelperConnection
@@ -180,11 +181,12 @@ class MainActivity : Activity() {
             action = "Allow" to { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) })
         permissionRow("Messages", listOf(Manifest.permission.READ_SMS, Manifest.permission.SEND_SMS, Manifest.permission.READ_CONTACTS),
             "Read and send texts from your $computer.", "Allow SMS and contacts to text from your $computer.")
-        permissionRow("Photos", listOf(Manifest.permission.READ_MEDIA_IMAGES),
+        // Photos need Android 13's photo permission (as with Wireless debugging; see PhotoFeed).
+        if (Build.VERSION.SDK_INT >= 33) permissionRow("Photos", listOf(Manifest.permission.READ_MEDIA_IMAGES),
             "Your photos and screenshots show on your $computer.", "Allow photos to see them on your $computer.")
         permissionRow("Calls", listOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.CALL_PHONE),
             "Call numbers from your $computer.", "Allow phone calls to call from your $computer.")
-        permissionRow("Alerts on this phone", listOf(Manifest.permission.POST_NOTIFICATIONS),
+        if (Build.VERSION.SDK_INT >= 33) permissionRow("Alerts on this phone", listOf(Manifest.permission.POST_NOTIFICATIONS),
             "Files from your $computer show here when they arrive.", "Allow notifications to hear when files arrive.")
         row("Runs in the background", battery,
             "Android won't pause Nearside.", "Android may pause Nearside, and your $computer loses touch with it.",
