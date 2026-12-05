@@ -91,3 +91,20 @@ final class FeatureRegistry {
     func appUnlinked() { for f in features { f.appUnlinked() } }
     func disconnected() { for f in features { f.disconnected() } }
 }
+
+/// A feature whose state still lives in the engine: its messages go to the engine's handler.
+/// (Each moves into a feature of its own over time.)
+@MainActor
+final class EngineFeature: Feature {
+    let featureID: FeatureID
+    let messageTypes: Set<String>
+    private let handler: ([String: Any]) -> Void
+
+    init(_ id: FeatureID, _ types: Set<String>, _ handler: @escaping ([String: Any]) -> Void) {
+        featureID = id
+        messageTypes = types
+        self.handler = handler
+    }
+
+    func receive(_ message: [String: Any]) { handler(message) }
+}

@@ -153,13 +153,13 @@ public final class SyncEngine {
     public private(set) var clipboardToastHidden: Bool?
 
     /// The phone's battery, signal and network while connected; nil until its app reports them.
-    public private(set) var phoneStatus: PhoneStatus?
+    public var phoneStatus: PhoneStatus? { statusFeature.status }
+    @ObservationIgnored private let statusFeature = PhoneStatusFeature()
 
     /// Notify once when the phone's battery runs low (see `PhoneStatus.LowBatteryAlert`).
     public var lowBatteryAlert: Bool {
         didSet { defaults.set(lowBatteryAlert, forKey: "lowBatteryAlert") }
     }
-    @ObservationIgnored private var lowBattery = PhoneStatus.LowBatteryAlert()
 
     /// The phone's current notifications, newest first (the phone window's notification panel).
     /// Filled while notifications are mirrored; emptied when the phone isn't connected.
@@ -481,7 +481,22 @@ public final class SyncEngine {
         pasteboard.start()
         checkAwaySoon() // not reached within a minute of starting: away
 
-        for feature: Feature in [photos, library, messages, calls, media, files] { registry.register(feature) }
+        for feature: Feature in [photos, library, messages, calls, media, files, statusFeature] { registry.register(feature) }
+        // Features whose state is still the engine's.
+        let engineFeatures: [(FeatureID, Set<String>)] = [
+            (.notifications, ["notif", "notif-active", "notif-removed"]),
+            (.clipboard, ["clip"]),
+            (.sharedText, ["shared-text"]),
+            (.transfers, ["file-ready", "share-failed"]),
+            (.phoneApps, ["display-ticket", "display-apps", "display-icons", "display-layouts", "apps-stop"]),
+        ]
+        for (id, types) in engineFeatures {
+            registry.register(EngineFeature(id, types) { [weak self] in self?.handleFeature($0) })
+        }
+        statusFeature.onLowBattery = { [weak self] status in
+            guard let self, lowBatteryAlert else { return }
+            notifications.showLocal(id: "low-battery", title: "\(phoneName) battery low", body: "\(status.battery)% left. Charge it soon.")
+        }
         registry.isEnabled = { [weak self] id in
             guard let self else { return false }
             switch id {
@@ -553,7 +568,6 @@ public final class SyncEngine {
             state = .searching
             searchingSince = Date()
             appLinked = false
-            phoneStatus = nil // sent again when the phone is back
             otherComputers = []
             phoneNotifications = [] // the phone sends them all again when it's back
             notifications.removeAll() // from this computer's list too (back, quietly, on reconnect)
@@ -821,41 +835,11 @@ public final class SyncEngine {
                 }
             }
             applySmsAccess()
-        case "file-ready":
-            receiveFile(message)
         case "app":
             appLinked = message["linked"] as? Bool ?? false
             if appLinked { sendNotificationFilter() }
             // Calls are kept while the app relinks: its catch-up ("notif-active") prunes ended ones.
-            if appLinked { registry.appLinked() } else { phoneStatus = nil; registry.appUnlinked() }
-        case "shared-text":
-            // Sent on purpose from the phone's share sheet: a link opens, other text is ready to
-            // paste (even with clipboard sync off).
-            guard state == .connected, !demoContent, let text = message["text"] as? String,
-                  !text.isEmpty, text.count <= 100_000 else { return }
-            if let url = SharedText.link(in: text) {
-                offerLink(url)
-                return
-            }
-            receivedClip = (text, Date()) // not sent back as a copy made here
-            pasteboard.write(text)
-            let item = history.add(text, source: .android)
-            unseenIDs.insert(item.id)
-            persist()
-            onArrival?(item)
-        case "phone-status":
-            guard let status = PhoneStatus(message: message) else { return }
-            phoneStatus = status
-            if lowBattery.update(status), lowBatteryAlert {
-                notifications.showLocal(id: "low-battery", title: "\(phoneName) battery low",
-                                        body: "\(status.battery)% left. Charge it soon.")
-            }
-        case "display-ticket", "display-apps", "display-icons", "display-layouts":
-            if let req = message["req"] as? Int, let waiting = displayRequests.removeValue(forKey: req) {
-                waiting.resume(returning: HelperReply(message))
-            }
-        case "apps-stop":
-            onPhoneAppsStop?()
+            if appLinked { registry.appLinked() } else { registry.appUnlinked() }
         case "shared":
             sharedPhone = message["on"] as? Bool ?? false
             sharingLog.notice("the phone is \(sharedPhone == true ? "shared now" : "no longer shared")")
@@ -872,8 +856,39 @@ public final class SyncEngine {
             link.passive = true
             link.disconnect()
             onPhoneAppsStop?()
+        default:
+            break
+        }
+    }
+
+    /// The messages of the features whose state is still the engine's (see `EngineFeature`).
+    private func handleFeature(_ message: [String: Any]) {
+        switch message["t"] as? String {
+        case "file-ready":
+            receiveFile(message)
         case "share-failed":
             if let pkg = message["pkg"] as? String { onShareFailed?(pkg, message["accepts"] as? Bool ?? false) }
+        case "shared-text":
+            // Sent on purpose from the phone's share sheet: a link opens, other text is ready to
+            // paste (even with clipboard sync off).
+            guard state == .connected, !demoContent, let text = message["text"] as? String,
+                  !text.isEmpty, text.count <= 100_000 else { return }
+            if let url = SharedText.link(in: text) {
+                offerLink(url)
+                return
+            }
+            receivedClip = (text, Date()) // not sent back as a copy made here
+            pasteboard.write(text)
+            let item = history.add(text, source: .android)
+            unseenIDs.insert(item.id)
+            persist()
+            onArrival?(item)
+        case "display-ticket", "display-apps", "display-icons", "display-layouts":
+            if let req = message["req"] as? Int, let waiting = displayRequests.removeValue(forKey: req) {
+                waiting.resume(returning: HelperReply(message))
+            }
+        case "apps-stop":
+            onPhoneAppsStop?()
         case "clip":
             guard state == .connected, clipboardSync, !demoContent, let text = message["text"] as? String, !text.isEmpty else { return }
             // Already the newest here (the same clip again, as another computer echoes it): no new
