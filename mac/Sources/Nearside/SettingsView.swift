@@ -80,7 +80,8 @@ struct SettingsView: View {
                 Section {
                     Toggle(isOn: Binding(get: { engine.clipboardSync }, set: { engine.clipboardSync = $0 })) {
                         Label("Clipboard", systemImage: "doc.on.clipboard")
-                        Text("Copy on one device, paste on the other, with a history in the panel.")
+                        Text(engine.hasShell ? "Copy on one device, paste on the other, with a history in the panel."
+                             : "Copy here, paste on your phone. From the phone, share text to Nearside; picking up what you copy there needs Wireless debugging.")
                     }
                     Toggle(isOn: Binding(get: { engine.mirrorNotifications }, set: { engine.mirrorNotifications = $0 })) {
                         Label("Notifications", systemImage: "bell")
@@ -140,8 +141,9 @@ struct SettingsView: View {
                     .disabled(!engine.mediaControls)
                 }
 
-                if engine.isAvailable(.phoneApps) {
                 Section("Phone apps") {
+                if !engine.isAvailable(.phoneApps) { LockedRow(action: getMoreFeatures) }
+                Group {
                     Picker(selection: Binding(get: { phoneAppsAuth }, set: { mode in
                         Task { @MainActor in
                             if await PhoneWindowManager.shared?.changeAuthMode(to: mode) == true { phoneAppsAuth = mode }
@@ -237,6 +239,7 @@ struct SettingsView: View {
                         Text("From anywhere. Use ⌘ or ⌃ with a key.")
                     }
                 }
+                .disabled(!engine.isAvailable(.phoneApps))
                 }
 
                 Section {
@@ -247,14 +250,16 @@ struct SettingsView: View {
                     Text("What macOS lets Nearside do. If something stops working, check here first.")
                 }
 
-                if let webcam = Webcam.shared, engine.isAvailable(.webcam) {
+                if let webcam = Webcam.shared {
                     Section("Phone camera") {
+                        if !engine.isAvailable(.webcam) { LockedRow(action: getMoreFeatures) }
                         Toggle(isOn: Binding(get: { webcam.enabled }, set: { webcam.enabled = $0 })) {
                             Text("Use your phone as a webcam")
                             Text(webcam.status.isEmpty
                                  ? "“Nearside Camera” in FaceTime, Zoom and browsers. The phone's camera is on only while an app uses it."
                                  : webcam.status)
                         }
+                        .disabled(!engine.isAvailable(.webcam))
                         Picker(selection: $webcamFront) {
                             Text("Back").tag(false)
                             Text("Front").tag(true)
@@ -262,7 +267,7 @@ struct SettingsView: View {
                             Text("Camera")
                             Text("The back camera is the better one. Takes effect the next time an app starts it.")
                         }
-                        .disabled(!webcam.enabled)
+                        .disabled(!webcam.enabled || !engine.isAvailable(.webcam))
                     }
                 }
 
@@ -313,13 +318,15 @@ struct SettingsView: View {
                     }
                 }
 
-                if engine.state == .connected, engine.clipboardToastHidden != nil {
+                if engine.state == .connected, engine.clipboardToastHidden != nil || !engine.hasShell {
                     Section("On the phone") {
+                        if !engine.hasShell { LockedRow(action: getMoreFeatures) }
                         Toggle(isOn: Binding(get: { engine.clipboardToastHidden ?? false },
                                              set: { engine.setClipboardToastHidden($0) })) {
                             Text("Hide \u{201C}pasted from your clipboard\u{201D} on the phone")
                             Text("Android's own phone-wide switch: with it off, you also won't see when other apps read your clipboard.")
                         }
+                        .disabled(!engine.hasShell)
                     }
                 }
 

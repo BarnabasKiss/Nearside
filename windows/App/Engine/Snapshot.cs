@@ -43,6 +43,8 @@ public sealed record Snapshot
     public List<string> Locked { get; init; } = [];
     /// Paired for the simple setup already: switching to it needs no new code.
     public bool HasDirectPairing { get; init; }
+    /// Every feature, and whether the simple setup has it: setup's lists.
+    public List<SetupFeatureItem> SetupFeatures { get; init; } = [];
     public bool? ClipboardToastHidden { get; init; }
     public PhoneStatus? PhoneStatus { get; init; }
     /// What's playing on the phone, while Now playing is on.
@@ -82,6 +84,8 @@ public sealed record SetupStep(int Id, string Title, string Status, string? Mess
 public sealed record AwayView(string Problem, bool NeedsSetup, string Title, string Detail, bool Trying);
 
 public sealed record PhoneStatus(int Battery, bool Charging, bool Wifi, int? Signal, string? Network);
+
+public sealed record SetupFeatureItem(string Name, bool Simple);
 
 /// Position and duration in seconds (duration 0: unknown). The cover's bytes: Native.MediaArt, read
 /// again when ArtId changes.

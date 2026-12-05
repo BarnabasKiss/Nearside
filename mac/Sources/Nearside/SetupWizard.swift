@@ -221,8 +221,15 @@ struct SetupWizard: View {
                    text: "Start Nearside when you log in, so syncing is always on.",
                    isOn: Binding(get: { SMAppService.mainApp.status == .enabled },
                                  set: { on in _ = try? on ? SMAppService.mainApp.register() : SMAppService.mainApp.unregister() }))
-            ClipboardToastChoice(engine: engine)
+            ClipboardToastChoice(engine: engine, getMoreFeatures: getMoreFeatures)
         }
+    }
+
+    /// From a locked choice: on to the Wireless debugging steps, the phone staying paired.
+    private func getMoreFeatures() {
+        engine.useWirelessDebugging()
+        simple = false
+        page = .phone
     }
 
     private var done: some View {
@@ -306,14 +313,16 @@ struct SetupWizard: View {
 /// The explicit, informed choice about Android's clipboard toast (it's phone-wide).
 private struct ClipboardToastChoice: View {
     let engine: SyncEngine
+    let getMoreFeatures: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Choice(title: "Hide \u{201C}pasted from your clipboard\u{201D} messages",
+                   locked: !engine.hasShell, unlock: getMoreFeatures,
                    text: "Android shows \u{201C}Shell pasted from your clipboard\u{201D} each time Nearside picks up something you copied. This is Android's own switch (Settings → Privacy → Show clipboard access) and it applies to every app: with it off, you also won't see when other apps read your clipboard.",
                    isOn: Binding(get: { engine.clipboardToastHidden ?? false },
                                  set: { engine.setClipboardToastHidden($0) }))
-                .disabled(engine.clipboardToastHidden == nil)
+                .disabled(engine.hasShell && engine.clipboardToastHidden == nil)
         }
     }
 }
@@ -341,18 +350,33 @@ private struct Feature: View {
 
 private struct Choice: View {
     let title: String
+    /// Not in the simple setup: shown with a lock and the way to the full setup.
+    var locked = false
+    var unlock: () -> Void = {}
     let text: String
     @Binding var isOn: Bool
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.system(size: 13.5, weight: .semibold))
+                Label {
+                    Text(title)
+                } icon: {
+                    if locked { Image(systemName: "lock.fill").foregroundStyle(.secondary) }
+                }
+                .font(.system(size: 13.5, weight: .semibold))
                 Text(text).font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                if locked {
+                    HStack(spacing: 10) {
+                        Text("Needs Wireless debugging.").font(.callout.weight(.medium))
+                        Button("Get More Features…", action: unlock).buttonStyle(SecondaryButtonStyle())
+                    }
+                    .padding(.top, 4)
+                }
             }
             Spacer(minLength: 8)
-            Toggle("", isOn: $isOn).toggleStyle(.switch).labelsHidden().tint(.green)
+            Toggle("", isOn: $isOn).toggleStyle(.switch).labelsHidden().tint(.green).disabled(locked)
         }
         .padding(14)
         .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 12, style: .continuous))

@@ -406,6 +406,10 @@ public final class SyncEngine {
         id.requires.isSubset(of: channel.capabilities)
     }
 
+    /// Whether this connection runs the shell helper (Wireless debugging): settings that act
+    /// through it (Android's own clipboard-access messages, say) are locked without it.
+    public var hasShell: Bool { channel.capabilities.contains(.shell) }
+
     /// Paired for the simple setup already: moving back to it needs no new code.
     public var hasDirectPairing: Bool { directPhoneKey != nil }
 

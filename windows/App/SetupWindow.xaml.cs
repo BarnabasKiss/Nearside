@@ -61,6 +61,12 @@ public sealed partial class SetupWindow : Window
         TextsChoice.Toggled += on => EngineHost.Command("set", new { key = "textMessages", value = on });
         LoginChoice.Toggled += on => Startup.IsOn = on;
         ToastChoice.Toggled += on => EngineHost.Command("setClipboardToastHidden", new { hidden = on });
+        ToastChoice.UnlockRequested += () =>
+        {
+            // On to the Wireless debugging steps; the phone stays paired.
+            EngineHost.Command("useWirelessDebugging");
+            ShowFrom("phone");
+        };
 
         AppWindow.Closing += (_, _) =>
         {
@@ -179,6 +185,7 @@ public sealed partial class SetupWindow : Window
             TextsChoice.IsOn = s.Settings.TextMessages;
             ToastChoice.IsOn = s.ClipboardToastHidden ?? false;
             ToastChoice.CanChange = s.ClipboardToastHidden != null; // known once the phone has said
+            ToastChoice.Locked = s.ConnectionMode == "direct"; // the shell's (Wireless debugging)
         }
         if (page != Page.Pair) return;
 
@@ -287,26 +294,30 @@ public sealed partial class SetupWindow : Window
         if (i > 0) Show(pages[i - 1]);
     }
 
-    /// Two choices: Wireless debugging (recommended, with why it's safe), or the simple setup
-    /// for people who'd rather not turn on developer options, with what it leaves out.
+    /// Two choices side by side: Wireless debugging (recommended) or the simple setup, each with
+    /// every feature, checked or crossed out, so what the simple one leaves out is plain.
     private void BuildPathPage()
     {
         fullOption = PathOption("Full setup", "Recommended",
-            "Every feature, including your phone's apps in windows on this PC, calls through this PC's speakers and microphone, and your phone's clipboard as you copy.",
-            ["It uses Android's Wireless debugging, which only accepts computers you pair, one by one.",
-             "Everything stays between your phone and this PC, encrypted, on your Wi-Fi.",
-             "Turn it off any time in your phone's settings."], false);
+            "Uses Wireless debugging. Safe and secure, with a few more steps to set up.", false);
         simpleOption = PathOption("Simple setup", null,
-            "No developer options: install the Nearside app on your phone and scan a code.",
-            ["Notifications, texts, calls and phone status.",
-             "Not included: phone apps in windows, call audio on this PC, the phone's clipboard as you copy.",
-             "You can move to the full setup later, from Settings."], true);
-        PathPage.Children.Add(fullOption);
-        PathPage.Children.Add(simpleOption);
+            "Just the Nearside app, paired with a code. Quick to set up, with fewer features.", true);
+        var row = new Grid { ColumnSpacing = 12 };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        Grid.SetColumn(simpleOption, 1);
+        row.Children.Add(fullOption);
+        row.Children.Add(simpleOption);
+        PathPage.Children.Add(row);
+        PathPage.Children.Add(new TextBlock
+        {
+            Text = "Wireless debugging only accepts computers you pair, and everything stays encrypted on your Wi-Fi. You can switch setups later in Settings.",
+            FontSize = 12, Foreground = Blocks.Secondary, TextWrapping = TextWrapping.Wrap,
+        });
         MarkPath();
     }
 
-    private Border PathOption(string title, string? badge, string text, string[] points, bool isSimple)
+    private Border PathOption(string title, string? badge, string text, bool isSimple)
     {
         var heading = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         heading.Children.Add(new TextBlock { Text = title, FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
@@ -323,20 +334,21 @@ public sealed partial class SetupWindow : Window
         var body = new StackPanel { Spacing = 6 };
         body.Children.Add(heading);
         body.Children.Add(new TextBlock { Text = text, FontSize = 13, Foreground = Blocks.Secondary, TextWrapping = TextWrapping.Wrap });
-        foreach (var point in points)
-        {
-            body.Children.Add(new TextBlock { Text = "•  " + point, FontSize = 12, Foreground = Blocks.Secondary, TextWrapping = TextWrapping.Wrap });
-        }
+        var list = new StackPanel { Spacing = 4, Margin = new Thickness(0, 4, 0, 0) };
+        foreach (var feature in EngineHost.Current.SetupFeatures) list.Children.Add(FeatureLine(feature.Name, !isSimple || feature.Simple));
+        body.Children.Add(list);
         var card = new Border
         {
             Padding = new Thickness(16), CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1.5),
             Background = (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"], Child = body,
+            VerticalAlignment = VerticalAlignment.Stretch,
         };
         var button = new Button
         {
             Content = card, Padding = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Stretch, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
-            BorderThickness = new Thickness(0),
+            HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch,
+            VerticalContentAlignment = VerticalAlignment.Stretch,
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0),
         };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, title);
         button.Click += (_, _) =>
@@ -345,8 +357,36 @@ public sealed partial class SetupWindow : Window
             MarkPath();
             Show(page); // the dots follow the chosen path
         };
-        var holder = new Border { Child = button };
-        return holder;
+        return new Border { Child = button };
+    }
+
+    /// A feature in a setup's list: a green check, or a red cross and struck through.
+    private static FrameworkElement FeatureLine(string name, bool included)
+    {
+        var mark = new Grid { Width = 14, Height = 14, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0) };
+        mark.Children.Add(new Microsoft.UI.Xaml.Shapes.Ellipse
+        {
+            Fill = new SolidColorBrush(included ? Windows.UI.Color.FromArgb(255, 0x2E, 0xA0, 0x43) : Windows.UI.Color.FromArgb(255, 0xD1, 0x34, 0x38)),
+        });
+        mark.Children.Add(new FontIcon
+        {
+            Glyph = included ? "\uE73E" : "\uE711", FontSize = 8, Foreground = new SolidColorBrush(Microsoft.UI.Colors.White),
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+        });
+        var label = new TextBlock
+        {
+            Text = name, FontSize = 12, TextWrapping = TextWrapping.Wrap,
+            Foreground = included ? (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"] : Blocks.Secondary,
+            TextDecorations = included ? Windows.UI.Text.TextDecorations.None : Windows.UI.Text.TextDecorations.Strikethrough,
+        };
+        var line = new Grid { ColumnSpacing = 7 };
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        Grid.SetColumn(label, 1);
+        line.Children.Add(mark);
+        line.Children.Add(label);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(line, included ? name : $"{name}, not included");
+        return line;
     }
 
     private void MarkPath()

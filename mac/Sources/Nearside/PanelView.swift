@@ -154,6 +154,20 @@ struct PanelView: View {
     }
 }
 
+/// A setting the simple setup doesn't have: says so, with the way to get it.
+struct LockedRow: View {
+    let action: () -> Void
+
+    var body: some View {
+        LabeledContent {
+            Button("Get More Features…", action: action).buttonStyle(SecondaryButtonStyle())
+        } label: {
+            Label("Needs Wireless debugging", systemImage: "lock.fill")
+            Text("Not in the simple setup. The full setup adds it in about two minutes; your phone stays paired.")
+        }
+    }
+}
+
 /// What the simple setup leaves out, said the same way wherever it's offered.
 enum LockedFeatures {
     static let explanation = "The simple setup connects to the Nearside app only. With Wireless debugging, Nearside also opens phone apps in windows here, plays calls through this Mac, shows the phone's files and uses its camera as a webcam. Setup takes about two minutes, and your phone stays paired."

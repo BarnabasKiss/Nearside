@@ -159,6 +159,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let page: SetupWizard.Page = switch env["NEARSIDE_TEST_SETUP_PAGE"] {
         case "welcome": .welcome
         case "phone": .phone
+        case "path": .path
         default: .permissions
         }
         let dark = env["NEARSIDE_TEST_DARK"] == "1"
