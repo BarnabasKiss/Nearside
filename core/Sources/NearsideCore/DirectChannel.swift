@@ -42,7 +42,7 @@ final class DirectChannel: PhoneChannel {
     nonisolated private static func open(pinnedKey: Data, key: AdbKey) -> SecureLink? {
         let name = "nearside-" + pinnedKey.hex.prefix(16)
         for service in Discovery.browse(serviceType) where service.name == name {
-            guard let host = Native.address(service) else { continue }
+            guard let host = Native.ipv4(service.host) else { continue }
             if let link = try? SecureLink.connect(host: host, port: service.port, key: key, expectedPeerKey: pinnedKey) { return link }
         }
         return nil
@@ -295,7 +295,7 @@ public struct DirectPairingOffer: Sendable, Equatable {
     }
 
     private func tryPair(_ service: Discovery.Service, key: AdbKey) -> (phoneKey: Data, model: String)? {
-        guard let host = Native.address(service),
+        guard let host = Native.ipv4(service.host),
               let link = try? SecureLink.connect(host: host, port: service.port, key: key, expectedPeerKey: nil) else { return nil }
         defer { link.close() }
         let phone = link.peerKeySHA256

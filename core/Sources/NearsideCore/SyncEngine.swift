@@ -382,11 +382,12 @@ public final class SyncEngine {
     public func startDirectPairing() {
         guard directPairing == nil, let offer = DirectPairingOffer.make(computerName: Platforms.current.computerName) else { return }
         directPairing = offer
+        setupLog.notice("showing a pairing code for the simple setup")
         directPairingTask = Task {
             let paired = await Task.detached { offer.complete(within: 600) }.value
             guard directPairing == offer else { return }
             directPairing = nil
-            guard let paired else { return }
+            guard let paired else { return setupLog.notice("no phone paired within ten minutes") }
             directPhoneKey = paired.phoneKey
             setPhoneName(paired.model)
             setupLog.notice("paired directly with \(paired.model)")

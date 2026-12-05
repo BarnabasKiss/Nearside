@@ -200,7 +200,10 @@ class DirectServer : Service() {
                 val fingerprint = DirectKeys.sha256Hex(peer.publicKey.encoded)
                 val input = DataInputStream(socket.inputStream.buffered())
                 val paired = DirectKeys.paired(context)
-                val name = paired[fingerprint] ?: pair(context, socket, input, fingerprint) ?: return socket.close()
+                val name = paired[fingerprint] ?: pair(context, socket, input, fingerprint) ?: run {
+                    Log.i(TAG, "direct: refused a computer that isn't paired (${fingerprint.take(8)})")
+                    return socket.close()
+                }
                 socket.soTimeout = 0
                 session = Session(socket, fingerprint, name)
                 start(context, session)
@@ -229,7 +232,10 @@ class DirectServer : Service() {
          */
         private fun pair(context: Context, socket: SSLSocket, input: DataInputStream, fingerprint: String): String? {
             val pending = PendingPairing.current ?: return null
-            if (pending.expired || pending.computerFingerprint != fingerprint) return null
+            if (pending.expired || pending.computerFingerprint != fingerprint) {
+                Log.i(TAG, "direct: pairing ${if (pending.expired) "expired" else "is for another computer"}")
+                return null
+            }
             val ask = read(input) ?: return null
             val phone = DirectKeys.fingerprint()
             val expected = DirectKeys.hmacHex(pending.secretHex, "nearside-pair-computer:$phone:$fingerprint")
