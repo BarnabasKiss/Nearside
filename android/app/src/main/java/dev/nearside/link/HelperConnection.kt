@@ -19,8 +19,9 @@ object HelperConnection {
 
     @Volatile var helper: IHelper? = null
         private set
-    @Volatile var macConnected = false
-        private set
+    /** A computer is connected: through the helper, or directly (DirectServer). */
+    val macConnected get() = helperMacConnected || dev.nearside.direct.DirectServer.hasComputers
+    @Volatile private var helperMacConnected = false
     @Volatile private var context: Context? = null
 
     internal val callback = object : IAppCallback.Stub() {
@@ -32,7 +33,7 @@ object HelperConnection {
 
         override fun onMacConnectionChanged(connected: Boolean) {
             if (Binder.getCallingUid() != SHELL_UID) return
-            macConnected = connected
+            helperMacConnected = connected
             val name = context?.let { dev.nearside.Desktop.name(it) } ?: "computer"
             Status.lastEvent = if (connected) "$name connected" else "$name disconnected"
             context?.let { registered; Features.computersChanged(it, connected) }
@@ -48,13 +49,13 @@ object HelperConnection {
             h.asBinder().linkToDeath({
                 if (helper === h) {
                     helper = null
-                    macConnected = false
+                    helperMacConnected = false
                     PhoneStatus.macConnectionChanged(appContext, false)
                     Status.lastEvent = "helper stopped"
                 }
             }, 0)
         }.onFailure { helper = null } // already dead
-        macConnected = runCatching { h.isMacConnected }.getOrDefault(false)
+        helperMacConnected = runCatching { h.isMacConnected }.getOrDefault(false)
         PhoneStatus.macConnectionChanged(appContext, macConnected)
     }
 
@@ -67,11 +68,14 @@ object HelperConnection {
         return send(msg)
     }
 
-    /** True when the message reached a connected Mac. */
-    fun send(msg: JSONObject): Boolean = try {
-        helper?.sendToMac(msg.toString()) == true
-    } catch (_: RemoteException) {
-        false
+    /** True when the message reached a connected computer: through the helper, or directly. */
+    fun send(msg: JSONObject): Boolean {
+        val viaHelper = try {
+            helper?.sendToMac(msg.toString()) == true
+        } catch (_: RemoteException) {
+            false
+        }
+        return viaHelper || dev.nearside.direct.DirectServer.send(msg)
     }
 
     private fun handle(msg: JSONObject) {

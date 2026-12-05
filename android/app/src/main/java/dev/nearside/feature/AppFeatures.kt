@@ -14,7 +14,10 @@ import org.json.JSONObject
 
 /** The phone app's features, registered once when the app's process starts. */
 object AppFeatures {
-    fun registerAll() = Features.register(Link, Notifications, Calls, Messages, Photos, Files, PhoneApps, Status)
+    /** Once per process, however many links ask. */
+    fun registerAll() = registered
+
+    private val registered by lazy { Features.register(Link, Notifications, Calls, Messages, Photos, Files, PhoneApps, Status) }
 
     private fun JSONObject.strings(name: String): List<String> =
         optJSONArray(name)?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()

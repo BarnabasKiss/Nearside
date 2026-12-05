@@ -357,8 +357,53 @@ public final class SyncEngine {
     private let apkURL: URL?
     private let defaults = UserDefaults.standard
     private let link = HelperLink()
-    /// The link to the phone: today the helper over adb.
-    private var channel: PhoneChannel { link }
+    /// The link to the phone app itself (the setup without Wireless debugging).
+    private let direct = DirectChannel()
+    /// The link to the phone: the helper over adb, or the app directly.
+    private var channel: PhoneChannel { connectionMode == .direct ? direct : link }
+
+    /// How this computer reaches the phone: through Wireless debugging (every feature), or
+    /// straight to the Nearside app (fewer features, no developer options).
+    public enum ConnectionMode: String, Sendable { case wirelessDebugging, direct }
+    public private(set) var connectionMode: ConnectionMode = .wirelessDebugging
+
+    /// The phone's key for the direct link (pinned when pairing), as hex.
+    @ObservationIgnored private var directPhoneKey: Data? {
+        get { defaults.string(forKey: "directPhoneKey").flatMap { Data(hex: $0) } }
+        set { defaults.set(newValue?.hex, forKey: "directPhoneKey"); saveSettingsNow() }
+    }
+
+    /// A pairing for the direct link in progress: its code (a link to show as a QR code).
+    public private(set) var directPairing: DirectPairingOffer?
+    @ObservationIgnored private var directPairingTask: Task<Void, Never>?
+
+    /// Shows a pairing code for the setup without Wireless debugging and waits (ten minutes at
+    /// most) for the phone that scans it. Paired, the computer connects to it from then on.
+    public func startDirectPairing() {
+        guard directPairing == nil, let offer = DirectPairingOffer.make(computerName: Platforms.current.computerName) else { return }
+        directPairing = offer
+        directPairingTask = Task {
+            let paired = await Task.detached { offer.complete(within: 600) }.value
+            guard directPairing == offer else { return }
+            directPairing = nil
+            guard let paired else { return }
+            directPhoneKey = paired.phoneKey
+            connectionMode = .direct
+            defaults.set(ConnectionMode.direct.rawValue, forKey: "connectionMode")
+            defaults.set(true, forKey: "setupComplete")
+            setPhoneName(paired.model)
+            saveSettingsNow()
+            state = .searching
+            searchingSince = Date()
+            setupLog.notice("paired directly with \(paired.model)")
+            tryAgainNow()
+        }
+    }
+
+    public func cancelDirectPairing() {
+        directPairingTask?.cancel()
+        directPairing = nil
+    }
     /// The features that own their messages (more move here over time).
     @ObservationIgnored let registry = FeatureRegistry()
     private let notifications = Platforms.current.makeNotifications()
@@ -466,9 +511,12 @@ public final class SyncEngine {
         mediaKeys = defaults.object(forKey: "mediaKeys") as? Bool ?? true
         // Set up = completed the pairing flow, which is the only place a phone (its serial and
         // its key) gets pinned. A setup from before key pinning has no key: it pairs once more.
-        let paired = defaults.bool(forKey: "setupComplete") && defaults.string(forKey: "phoneSerial") != nil
-            && Native.pinnedKey != nil
+        let mode = ConnectionMode(rawValue: defaults.string(forKey: "connectionMode") ?? "") ?? .wirelessDebugging
+        let paired = defaults.bool(forKey: "setupComplete") && (mode == .direct
+            ? defaults.string(forKey: "directPhoneKey") != nil
+            : defaults.string(forKey: "phoneSerial") != nil && Native.pinnedKey != nil)
         state = paired ? .searching : .needsSetup
+        connectionMode = mode
     }
 
     // MARK: Lifecycle
@@ -562,17 +610,9 @@ public final class SyncEngine {
         if screenshotsToMac { photos.setWatching("screenshots", true) }
         macScreenshots.onNew = { [weak self] url in self?.sendScreenshot(url) }
         macScreenshots.isOn = screenshotsToPhone
-        link.onDisconnect = { [weak self] in
-            guard let self, state == .connected else { return }
-            registry.disconnected()
-            state = .searching
-            searchingSince = Date()
-            appLinked = false
-            otherComputers = []
-            phoneNotifications = [] // the phone sends them all again when it's back
-            notifications.removeAll() // from this computer's list too (back, quietly, on reconnect)
-            snooze.forgetHeld() // and they're held again
-        }
+        direct.onMessage = { [weak self] message in self?.handle(message) }
+        direct.onDisconnect = { [weak self] in self?.connectionLost() }
+        link.onDisconnect = { [weak self] in self?.connectionLost() }
 
         // Keep the helper and tunnel alive: whenever we're idle, try to (re)establish them.
         let ticker = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
@@ -604,6 +644,20 @@ public final class SyncEngine {
         }
     }
 
+    /// The link to the phone ended (either kind).
+    private func connectionLost() {
+        guard state == .connected else { return }
+        registry.disconnected()
+
+        state = .searching
+        searchingSince = Date()
+        appLinked = false
+        otherComputers = []
+        phoneNotifications = [] // the phone sends them all again when it's back
+        notifications.removeAll() // from this computer's list too (back, quietly, on reconnect)
+        snooze.forgetHeld() // and they're held again
+    }
+
     /// Hardware serial of the one phone we work with; nothing else is ever connected to.
     private var pinnedSerial: String? {
         get { defaults.string(forKey: "phoneSerial") }
@@ -624,6 +678,16 @@ public final class SyncEngine {
             loggedConnection = connection
             connectionLog.notice(connection)
         }
+        // The setup without Wireless debugging: find the phone's app and connect, that's all.
+        if connectionMode == .direct {
+            guard state != .needsSetup, direct.isIdle, let key = directPhoneKey, Date() >= nextAttempt else { return }
+            registry.capabilities = direct.capabilities
+            nextAttempt = Date().addingTimeInterval(Self.retryDelay(afterFailures: failedAttempts, searchingFor: Date().timeIntervalSince(searchingSince)))
+            failedAttempts += 1
+            direct.connect(pinnedKey: key)
+            return
+        }
+        registry.capabilities = link.capabilities
         moveToUSBIfPluggedIn()
         // Only ever talk to the phone pinned during the user-run pairing flow; no discovery
         // of "whatever phone is around" (that would let a look-alike device be adopted).
@@ -813,6 +877,7 @@ public final class SyncEngine {
         switch message["t"] as? String {
         case "hello":
             registry.phoneSaidHello(message)
+            if connectionMode == .direct { failedAttempts = 0 }
             state = .connected
             inUseOn = nil // the phone is ours again
             sharedPhone = message["shared"] as? Bool ?? false
@@ -1347,6 +1412,10 @@ public final class SyncEngine {
         pinnedSerial = nil
         Native.pinnedKey = nil
         link.disconnect()
+        direct.disconnect()
+        directPhoneKey = nil
+        connectionMode = .wirelessDebugging
+        defaults.removeObject(forKey: "connectionMode")
         Task.detached { Native.disconnect() }
         setupSteps = []
         pairedPhone = nil

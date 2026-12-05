@@ -69,4 +69,7 @@ object Protocol {
         "notifications", "clipboard", "messages", "calls", "callAudio", "nowPlaying", "recentPhotos", "photoLibrary",
         "files", "transfers", "sharedText", "phoneStatus", "screenshots", "phoneApps", "webcam",
     )
+
+    /** What works over the direct link so far (the setup without Wireless debugging). */
+    val direct = listOf("notifications", "messages", "calls", "phoneStatus")
 }
