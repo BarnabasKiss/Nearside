@@ -388,21 +388,63 @@ public final class SyncEngine {
             directPairing = nil
             guard let paired else { return }
             directPhoneKey = paired.phoneKey
-            connectionMode = .direct
-            defaults.set(ConnectionMode.direct.rawValue, forKey: "connectionMode")
-            defaults.set(true, forKey: "setupComplete")
             setPhoneName(paired.model)
-            saveSettingsNow()
-            state = .searching
-            searchingSince = Date()
             setupLog.notice("paired directly with \(paired.model)")
-            tryAgainNow()
+            switchToDirect()
         }
     }
 
     public func cancelDirectPairing() {
         directPairingTask?.cancel()
         directPairing = nil
+    }
+
+    /// Whether a feature works over this connection: the simple setup has no shell, so no phone
+    /// apps, call audio, webcam or browsing files. (Off in Settings is separate.)
+    public func isAvailable(_ id: FeatureID) -> Bool {
+        id.requires.isSubset(of: channel.capabilities)
+    }
+
+    /// Paired for the simple setup already: moving back to it needs no new code.
+    public var hasDirectPairing: Bool { directPhoneKey != nil }
+
+    /// Moves from the simple setup to Wireless debugging ("Get more features"): setup runs again
+    /// from the Wireless debugging steps; the phone app is already there. The direct pairing is
+    /// kept, so moving back needs no new code.
+    public func useWirelessDebugging() {
+        guard connectionMode == .direct else { return }
+        direct.send(["t": "direct-stop"]) // the phone stops listening, unless another computer uses it
+        direct.disconnect()
+        connectionMode = .wirelessDebugging
+        defaults.set(ConnectionMode.wirelessDebugging.rawValue, forKey: "connectionMode")
+        defaults.set(false, forKey: "setupComplete")
+        saveSettingsNow()
+        setupSteps = []
+        state = .needsSetup
+        setupLog.notice("moving up to Wireless debugging")
+    }
+
+    /// Back to the simple setup with the phone paired for it before (`hasDirectPairing`);
+    /// otherwise pair with `startDirectPairing()`.
+    public func useSimpleSetup() {
+        guard connectionMode == .wirelessDebugging, directPhoneKey != nil else { return }
+        link.send(["t": "direct-start"]) // the phone starts listening again
+        switchToDirect()
+    }
+
+    private func switchToDirect() {
+        if connectionMode != .direct {
+            link.disconnect()
+            Task.detached { Native.disconnect() }
+        }
+        connectionMode = .direct
+        defaults.set(ConnectionMode.direct.rawValue, forKey: "connectionMode")
+        defaults.set(true, forKey: "setupComplete")
+        saveSettingsNow()
+        state = .searching
+        searchingSince = Date()
+        setupLog.notice("using the simple setup")
+        tryAgainNow()
     }
     /// The features that own their messages (more move here over time).
     @ObservationIgnored let registry = FeatureRegistry()
@@ -858,6 +900,7 @@ public final class SyncEngine {
         callAudio?.stop()
         callAudio = nil
         guard toMac else { return }
+        guard isAvailable(.callAudio) else { calls.audioEnded(); return } // the simple setup
         let session = CallAudioSession(token: Token.value) { [weak self] in await self?.displayTicket() }
         session.onEnded = { [weak self, weak session] in
             Task { @MainActor in

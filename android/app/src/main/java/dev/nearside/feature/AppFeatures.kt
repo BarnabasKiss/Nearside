@@ -7,6 +7,8 @@ import dev.nearside.NotificationMirror
 import dev.nearside.PhoneStatus
 import dev.nearside.PhotoFeed
 import dev.nearside.SmsBridge
+import dev.nearside.direct.DirectKeys
+import dev.nearside.direct.DirectServer
 import dev.nearside.link.HelperConnection
 import dev.nearside.phone.DroppedFiles
 import dev.nearside.phone.InUseNotification
@@ -26,11 +28,15 @@ object AppFeatures {
     /** The link itself: what kind of computer it is, and a health check of the whole path. */
     object Link : PhoneFeature {
         override val id = "link"
-        override val types = setOf("desktop", "ping")
+        override val types = setOf("desktop", "ping", "direct-start", "direct-stop")
         override fun handle(context: Context, msg: JSONObject) {
             when (msg.optString("t")) {
                 "desktop" -> Desktop.set(context, msg.optString("kind"))
                 "ping" -> HelperConnection.reply(msg, JSONObject().put("t", "pong").put("id", msg.opt("id")))
+                // A computer moving back to the simple setup (through the helper), or up to
+                // Wireless debugging (over the direct link): the pairings stay either way.
+                "direct-start" -> if (DirectKeys.paired(context).isNotEmpty()) DirectServer.start(context)
+                "direct-stop" -> if (DirectServer.sessions.none { it.id != msg.optString("from") }) DirectServer.stop(context)
             }
         }
     }

@@ -12,6 +12,12 @@ struct PanelView: View {
     let openApp: (String) -> Void
     var openPhotos: () -> Void = {}
     var openFiles: () -> Void = {}
+    /// Moves from the simple setup to Wireless debugging, and opens its setup.
+    var getMoreFeatures: () -> Void = {}
+    /// Pairs for the simple setup (moving down without a pairing for it yet).
+    var pairSimple: () -> Void = {}
+    /// A feature the simple setup doesn't have was clicked: what it is, for the explanation.
+    @State private var locked: String?
     /// Phone clips that were unseen when the panel opened; they keep their "New" tag while open.
     @State private var highlighted: Set<UUID> = []
     @State private var showingSettings = false
@@ -26,7 +32,8 @@ struct PanelView: View {
             header
             Divider()
             if showingSettings {
-                SettingsView(engine: engine, onDone: { showingSettings = false }, openSetup: openSetup)
+                SettingsView(engine: engine, onDone: { showingSettings = false }, openSetup: openSetup,
+                             getMoreFeatures: getMoreFeatures, pairSimple: pairSimple)
                     .transition(.move(edge: .trailing).combined(with: .opacity))
             } else {
                 Group {
@@ -112,13 +119,19 @@ struct PanelView: View {
                 let connected = engine.state == .connected
                 if connected {
                 HeaderButton(title: "Apps", symbol: "apps.iphone", enabled: connected && !showingSettings,
-                             help: "Open a phone app on your Mac", action: openApps)
+                             locked: !engine.isAvailable(.phoneApps),
+                             help: "Open a phone app on your Mac") {
+                    if engine.isAvailable(.phoneApps) { openApps() } else { locked = "Phone apps in windows" }
+                }
                 if engine.textMessages {
                     HeaderButton(title: "Messages", symbol: "message", enabled: !showingSettings,
                                  help: "Text messages", action: openMessages)
                 }
                 HeaderButton(title: "Files", symbol: "folder", enabled: !showingSettings,
-                             help: "Your \(engine.phoneName)'s Download and Documents folders", action: openFiles)
+                             locked: !engine.isAvailable(.files),
+                             help: "Your \(engine.phoneName)'s Download and Documents folders") {
+                    if engine.isAvailable(.files) { openFiles() } else { locked = "Browsing the phone's files" }
+                }
                 HeaderButton(title: "Send", symbol: "paperplane", enabled: connected && !showingSettings,
                              help: "Send files to your \(engine.phoneName) (or drop them here)", action: chooseFiles)
                 }
@@ -132,7 +145,18 @@ struct PanelView: View {
         .padding(.horizontal, 14)
         .padding(.top, 12)
         .padding(.bottom, 10)
+        .alert("\(locked ?? "This") needs Wireless debugging", isPresented: Binding(get: { locked != nil }, set: { if !$0 { locked = nil } })) {
+            Button("Not Now", role: .cancel) {}
+            Button("Get More Features…", action: getMoreFeatures)
+        } message: {
+            Text(LockedFeatures.explanation)
+        }
     }
+}
+
+/// What the simple setup leaves out, said the same way wherever it's offered.
+enum LockedFeatures {
+    static let explanation = "The simple setup connects to the Nearside app only. With Wireless debugging, Nearside also opens phone apps in windows here, plays calls through this Mac, shows the phone's files and uses its camera as a webcam. Setup takes about two minutes, and your phone stays paired."
 }
 
 /// A button in the panel's second header row.
@@ -141,6 +165,8 @@ private struct HeaderButton: View {
     let symbol: String
     var enabled = true
     var selected = false
+    /// Not in the simple setup: shown with a lock, and clicking it says why.
+    var locked = false
     let help: String
     let action: () -> Void
     @State private var hovering = false
@@ -148,7 +174,7 @@ private struct HeaderButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 4) {
-                Image(systemName: symbol).font(.system(size: 11, weight: .medium))
+                Image(systemName: locked ? "lock.fill" : symbol).font(.system(size: locked ? 9.5 : 11, weight: .medium))
                 if !title.isEmpty { Text(title).font(.system(size: 11.5, weight: .medium)).lineLimit(1) }
             }
             .frame(maxWidth: .infinity)
@@ -160,9 +186,9 @@ private struct HeaderButton: View {
         .buttonStyle(.plain)
         .foregroundStyle(selected ? .primary : .secondary)
         .disabled(!enabled)
-        .opacity(enabled || selected ? 1 : 0.45)
+        .opacity(enabled || selected ? (locked ? 0.6 : 1) : 0.45)
         .onHover { hovering = $0 }
-        .help(help)
+        .help(locked ? "Needs Wireless debugging" : help)
     }
 }
 

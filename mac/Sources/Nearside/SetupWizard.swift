@@ -21,6 +21,15 @@ final class SetupWindowController: NSObject, NSWindowDelegate {
         window.makeKeyAndOrderFront(nil)
     }
 
+    /// Opens at `page` (moving between the setups), starting that page afresh.
+    func show(from page: SetupWizard.Page) {
+        let window = window ?? makeWindow()
+        self.window = window
+        window.contentView = NSHostingView(rootView: SetupWizard(engine: engine, close: { [weak window] in window?.close() }, startPage: page).tint(Theme.accent))
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+    }
+
     private func makeWindow() -> NSWindow {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 620, height: 560),
                               styleMask: [.titled, .closable, .fullSizeContentView],
@@ -48,6 +57,7 @@ struct SetupWizard: View {
         self.engine = engine
         self.close = close
         _page = State(initialValue: startPage)
+        _simple = State(initialValue: startPage == .simplePair)
     }
     @State private var permissions = Permissions()
     /// The simple setup (no Wireless debugging) was chosen.

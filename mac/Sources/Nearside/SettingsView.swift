@@ -8,6 +8,9 @@ struct SettingsView: View {
     let engine: SyncEngine
     let onDone: () -> Void
     let openSetup: () -> Void
+    var getMoreFeatures: () -> Void = {}
+    var pairSimple: () -> Void = {}
+    @State private var confirmSimple = false
 
     @AppStorage("showArrivalToast") private var showArrivalToast = true
     @State private var phoneAppsAuth = AuthGate.mode
@@ -36,6 +39,36 @@ struct SettingsView: View {
             NotificationAppsPage(engine: engine) { showingApps = false }
         } else {
             form
+        }
+    }
+
+    /// How this Mac reaches the phone, and the way to the other setup.
+    @ViewBuilder private var connectionRow: some View {
+        if engine.connectionMode == .direct {
+            LabeledContent {
+                Button("Get More Features…", action: getMoreFeatures).buttonStyle(SecondaryButtonStyle())
+            } label: {
+                Text("Simple setup")
+                Text(LockedFeatures.explanation)
+            }
+        } else if confirmSimple {
+            HStack {
+                Text("Use fewer features, without Wireless debugging?")
+                Spacer()
+                Button("Cancel") { confirmSimple = false }.buttonStyle(SecondaryButtonStyle())
+                Button("Switch") {
+                    confirmSimple = false
+                    if engine.hasDirectPairing { engine.useSimpleSetup() } else { pairSimple() }
+                }
+                .buttonStyle(SecondaryButtonStyle())
+            }
+        } else {
+            LabeledContent {
+                Button("Use Simple Setup…") { confirmSimple = true }.buttonStyle(SecondaryButtonStyle())
+            } label: {
+                Text("Full setup, with Wireless debugging")
+                Text("The simple setup works without developer options, but leaves out phone apps in windows, call sound on this Mac, the phone's files and the webcam.")
+            }
         }
     }
 
@@ -107,6 +140,7 @@ struct SettingsView: View {
                     .disabled(!engine.mediaControls)
                 }
 
+                if engine.isAvailable(.phoneApps) {
                 Section("Phone apps") {
                     Picker(selection: Binding(get: { phoneAppsAuth }, set: { mode in
                         Task { @MainActor in
@@ -203,6 +237,7 @@ struct SettingsView: View {
                         Text("From anywhere. Use ⌘ or ⌃ with a key.")
                     }
                 }
+                }
 
                 Section {
                     ForEach(Permissions.kinds) { PermissionRow(permissions: permissions, kind: $0) }
@@ -212,7 +247,7 @@ struct SettingsView: View {
                     Text("What macOS lets Nearside do. If something stops working, check here first.")
                 }
 
-                if let webcam = Webcam.shared {
+                if let webcam = Webcam.shared, engine.isAvailable(.webcam) {
                     Section("Phone camera") {
                         Toggle(isOn: Binding(get: { webcam.enabled }, set: { webcam.enabled = $0 })) {
                             Text("Use your phone as a webcam")
@@ -291,6 +326,7 @@ struct SettingsView: View {
                 do {
                     Section("Phone") {
                         LabeledContent("Paired with", value: engine.state == .needsSetup ? "Nothing yet" : engine.phoneName)
+                        if engine.state != .needsSetup { connectionRow }
                         Toggle(isOn: Binding(get: { engine.lowBatteryAlert }, set: { engine.lowBatteryAlert = $0 })) {
                             Text("Notify when the battery is low")
                             Text("Once, at \(PhoneStatus.LowBatteryAlert.threshold)%, unless it's charging.")

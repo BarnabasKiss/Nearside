@@ -105,6 +105,6 @@ struct SimplePairingView: View {
         }
         // Waits for the phone only while this page is up.
         .onAppear { engine.startDirectPairing() }
-        .onDisappear { if engine.state == .needsSetup { engine.cancelDirectPairing() } }
+        .onDisappear { if engine.directPairing != nil { engine.cancelDirectPairing() } } // left before the phone paired
     }
 }

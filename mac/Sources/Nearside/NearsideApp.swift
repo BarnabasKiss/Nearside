@@ -360,6 +360,13 @@ final class StatusItemController: NSObject {
         }, openFiles: { [weak self] in
             self?.popover.performClose(nil)
             self?.filesWindow.show()
+        }, getMoreFeatures: { [weak self] in
+            self?.popover.performClose(nil)
+            self?.engine.useWirelessDebugging()
+            self?.setupWindow.show(from: .phone)
+        }, pairSimple: { [weak self] in
+            self?.popover.performClose(nil)
+            self?.setupWindow.show(from: .simplePair)
         }).tint(Theme.accent))
         popover.contentSize = NSSize(width: 380, height: 540)
 
