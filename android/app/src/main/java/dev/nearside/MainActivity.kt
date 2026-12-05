@@ -25,6 +25,7 @@ import android.content.pm.PackageManager
 import dev.nearside.direct.DirectKeys
 import dev.nearside.direct.DirectServer
 import dev.nearside.direct.PendingPairing
+import dev.nearside.direct.PhoneUpdate
 import dev.nearside.link.HelperConnection
 
 /**
@@ -186,6 +187,11 @@ class MainActivity : Activity() {
         row("Notifications", NotificationMirror.instance != null,
             "Your notifications show on your ${Desktop.name(this@MainActivity)}.", "Allow notification access so they can.",
             action = "Allow" to { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) })
+        // An update a computer sent that hasn't been installed yet (refused, or not now).
+        PhoneUpdate.ready(this)?.let { _ ->
+            row("Update ready", false, "", "A newer Nearside from your computer is waiting to be installed.",
+                action = "Install" to { PhoneUpdate.install(this) })
+        }
         // A computer on the simple setup places calls through the app, which needs asking here
         // (Wireless debugging places them through the helper, without it).
         if (DirectKeys.paired(this).isNotEmpty()) permissionRow("Calls from the simple setup", listOf(Manifest.permission.CALL_PHONE),
@@ -259,6 +265,8 @@ class MainActivity : Activity() {
         val paired = DirectKeys.paired(this).values
         checklist.removeAllViews()
         row("Paired", paired.isNotEmpty(), "With ${paired.joinToString()}.", "Scan the code your $computer shows to pair.")
+        if (PhoneUpdate.ready(this) != null) row("Update ready", false, "", "A newer Nearside from your $computer is waiting to be installed.",
+            action = "Install" to { PhoneUpdate.install(this) })
         row("Notifications", NotificationMirror.instance != null,
             "Your notifications, calls and what's playing show on your $computer.", "Allow notification access so they can.",
             action = "Allow" to { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) })

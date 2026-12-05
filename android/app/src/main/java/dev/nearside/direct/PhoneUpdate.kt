@@ -8,7 +8,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
-import android.util.Log
 import dev.nearside.R
 import java.io.File
 
@@ -24,17 +23,45 @@ object PhoneUpdate {
     private const val CHANNEL = "updates"
     private const val NOTIFICATION = 7302
 
-    /** True if [apk] is a newer Nearside and the install has started. */
+    /** The update a computer sent, kept until it's installed (so a refused install can be tried again). */
+    private fun pending(context: Context) = File(context.filesDir, "pending-update.apk")
+
+    /** True if [apk] is a newer Nearside: kept, and the install started. */
     fun offer(context: Context, apk: File): Boolean {
-        val pm = context.packageManager
-        val info = pm.getPackageArchiveInfo(apk.path, 0)
-        val installed = runCatching { pm.getPackageInfo(context.packageName, 0).longVersionCode }.getOrDefault(Long.MAX_VALUE)
-        if (info == null || info.packageName != context.packageName || info.longVersionCode <= installed) {
-            Log.i(TAG, "direct: an update that isn't a newer Nearside was refused")
+        if (version(context, apk) == null) {
+            dev.nearside.Trace.note("update: refused one that isn't a newer Nearside")
+            apk.delete()
             return false
         }
+        val kept = pending(context)
+        runCatching { apk.copyTo(kept, overwrite = true) }
+        apk.delete()
+        return install(context)
+    }
+
+    /** The kept update's version, while it's newer than the one installed; null otherwise. */
+    fun ready(context: Context): Long? = pending(context).takeIf { it.exists() }?.let { version(context, it) }
+        ?: run { pending(context).delete(); null }
+
+    /** The last file read (by path, size and time) and what it is: the screen asks every second. */
+    private var read: Pair<String, Pair<String, Long>?>? = null
+
+    private fun version(context: Context, apk: File): Long? {
+        val pm = context.packageManager
+        val key = "${apk.path}:${apk.length()}:${apk.lastModified()}"
+        val archived = read?.takeIf { it.first == key }?.second
+            ?: pm.getPackageArchiveInfo(apk.path, 0)?.let { it.packageName to it.longVersionCode }.also { read = key to it }
+            ?: return null
+        val installed = runCatching { pm.getPackageInfo(context.packageName, 0).longVersionCode }.getOrDefault(Long.MAX_VALUE)
+        return archived.second.takeIf { archived.first == context.packageName && it > installed }
+    }
+
+    /** Starts installing the kept update: Android then asks the user (StatusReceiver). */
+    fun install(context: Context): Boolean {
+        val apk = pending(context)
+        val version = ready(context) ?: return false
         return runCatching {
-            val installer = pm.packageInstaller
+            val installer = context.packageManager.packageInstaller
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
                 setAppPackageName(context.packageName)
             }
@@ -45,32 +72,52 @@ object PhoneUpdate {
                     PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
                 session.commit(status.intentSender)
             }
-            Log.i(TAG, "direct: update to ${info.longVersionCode} waiting for the user")
+            dev.nearside.Trace.note("update: $version waiting for the user")
             true
-        }.onFailure { Log.i(TAG, "direct: couldn't start the update: $it") }.getOrDefault(false).also { apk.delete() }
+        }.onFailure { dev.nearside.Trace.note("update: couldn't start: $it") }.getOrDefault(false)
+    }
+
+    private fun notify(context: Context, title: String, text: String, open: PendingIntent) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, "Nearside updates", NotificationManager.IMPORTANCE_DEFAULT))
+        manager.notify(NOTIFICATION, Notification.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build())
     }
 
     /** What the installer says: the confirmation to show, or how it went. */
     class StatusReceiver : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            val manager = context.getSystemService(NotificationManager::class.java)
-            when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
+            val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+            val app = PendingIntent.getActivity(context, 1, Intent(context, dev.nearside.MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            when (status) {
                 PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                     @Suppress("DEPRECATION")
                     val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
-                    manager.createNotificationChannel(NotificationChannel(CHANNEL, "Nearside updates", NotificationManager.IMPORTANCE_DEFAULT))
                     val open = PendingIntent.getActivity(context, 0, confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-                    manager.notify(NOTIFICATION, Notification.Builder(context, CHANNEL)
-                        .setSmallIcon(R.drawable.ic_notification)
-                        .setContentTitle("Update Nearside")
-                        .setContentText("Your computer has a newer version. Tap to install it.")
-                        .setContentIntent(open)
-                        .setAutoCancel(true)
-                        .build())
+                    notify(context, "Update Nearside", "Your computer has a newer version. Tap to install it.", open)
                 }
-                PackageInstaller.STATUS_SUCCESS -> manager.cancel(NOTIFICATION)
-                else -> Log.i(TAG, "direct: update not installed: ${intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)}")
+                PackageInstaller.STATUS_SUCCESS -> {
+                    context.getSystemService(NotificationManager::class.java).cancel(NOTIFICATION)
+                    File(context.filesDir, "pending-update.apk").delete()
+                }
+                PackageInstaller.STATUS_FAILURE_ABORTED -> // the user said no: it waits in the app
+                    dev.nearside.Trace.note("update: not now")
+                else -> {
+                    val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE).orEmpty()
+                    dev.nearside.Trace.note("update: not installed ($status): $message")
+                    val text = if (status == PackageInstaller.STATUS_FAILURE_BLOCKED)
+                        "Android blocked it: Advanced Protection allows apps only from an app store. Pause it in Settings, then tap Install in Nearside."
+                    else "Android didn't install it. Open Nearside to try again."
+                    notify(context, "Nearside couldn't update", text, app)
+                }
             }
         }
     }
