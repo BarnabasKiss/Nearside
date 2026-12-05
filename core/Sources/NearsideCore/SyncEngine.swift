@@ -372,7 +372,14 @@ public final class SyncEngine {
     /// straight to the Nearside app (fewer features, no developer options).
     public enum ConnectionMode: String, Sendable { case wirelessDebugging, direct }
     public private(set) var connectionMode: ConnectionMode = .wirelessDebugging {
-        didSet { if connectionMode != oldValue { onConnectionModeChanged?(connectionMode) } }
+        didSet {
+            guard connectionMode != oldValue else { return }
+            // The first connection's grants and readings (Wireless debugging's) are redone on the
+            // new link: done over the simple one, they did nothing.
+            grantsApplied = false
+            clipboardToastHidden = nil
+            onConnectionModeChanged?(connectionMode)
+        }
     }
     /// The connection mode changed (the apps adjust what they offer, such as "Open on Mac").
     public var onConnectionModeChanged: ((ConnectionMode) -> Void)?
