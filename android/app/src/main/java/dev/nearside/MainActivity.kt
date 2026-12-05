@@ -186,6 +186,10 @@ class MainActivity : Activity() {
         row("Notifications", NotificationMirror.instance != null,
             "Your notifications show on your ${Desktop.name(this@MainActivity)}.", "Allow notification access so they can.",
             action = "Allow" to { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) })
+        // A computer on the simple setup places calls through the app, which needs asking here
+        // (Wireless debugging places them through the helper, without it).
+        if (DirectKeys.paired(this).isNotEmpty()) permissionRow("Calls from the simple setup", listOf(Manifest.permission.CALL_PHONE),
+            "Computers on the simple setup can call numbers.", "Allow phone calls so computers on the simple setup can call numbers.")
         row("Runs in the background", battery,
             "Android won't pause Nearside.", "Android may pause Nearside, and your ${Desktop.name(this@MainActivity)} loses touch with it.",
             action = "Allow" to {
