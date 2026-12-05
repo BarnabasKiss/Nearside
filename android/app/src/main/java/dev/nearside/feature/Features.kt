@@ -71,5 +71,5 @@ object Protocol {
     )
 
     /** What works over the direct link so far (the setup without Wireless debugging). */
-    val direct = listOf("notifications", "messages", "calls", "phoneStatus")
+    val direct = listOf("notifications", "clipboard", "messages", "calls", "nowPlaying", "sharedText", "phoneStatus")
 }

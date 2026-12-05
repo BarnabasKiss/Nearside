@@ -17,7 +17,8 @@ object AppFeatures {
     /** Once per process, however many links ask. */
     fun registerAll() = registered
 
-    private val registered by lazy { Features.register(Link, Notifications, Calls, Messages, Photos, Files, PhoneApps, Status) }
+    private val registered by lazy { Features.register(Link, Notifications, Calls, Messages, Photos, Files, PhoneApps, Status,
+        DirectFeatures.Clipboard, DirectFeatures.NowPlaying) }
 
     private fun JSONObject.strings(name: String): List<String> =
         optJSONArray(name)?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
@@ -54,9 +55,12 @@ object AppFeatures {
 
     object Calls : PhoneFeature {
         override val id = "calls"
-        override val types = setOf("call-action")
+        override val types = setOf("call-action", "call-place")
         override fun handle(context: Context, msg: JSONObject) {
-            NotificationMirror.instance?.callAction(msg.optString("key"), msg.optString("do"))
+            when (msg.optString("t")) {
+                "call-action" -> NotificationMirror.instance?.callAction(msg.optString("key"), msg.optString("do"))
+                "call-place" -> DirectFeatures.placeCall(context, msg) // direct link only; the helper places it otherwise
+            }
         }
     }
 

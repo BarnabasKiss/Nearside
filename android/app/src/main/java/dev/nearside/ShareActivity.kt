@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.widget.Toast
+import dev.nearside.direct.DirectServer
 import dev.nearside.link.HelperConnection
 import org.json.JSONArray
 import org.json.JSONObject
@@ -22,13 +23,14 @@ class ShareActivity : Activity() {
         val uris = sharedUris(intent).filter(::isForeign)
         // A link or some text (from Chrome's Share, say) when there are no files.
         val text = if (uris.isEmpty()) sharedText(intent) else null
-        val helper = HelperConnection.helper
         if (uris.isEmpty() && text == null) return done("Nothing to send")
-        if (helper == null || !HelperConnection.macConnected) return done("Your ${Desktop.name(this)} isn't connected")
-        val computers = runCatching {
-            val list = JSONArray(helper.computers())
+        if (!HelperConnection.macConnected) return done("Your ${Desktop.name(this)} isn't connected")
+        // Computers through the helper (Wireless debugging), then those connected directly.
+        val viaHelper = runCatching {
+            val list = JSONArray(HelperConnection.helper!!.computers())
             (0 until list.length()).map { list.getJSONObject(it).let { c -> c.optString("id") to c.optString("name") } }
         }.getOrDefault(emptyList())
+        val computers = viaHelper + DirectServer.sessions.map { it.id to it.name }
         fun go(to: String, name: String?) = if (text != null) sendText(text, to, name) else send(uris, to, name)
         if (computers.size < 2) return go("", null)
         val names = computers.map { it.second } + "All of them"
@@ -47,11 +49,10 @@ class ShareActivity : Activity() {
      * decides which (only an http or https link opens); this only picks the words to show.
      */
     private fun sendText(text: String, to: String, name: String?) {
-        val helper = HelperConnection.helper ?: return done("Your ${Desktop.name(this)} isn't connected")
         val where = name ?: "your ${Desktop.name(this)}"
         val msg = JSONObject().put("t", "shared-text").put("text", text)
         if (to.isNotEmpty()) msg.put("to", to)
-        val sent = runCatching { helper.sendToMac(msg.toString()) }.getOrDefault(false)
+        val sent = HelperConnection.send(msg) // over whichever link has that computer
         // As SharedText.link on the computer: one link, with at most a title around it.
         val links = Regex("""https?://\S+""", RegexOption.IGNORE_CASE).findAll(text).toList()
         val link = links.size == 1 && text.length - links[0].value.length <= 200
