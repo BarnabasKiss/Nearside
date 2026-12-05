@@ -812,6 +812,7 @@ public final class SyncEngine {
         if registry.dispatch(message) { return }
         switch message["t"] as? String {
         case "hello":
+            registry.phoneSaidHello(message)
             state = .connected
             inUseOn = nil // the phone is ours again
             sharedPhone = message["shared"] as? Bool ?? false

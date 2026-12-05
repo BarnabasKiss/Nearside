@@ -58,3 +58,29 @@ import Testing
         #expect(media.events == ["linked"])
     }
 }
+
+@MainActor @Suite struct FeatureNegotiationTests {
+    @Test func featuresAnOlderPhoneLacksAreOff() {
+        let registry = FeatureRegistry()
+        let media = FeatureRegistryTests.Probe(.nowPlaying, ["media"])
+        let photos = FeatureRegistryTests.Probe(.recentPhotos, ["photos"])
+        registry.register(media)
+        registry.register(photos)
+        registry.phoneSaidHello(["t": "hello"]) // too old to say: everything
+        #expect(registry.isActive(.nowPlaying) && registry.isActive(.recentPhotos))
+        registry.phoneSaidHello(["t": "hello", "proto": 1, "features": ["recentPhotos", "somethingNewer"]])
+        #expect(!registry.isActive(.nowPlaying) && registry.isActive(.recentPhotos))
+        registry.dispatch(["t": "media"])
+        #expect(media.received.isEmpty)
+    }
+
+    @Test func thePhoneListsEveryFeatureTheComputerKnows() throws {
+        // The phone app's list (Protocol.features in Features.kt) names only real features.
+        let source = try String(contentsOf: URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("android/app/src/main/java/dev/nearside/feature/Features.kt"), encoding: .utf8)
+        let list = try #require(source.range(of: "val features = listOf(").map { source[$0.upperBound...] }?.prefix { $0 != ")" })
+        let ids = list.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "\"")) }.filter { !$0.isEmpty }
+        #expect(Set(ids) == Set(FeatureID.allCases.map(\.rawValue)))
+    }
+}

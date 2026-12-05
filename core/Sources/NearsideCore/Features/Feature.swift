@@ -64,6 +64,9 @@ final class FeatureRegistry {
     private var byType: [String: Feature] = [:]
     /// What the current connection can do.
     var capabilities: Set<Capability> = Set(Capability.allCases)
+    /// The features the phone app says it has (its "hello"); nil from one too old to say, which
+    /// has them all as far as it goes.
+    var peerFeatures: Set<FeatureID>?
     /// Whether the user has it on (the engine's settings).
     var isEnabled: (FeatureID) -> Bool = { _ in true }
 
@@ -75,7 +78,14 @@ final class FeatureRegistry {
         features.append(feature)
     }
 
-    func isActive(_ id: FeatureID) -> Bool { id.requires.isSubset(of: capabilities) && isEnabled(id) }
+    func isSupported(_ id: FeatureID) -> Bool { id.requires.isSubset(of: capabilities) && peerFeatures.map { $0.contains(id) } ?? true }
+
+    func isActive(_ id: FeatureID) -> Bool { isSupported(id) && isEnabled(id) }
+
+    /// The phone's "hello": its protocol version and features.
+    func phoneSaidHello(_ message: [String: Any]) {
+        peerFeatures = (message["features"] as? [String]).map { Set($0.compactMap(FeatureID.init(rawValue:))) }
+    }
 
     /// True when a feature owns this message (handled or not), false for the engine's own.
     @discardableResult
@@ -87,7 +97,7 @@ final class FeatureRegistry {
 
     /// Every feature the connection supports hears of it, on or off: one turned on later must
     /// know the phone is there.
-    func appLinked() { for f in features where f.featureID.requires.isSubset(of: capabilities) { f.appLinked() } }
+    func appLinked() { for f in features where isSupported(f.featureID) { f.appLinked() } }
     func appUnlinked() { for f in features { f.appUnlinked() } }
     func disconnected() { for f in features { f.disconnected() } }
 }
