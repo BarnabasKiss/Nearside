@@ -35,6 +35,10 @@ public sealed record Snapshot
     public List<string> MutedApps { get; init; } = [];
     public Dictionary<string, string> NotifyingApps { get; init; } = [];
     public string? QrPayload { get; init; }
+    /// The simple setup's pairing code (a link to show as a QR code), while it waits.
+    public string? DirectPairLink { get; init; }
+    /// "wirelessDebugging" (every feature) or "direct" (the simple setup).
+    public string ConnectionMode { get; init; } = "wirelessDebugging";
     public bool? ClipboardToastHidden { get; init; }
     public PhoneStatus? PhoneStatus { get; init; }
     /// What's playing on the phone, while Now playing is on.

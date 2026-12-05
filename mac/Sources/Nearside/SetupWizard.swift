@@ -39,7 +39,7 @@ struct SetupWizard: View {
     let close: () -> Void
 
     enum Page: Int, CaseIterable {
-        case welcome, permissions, phone, pair, choices, done
+        case welcome, permissions, path, phone, pair, simplePair, choices, done
     }
 
     @State private var page: Page
@@ -50,6 +50,8 @@ struct SetupWizard: View {
         _page = State(initialValue: startPage)
     }
     @State private var permissions = Permissions()
+    /// The simple setup (no Wireless debugging) was chosen.
+    @State private var simple = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -74,7 +76,7 @@ struct SetupWizard: View {
         .onDisappear { permissions.stopWatching() }
         // Pairing ends with the phone connecting: move on by itself.
         .onChange(of: engine.state) { _, state in
-            if page == .pair && state == .connected { page = .choices }
+            if (page == .pair || page == .simplePair) && state == .connected { page = .choices }
         }
     }
 
@@ -108,8 +110,9 @@ struct SetupWizard: View {
         switch page {
         case .welcome: "link"
         case .permissions: "hand.raised"
+        case .path: "point.topleft.down.to.point.bottomright.curvepath"
         case .phone: "iphone.gen3.radiowaves.left.and.right"
-        case .pair: "qrcode"
+        case .pair, .simplePair: "qrcode"
         case .choices: "slider.horizontal.3"
         case .done: "checkmark"
         }
@@ -119,8 +122,9 @@ struct SetupWizard: View {
         switch page {
         case .welcome: "Welcome to Nearside"
         case .permissions: "Allow Nearside on this Mac"
+        case .path: "How should Nearside connect?"
         case .phone: "Prepare your phone"
-        case .pair: "Pair with your phone"
+        case .pair, .simplePair: "Pair with your phone"
         case .choices: "Choose what to sync"
         case .done: "You're all set"
         }
@@ -130,8 +134,10 @@ struct SetupWizard: View {
         switch page {
         case .welcome: "Your Android phone and this Mac, working together. A one-time setup of about two minutes."
         case .permissions: "macOS asks before an app uses these. Allow each one; you can change them later in Settings."
+        case .path: "Both keep everything between your phone and this Mac. The full setup can do more."
         case .phone: "Nearside connects through Android's Wireless debugging, which lives in Developer options."
         case .pair: "This links your phone and this Mac, once. It stays paired after reboots and Wi-Fi changes."
+        case .simplePair: "Scan the code with your phone. It stays paired after reboots and Wi-Fi changes."
         case .choices: "You can change all of these later in Settings (the gear in the menu-bar panel)."
         case .done: "Nearside lives in your menu bar and works in the background."
         }
@@ -143,8 +149,10 @@ struct SetupWizard: View {
         switch page {
         case .welcome: welcome
         case .permissions: permissionsPage
+        case .path: SetupPathChoice(simple: $simple)
         case .phone: phone
         case .pair: PairingView(engine: engine)
+        case .simplePair: SimplePairingView(engine: engine)
         case .choices: choices
         case .done: done
         }
@@ -243,7 +251,7 @@ struct SetupWizard: View {
 
     @ViewBuilder private var primary: some View {
         switch page {
-        case .pair:
+        case .pair, .simplePair:
             // Advances by itself once the phone is connected.
             Button("Waiting for your phone…") {}
                 .disabled(true)
@@ -262,7 +270,10 @@ struct SetupWizard: View {
         }
     }
 
-    private var visiblePages: [Page] { Page.allCases }
+    /// The chosen path's pages.
+    private var visiblePages: [Page] {
+        Page.allCases.filter { simple ? $0 != .phone && $0 != .pair : $0 != .simplePair }
+    }
 
     private var next: Page {
         let pages = visiblePages

@@ -23,6 +23,8 @@ enum Commands {
         case "set": set(engine, c["key"] as? String ?? "", c["value"])
         case "qrStart": engine.startQRPairing()
         case "qrStop": engine.stopQRPairing()
+        case "directPairStart": engine.startDirectPairing()
+        case "directPairStop": if engine.state == .needsSetup { engine.cancelDirectPairing() }
         case "resetSetup": engine.resetSetup()
         case "useHere": engine.useHere()
         case "retryNow": engine.retryNow()

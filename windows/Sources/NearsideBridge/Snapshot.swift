@@ -69,6 +69,8 @@ enum Snapshot {
             if until != .distantFuture { s["mutedUntil"] = millis(until) }
         }
         if let qr = engine.qrPairing { s["qrPayload"] = qr.payload }
+        if let offer = engine.directPairing { s["directPairLink"] = offer.link }
+        s["connectionMode"] = engine.connectionMode.rawValue
         if let hidden = engine.clipboardToastHidden { s["clipboardToastHidden"] = hidden }
         if let status = engine.phoneStatus {
             var p: [String: Any] = ["battery": status.battery, "charging": status.charging, "wifi": status.wifi]
