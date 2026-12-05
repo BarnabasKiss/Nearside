@@ -118,12 +118,17 @@ final class DirectChannel: PhoneChannel {
                     writer.sync { (try? link.write(frame)) != nil }
                 }
                 guard write(start) else { return link.close() }
-                var ok = true
-                while true {
-                    guard let chunk = try? input.read(upToCount: Self.chunk) else { ok = false; break }
-                    if chunk.isEmpty { break }
+                // Exactly the file's size, never a read past its end: on Windows that throws
+                // rather than returning nothing, which failed every file sent from a PC.
+                let size = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? NSNumber)?.intValue ?? 0
+                var sent = 0
+                while sent < size {
+                    guard let chunk = try? input.read(upToCount: min(Self.chunk, size - sent)), !chunk.isEmpty else { break }
                     guard write(Self.dataFrame(id, chunk)) else { return link.close() }
+                    sent += chunk.count
                 }
+                let ok = sent == size
+                if !ok { Log("direct").error("sent \(sent) of \(size) bytes of a file") }
                 if let end = Self.frame(["t": "file-end", "stream": Int(id), "ok": ok]), !write(end) { link.close() }
             }.start()
         }
