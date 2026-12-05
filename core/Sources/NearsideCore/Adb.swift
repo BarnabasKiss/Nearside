@@ -120,6 +120,13 @@ public enum Adb {
         let r = shell(serial, "mkdir -p \(dir) && chmod 700 \(dir) && umask 077 && "
             + "{ [ \"$(cat \(file) 2>/dev/null)\" = \(Token.value) ] || printf %s \(Token.value) > \(file); }; "
             + "getprop ro.product.model; ps -A -o USER,NAME")
+        // No answer at all (-1: our own "couldn't ask"): the connection only looked alive, as
+        // when the phone left the Wi-Fi without closing it. Dropped, so the next try connects
+        // afresh; reusing it failed every minute until Nearside was restarted.
+        guard r.code != -1 else {
+            Native.disconnect()
+            return .failure(.notFound)
+        }
         // When the command fails, `out` is the error ("timed out"), which became the phone's name.
         let out = r.ok ? r.out : ""
         let model = out.split(separator: "\n", omittingEmptySubsequences: false).first.map(String.init)
