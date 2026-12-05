@@ -69,30 +69,46 @@ class DirectServer : Service() {
         val puts = java.util.concurrent.ConcurrentHashMap<Int, DirectFiles.Put>()
 
         val label = "direct:${id.take(8)}"
+        /**
+         * Everything to this computer is written here, in order: callers are on any thread,
+         * the main one included, where Android forbids network writes.
+         */
+        private val writer = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "direct-writer").apply { isDaemon = true } }
+        @Volatile private var open = true
 
-        fun send(msg: JSONObject): Boolean = runCatching {
+        /** Queued; false once the connection is gone. */
+        fun send(msg: JSONObject): Boolean {
+            if (!open) { dev.nearside.Trace.dropped(msg, "$label: closed"); return false }
             val bytes = msg.toString().toByteArray()
-            synchronized(out) {
-                out.writeInt(bytes.size)
-                out.writeByte(0)
-                out.write(bytes)
-                out.flush()
-            }
-            dev.nearside.Trace.sent(label, msg, bytes.size)
-        }.onFailure { dev.nearside.Trace.dropped(msg, "$label: ${it.javaClass.simpleName}") }.isSuccess
+            return runCatching {
+                writer.execute {
+                    runCatching {
+                        out.writeInt(bytes.size)
+                        out.writeByte(0)
+                        out.write(bytes)
+                        out.flush()
+                        dev.nearside.Trace.sent(label, msg, bytes.size)
+                    }.onFailure { dev.nearside.Trace.dropped(msg, "$label: ${it.javaClass.simpleName}"); close() }
+                }
+            }.isSuccess
+        }
 
-        /** A piece of a file on [stream] (a kind 1 frame). */
-        fun sendData(stream: Int, bytes: ByteArray, length: Int): Boolean = runCatching {
-            synchronized(out) {
+        /** A piece of a file on [stream] (a kind 1 frame); waits until it's written, as [bytes] is reused. */
+        fun sendData(stream: Int, bytes: ByteArray, length: Int): Boolean = open && runCatching {
+            writer.submit {
                 out.writeInt(length + 4)
                 out.writeByte(1)
                 out.writeInt(stream)
                 out.write(bytes, 0, length)
                 out.flush()
-            }
-        }.isSuccess
+            }.get()
+        }.onFailure { close() }.isSuccess
 
-        fun close() = runCatching { socket.close() }
+        fun close() {
+            open = false
+            runCatching { socket.close() }
+            writer.shutdown()
+        }
     }
 
     companion object {
@@ -222,6 +238,7 @@ class DirectServer : Service() {
                 Log.i(TAG, "direct: connection ended: ${e.javaClass.simpleName}")
             } finally {
                 runCatching { socket.close() }
+                session?.close()
                 session?.let { DirectFiles.closed(context, it) }
                 if (session != null && sessions.remove(session)) {
                     refreshNotification(context)
