@@ -19,6 +19,9 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.Manifest
+import android.content.pm.PackageManager
+import dev.nearside.direct.DirectKeys
 import dev.nearside.link.HelperConnection
 
 /**
@@ -120,6 +123,9 @@ class MainActivity : Activity() {
         })
     }
 
+    /** The setup without Wireless debugging: the user allows each part here (nothing grants it over adb). */
+    private val simple get() = DirectKeys.isOn(this) && HelperConnection.helper == null
+
     private fun render() {
         val linked = HelperConnection.helper != null
         val connected = HelperConnection.macConnected
@@ -127,15 +133,18 @@ class MainActivity : Activity() {
             connection.background = rounded(Brand.BRICK, 22)
             connectionTitle.text = "Connected to your ${Desktop.name(this@MainActivity)}"
             connectionTitle.setTextColor(Color.WHITE)
-            connectionDetail.text = "Your clipboard, notifications, messages and apps are shared with it. There's nothing to do here."
+            connectionDetail.text = if (simple) "Your notifications, messages, photos and calls are shared with it. Anything not allowed below stays on the phone."
+                else "Your clipboard, notifications, messages and apps are shared with it. There's nothing to do here."
             connectionDetail.setTextColor(0xB8FFFFFF.toInt())
         } else {
             connection.background = rounded(surface, 22)
             connectionTitle.text = "Waiting for your ${Desktop.name(this@MainActivity)}"
             connectionTitle.setTextColor(ink)
-            connectionDetail.text = "Open Nearside on your ${Desktop.name(this@MainActivity)}, with this phone on the same Wi-Fi or plugged in by USB. It connects by itself."
+            connectionDetail.text = if (simple) "Open Nearside on your ${Desktop.name(this@MainActivity)}, with this phone on the same Wi-Fi. It connects by itself."
+                else "Open Nearside on your ${Desktop.name(this@MainActivity)}, with this phone on the same Wi-Fi or plugged in by USB. It connects by itself."
             connectionDetail.setTextColor(soft)
         }
+        if (simple) return renderSimple()
 
         val battery = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
         val wireless = AdbWifi.isEnabled()
@@ -158,6 +167,50 @@ class MainActivity : Activity() {
 
         val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: ""
         footer.text = "Last event: ${Status.lastEvent}\nVersion $version"
+    }
+
+    private fun renderSimple() {
+        val computer = Desktop.name(this)
+        val battery = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
+        val paired = DirectKeys.paired(this).values
+        checklist.removeAllViews()
+        row("Paired", paired.isNotEmpty(), "With ${paired.joinToString()}.", "Scan the code your $computer shows to pair.")
+        row("Notifications", NotificationMirror.instance != null,
+            "Your notifications, calls and what's playing show on your $computer.", "Allow notification access so they can.",
+            action = "Allow" to { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) })
+        permissionRow("Messages", listOf(Manifest.permission.READ_SMS, Manifest.permission.SEND_SMS, Manifest.permission.READ_CONTACTS),
+            "Read and send texts from your $computer.", "Allow SMS and contacts to text from your $computer.")
+        permissionRow("Photos", listOf(Manifest.permission.READ_MEDIA_IMAGES),
+            "Your photos and screenshots show on your $computer.", "Allow photos to see them on your $computer.")
+        permissionRow("Calls", listOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.CALL_PHONE),
+            "Call numbers from your $computer.", "Allow phone calls to call from your $computer.")
+        permissionRow("Alerts on this phone", listOf(Manifest.permission.POST_NOTIFICATIONS),
+            "Files from your $computer show here when they arrive.", "Allow notifications to hear when files arrive.")
+        row("Runs in the background", battery,
+            "Android won't pause Nearside.", "Android may pause Nearside, and your $computer loses touch with it.",
+            action = "Allow" to {
+                startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+            }, last = true)
+        val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: ""
+        footer.text = "Simple setup, without Wireless debugging. Your $computer can unlock more features with it.\nVersion $version"
+    }
+
+    private fun permissionRow(title: String, permissions: List<String>, okText: String, todoText: String) {
+        val granted = permissions.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+        row(title, granted, okText, todoText, action = "Allow" to { ask(permissions) })
+    }
+
+    /** Android's prompt; once it's been declined for good, the app's settings page instead. */
+    private fun ask(permissions: List<String>) {
+        val prefs = getSharedPreferences("asked", MODE_PRIVATE)
+        val missing = permissions.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        val blocked = missing.all { prefs.getBoolean(it, false) && !shouldShowRequestPermissionRationale(it) }
+        if (blocked) {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+            return
+        }
+        prefs.edit().apply { missing.forEach { putBoolean(it, true) } }.apply()
+        requestPermissions(missing.toTypedArray(), 1)
     }
 
     /** One checklist line: its state, what it means, and a button when there's something to do. */

@@ -29,6 +29,8 @@ class PairActivity : Activity() {
             .setPositiveButton("Pair") { _, _ ->
                 PendingPairing.current = pending
                 DirectServer.start(this)
+                // What's left to allow on the phone, while the computer finishes pairing.
+                startActivity(android.content.Intent(this, dev.nearside.MainActivity::class.java))
                 finish()
             }
             .setNegativeButton("Cancel") { _, _ -> finish() }
