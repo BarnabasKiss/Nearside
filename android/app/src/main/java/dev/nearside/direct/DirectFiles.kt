@@ -31,7 +31,10 @@ object DirectFiles {
     private val reads = background("direct-files", 2)
 
     /** A file being received: where it goes (shared storage, or the app's own [file]), its stream open. */
-    class Put(val uri: Uri?, val out: OutputStream, val file: File? = null) { @Volatile var failed = false }
+    class Put(val uri: Uri?, val out: OutputStream, val file: File? = null) {
+        @Volatile var failed: Throwable? = null
+        @Volatile var bytes = 0L
+    }
 
     /** On the session's reader thread, in order with its pieces. */
     fun handle(context: Context, session: DirectServer.Session, msg: JSONObject) {
@@ -40,14 +43,15 @@ object DirectFiles {
             "file-get" -> { val path = msg.optString("path"); reads.execute { get(context, session, path, stream) } }
             "file-put" -> start(context, msg.optString("name"), msg.optString("folder"))?.let { session.puts[stream] = it }
                 ?: session.send(JSONObject().put("t", "file-put-done").put("stream", stream))
-            "file-end" -> session.puts.remove(stream)?.let { finish(context, session, stream, it, msg.optBoolean("ok")) }
+            // "ok" as true or 1: Windows' JSON writes a Bool as a number.
+            "file-end" -> session.puts.remove(stream)?.let { finish(context, session, stream, it, msg.optBoolean("ok") || msg.optInt("ok") == 1) }
             "file-pulled" -> pulled(msg.optString("id"))
         }
     }
 
     fun data(session: DirectServer.Session, stream: Int, bytes: ByteArray) {
         val put = session.puts[stream] ?: return
-        if (!put.failed) runCatching { put.out.write(bytes) }.onFailure { put.failed = true }
+        if (put.failed == null) runCatching { put.out.write(bytes); put.bytes += bytes.size }.onFailure { put.failed = it }
     }
 
     /** The session ended: what it was sending is dropped. */
@@ -135,20 +139,23 @@ object DirectFiles {
         }
         val uri = context.contentResolver.insert(collection, values)!!
         Put(uri, context.contentResolver.openOutputStream(uri)!!)
-    }.onFailure { Log.i(TAG, "direct: can't save a file: $it") }.getOrNull()
+    }.onFailure { dev.nearside.Trace.note("file-put: can't start saving into ${folder.ifEmpty { "Download/Nearside" }}: $it") }.getOrNull()
 
     private fun finish(context: Context, session: DirectServer.Session, stream: Int, put: Put, ok: Boolean) {
         val resolver = context.contentResolver
-        val closed = runCatching { put.out.close() }.isSuccess
+        val closing = runCatching { put.out.close() }
+        val closed = closing.isSuccess
+        if (!ok || !closed || put.failed != null) dev.nearside.Trace.note("${session.label} file-put stream=$stream failed after ${put.bytes}B: " +
+            (put.failed?.toString() ?: closing.exceptionOrNull()?.toString() ?: "the computer couldn't read it"))
         val answer = JSONObject().put("t", "file-put-done").put("stream", stream)
         val file = put.file
         if (file != null) {
-            if (ok && closed && !put.failed && PhoneUpdate.offer(context, file)) answer.put("name", "update") else file.delete()
+            if (ok && closed && put.failed == null && PhoneUpdate.offer(context, file)) answer.put("name", "update") else file.delete()
             session.send(answer)
             return
         }
         val uri = put.uri ?: return
-        if (ok && closed && !put.failed) {
+        if (ok && closed && put.failed == null) {
             resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
             // Android may have renamed it ("name (1).jpg") next to one of the same name.
             val saved = resolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)
