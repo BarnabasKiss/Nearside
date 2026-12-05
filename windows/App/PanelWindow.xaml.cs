@@ -70,7 +70,11 @@ public sealed partial class PanelWindow : Window
         };
         Activated += (_, e) =>
         {
-            if (e.WindowActivationState == WindowActivationState.Deactivated && !keepOpen) HidePanel();
+            if (e.WindowActivationState != WindowActivationState.Deactivated) { dragWatch?.Stop(); return; }
+            if (keepOpen) return;
+            // Pressed outside: maybe picking up a file to drop here. Wait for the release, and
+            // stay if it ends over the panel (dropped on it); otherwise go as usual.
+            if (Win32.LeftButtonDown()) WatchForDrop(); else HidePanel();
         };
         clock.Tick += (_, _) => Render(EngineHost.Current);
         EngineHost.Changed += Render;
@@ -107,6 +111,27 @@ public sealed partial class PanelWindow : Window
         IsShown = true;
         clock.Start();
         Log.Info($"panel shown in {started.ElapsedMilliseconds} ms (drawing its contents: {rendered} ms)");
+    }
+
+    private DispatcherTimer? dragWatch;
+
+    private void WatchForDrop()
+    {
+        dragWatch ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+        dragWatch.Tick -= OnDragWatch;
+        dragWatch.Tick += OnDragWatch;
+        dragWatch.Start();
+    }
+
+    private void OnDragWatch(object? sender, object e)
+    {
+        if (Win32.LeftButtonDown()) return;
+        dragWatch?.Stop();
+        Win32.GetCursorPos(out var at);
+        var p = AppWindow.Position; var size = AppWindow.Size;
+        var over = at.X >= p.X && at.X < p.X + size.Width && at.Y >= p.Y && at.Y < p.Y + size.Height;
+        if (!over) HidePanel();
+        else Activate(); // focused again, so the next click elsewhere closes it as usual
     }
 
     public void HidePanel()
@@ -577,9 +602,12 @@ public sealed partial class PanelWindow : Window
     {
         var id = (string)((FrameworkElement)sender).Tag;
         var path = EngineHost.Current.Transfers.FirstOrDefault(t => t.Id == id)?.Path;
+        if (path == null) return;
+        // The engine's paths use "/"; Explorer's /select only takes "\" (else it opens its default folder).
+        path = Path.GetFullPath(path.Replace('/', '\\'));
         // Explorer by its full path: never one found in the working directory.
         var explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
-        if (path != null && File.Exists(path)) Process.Start(explorer, $"/select,\"{path}\"");
+        if (File.Exists(path)) Process.Start(explorer, $"/select,\"{path}\"");
     }
 
     private void OnDismissTransfer(object sender, RoutedEventArgs e) =>

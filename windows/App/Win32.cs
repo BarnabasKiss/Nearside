@@ -31,6 +31,19 @@ internal static unsafe partial class Win32
 
     [LibraryImport("user32.dll")]
     public static partial nint RegisterPowerSettingNotification(nint recipient, in Guid setting, uint flags);
+
+    /// Whether the left mouse button is down right now (a drag may be starting).
+    public static bool LeftButtonDown() => (GetAsyncKeyState(0x01) & 0x8000) != 0;
+
+    [LibraryImport("user32.dll")]
+    private static partial short GetAsyncKeyState(int key);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetCursorPos(out CursorPoint point);
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct CursorPoint { public int X, Y; }
     public const uint MOD_ALT = 0x1, MOD_CONTROL = 0x2, MOD_NOREPEAT = 0x4000;
 
     [StructLayout(LayoutKind.Sequential)]
