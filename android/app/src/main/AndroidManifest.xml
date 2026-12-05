@@ -37,6 +37,8 @@
     <!-- Calling a number from the computer in the setup without Wireless debugging (the helper
          places calls otherwise); asked on the phone during that setup. -->
     <uses-permission android:name="android.permission.CALL_PHONE" />
+    <!-- Updates from the computer in the simple setup (DirectServer); the user confirms each. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Recent photos in the Mac's panel; granted or revoked by the Mac's setting. -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
 
@@ -92,6 +94,9 @@
             android:name=".direct.DirectServer"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
+        <receiver
+            android:name=".direct.PhoneUpdate$StatusReceiver"
+            android:exported="false" />
 
         <!-- "Send to computer" in the share sheet. -->
         <activity

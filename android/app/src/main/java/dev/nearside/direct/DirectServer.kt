@@ -255,7 +255,9 @@ class DirectServer : Service() {
             sessions += session
             refreshNotification(context)
             session.send(JSONObject().put("t", "hello").put("sdk", Build.VERSION.SDK_INT).put("shared", true).put("direct", true)
-                .put("model", Build.MODEL).put("proto", Protocol.VERSION).put("features", JSONArray(Protocol.direct)))
+                .put("model", Build.MODEL).put("proto", Protocol.VERSION).put("features", JSONArray(Protocol.direct))
+                // The computer sends a newer phone app if it has one (PhoneUpdate).
+                .put("version", runCatching { context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode }.getOrDefault(0L)))
             session.send(JSONObject().put("t", "app").put("linked", true))
             AppFeatures.registerAll()
             if (first) Features.computersChanged(context, true)

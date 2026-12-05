@@ -825,6 +825,18 @@ public final class SyncEngine {
         return false
     }
 
+    /// The simple setup's update: the APK goes over the direct link, and the phone asks the user
+    /// to install it (a notification; Android confirms every update of an app from a browser).
+    /// Once a launch, and only to a phone app that says its version.
+    private func updatePhoneAppDirectly(installed: Int?) {
+        guard !checkedPhoneApp, let installed, let apk = apkURL, let version = bundledAppVersion, version > installed else { return }
+        checkedPhoneApp = true
+        log.info("offering the phone app \(version) over the direct link (it has \(installed))")
+        Task {
+            if await direct.push(apk, folder: "update") == nil { log.error("couldn't send the phone app update") }
+        }
+    }
+
     /// Replaces a phone app signed with another key (after the user agreed in the panel).
     public func reinstallPhoneApp() {
         guard let pinned = pinnedSerial, let apk = apkURL, !reinstallingPhoneApp else { return }
@@ -920,7 +932,10 @@ public final class SyncEngine {
         switch message["t"] as? String {
         case "hello":
             registry.phoneSaidHello(message)
-            if connectionMode == .direct { failedAttempts = 0 }
+            if connectionMode == .direct {
+                failedAttempts = 0
+                updatePhoneAppDirectly(installed: (message["version"] as? NSNumber)?.intValue)
+            }
             state = .connected
             inUseOn = nil // the phone is ours again
             sharedPhone = message["shared"] as? Bool ?? false

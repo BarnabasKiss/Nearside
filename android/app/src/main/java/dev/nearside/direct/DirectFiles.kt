@@ -20,6 +20,7 @@ import java.util.concurrent.ConcurrentHashMap
  *   Only shared storage the app may read anyway (Android checks), or a file staged in [outbox].
  * - "file-put" {stream, name, folder?}, pieces, "file-end": saved in Download/Nearside (or
  *   Pictures/Nearside), answered {"t":"file-put-done","stream","name"} (no name: it failed).
+ *   Folder "update" is a newer Nearside app: kept privately, then offered to the user (PhoneUpdate).
  * - "file-pulled" {id}: a computer has the staged file; it goes once every computer it was
  *   offered to has it.
  */
@@ -29,8 +30,8 @@ object DirectFiles {
     val types = setOf("file-get", "file-put", "file-end", "file-pulled")
     private val reads = background("direct-files", 2)
 
-    /** A file being received: where it goes, and its stream open. */
-    class Put(val uri: Uri, val out: OutputStream) { @Volatile var failed = false }
+    /** A file being received: where it goes (shared storage, or the app's own [file]), its stream open. */
+    class Put(val uri: Uri?, val out: OutputStream, val file: File? = null) { @Volatile var failed = false }
 
     /** On the session's reader thread, in order with its pieces. */
     fun handle(context: Context, session: DirectServer.Session, msg: JSONObject) {
@@ -53,7 +54,8 @@ object DirectFiles {
     fun closed(context: Context, session: DirectServer.Session) {
         for (put in session.puts.values) {
             runCatching { put.out.close() }
-            runCatching { context.contentResolver.delete(put.uri, null, null) }
+            put.uri?.let { runCatching { context.contentResolver.delete(it, null, null) } }
+            put.file?.delete()
         }
         session.puts.clear()
     }
@@ -117,6 +119,10 @@ object DirectFiles {
     // MARK: From the computer
 
     private fun start(context: Context, name: String, folder: String): Put? = runCatching {
+        if (folder == "update") {
+            val file = File(context.cacheDir, "update.apk")
+            return@runCatching Put(null, file.outputStream(), file)
+        }
         val safe = name.substringAfterLast('/').trimStart('.').filter { it >= ' ' }.take(200).ifEmpty { "file" }
         val pictures = folder == "Pictures/Nearside"
         val collection = if (pictures) MediaStore.Images.Media.EXTERNAL_CONTENT_URI else MediaStore.Downloads.EXTERNAL_CONTENT_URI
@@ -135,14 +141,21 @@ object DirectFiles {
         val resolver = context.contentResolver
         val closed = runCatching { put.out.close() }.isSuccess
         val answer = JSONObject().put("t", "file-put-done").put("stream", stream)
+        val file = put.file
+        if (file != null) {
+            if (ok && closed && !put.failed && PhoneUpdate.offer(context, file)) answer.put("name", "update") else file.delete()
+            session.send(answer)
+            return
+        }
+        val uri = put.uri ?: return
         if (ok && closed && !put.failed) {
-            resolver.update(put.uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+            resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
             // Android may have renamed it ("name (1).jpg") next to one of the same name.
-            val saved = resolver.query(put.uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)
+            val saved = resolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)
                 ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
             answer.put("name", saved ?: "file")
         } else {
-            runCatching { resolver.delete(put.uri, null, null) }
+            runCatching { resolver.delete(uri, null, null) }
         }
         session.send(answer)
     }
