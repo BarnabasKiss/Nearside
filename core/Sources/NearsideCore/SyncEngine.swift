@@ -251,7 +251,7 @@ public final class SyncEngine {
 
     private func sendMediaWatch() {
         guard state == .connected else { return }
-        link.send(["t": "media-watch", "on": mediaControls])
+        channel.send(["t": "media-watch", "on": mediaControls])
     }
 
     /// Show incoming calls on the Mac, with Answer and Decline.
@@ -321,7 +321,7 @@ public final class SyncEngine {
     /// The muted apps to the phone app (on each link; it keeps the last list it was given).
     private func sendNotificationFilter() {
         guard state == .connected else { return }
-        link.send(["t": "notif-filter", "muted": Array(mutedApps).sorted()])
+        channel.send(["t": "notif-filter", "muted": Array(mutedApps).sorted()])
     }
 
     /// Phone notifications muted (not shown here) until this; `.distantFuture` until turned back on.
@@ -357,6 +357,10 @@ public final class SyncEngine {
     private let apkURL: URL?
     private let defaults = UserDefaults.standard
     private let link = HelperLink()
+    /// The link to the phone: today the helper over adb.
+    private var channel: PhoneChannel { link }
+    /// The features that own their messages (more move here over time).
+    @ObservationIgnored let registry = FeatureRegistry()
     private let notifications = Platforms.current.makeNotifications()
     /// adb serial of the phone we're connected to right now (for one-off adb commands).
     private var adbSerial: String?
@@ -396,7 +400,7 @@ public final class SyncEngine {
         guard state == .connected else { return }
         sharingLog.notice("turned \(on ? "on" : "off") here")
         sharedPhone = on
-        link.send(["t": "set-shared", "on": on])
+        channel.send(["t": "set-shared", "on": on])
     }
 
     /// "Use on this Mac": take the phone back from the other Mac.
@@ -477,6 +481,16 @@ public final class SyncEngine {
         pasteboard.start()
         checkAwaySoon() // not reached within a minute of starting: away
 
+        for feature: Feature in [photos, library, messages, calls, media, files] { registry.register(feature) }
+        registry.isEnabled = { [weak self] id in
+            guard let self else { return false }
+            switch id {
+            case .recentPhotos: return recentPhotos || screenshotsToMac
+            case .calls: return showCalls && mirrorNotifications
+            case .nowPlaying: return mediaControls
+            default: return true
+            }
+        }
         link.onMessage = { [weak self] message in self?.handle(message) }
         link.onStuck = { [weak self] in
             guard let self, let serial = adbSerial, !preparing else { return }
@@ -490,13 +504,13 @@ public final class SyncEngine {
         }
         messages.transport = { [weak self] message in
             guard let self, self.state == .connected, self.textMessages else { return }
-            self.link.send(message)
+            self.channel.send(message)
         }
         notifications.onDismiss = { [weak self] key in
             guard let self else { return }
             if key.hasPrefix(Self.linkNotificationPrefix) { offeredLinks[key] = nil; return }
             guard !key.hasPrefix(Self.fileNotificationPrefix) else { return } // ours, not the phone's
-            link.send(["t": "notif-dismiss", "key": key])
+            channel.send(["t": "notif-dismiss", "key": key])
         }
         notifications.onOpen = { [weak self] key in
             if key.hasPrefix(Self.linkNotificationPrefix) {
@@ -509,7 +523,7 @@ public final class SyncEngine {
                 Platforms.current.reveal(URL(fileURLWithPath: path))
                 return
             }
-            self?.link.send(["t": "notif-open", "key": key])
+            self?.channel.send(["t": "notif-open", "key": key])
         }
         notifications.onOpenOnMac = { [weak self] key, pkg, app in
             self?.onOpenNotificationOnMac?(key, pkg, app)
@@ -517,17 +531,17 @@ public final class SyncEngine {
         notifications.onAction = { [weak self] key, index, text in
             var message: [String: Any] = ["t": "notif-action", "key": key, "i": index]
             if let text { message["text"] = text }
-            self?.link.send(message)
+            self?.channel.send(message)
         }
         try? FileManager.default.removeItem(at: Self.photoCache)
-        photos.send = { [weak self] in self?.link.send($0) }
-        library.send = { [weak self] in self?.link.send($0) }
+        photos.send = { [weak self] in self?.channel.send($0) }
+        library.send = { [weak self] in self?.channel.send($0) }
         files.list = { [weak self] path in
             guard let self, state == .connected, adbSerial != nil else { return nil }
             return await Task.detached { Adb.list(path) }.value
         }
-        calls.send = { [weak self] in self?.link.send($0) }
-        media.send = { [weak self] in self?.link.send($0) }
+        calls.send = { [weak self] in self?.channel.send($0) }
+        media.send = { [weak self] in self?.channel.send($0) }
         calls.onAudioRoute = { [weak self] in self?.routeCallAudio(toMac: $0) }
         photos.onNewScreenshot = { [weak self] in self?.receiveScreenshot($0) }
         if screenshotsToMac { photos.setWatching("screenshots", true) }
@@ -535,10 +549,7 @@ public final class SyncEngine {
         macScreenshots.isOn = screenshotsToPhone
         link.onDisconnect = { [weak self] in
             guard let self, state == .connected else { return }
-            photos.connectionLost()
-            library.connectionLost()
-            calls.connectionLost()
-            media.clear()
+            registry.disconnected()
             state = .searching
             searchingSince = Date()
             appLinked = false
@@ -757,7 +768,7 @@ public final class SyncEngine {
         displayRequests.removeValue(forKey: req)?.resume(returning: value)
     }
 
-    func sendToHelper(_ message: [String: Any]) { link.send(message) }
+    func sendToHelper(_ message: [String: Any]) { channel.send(message) }
 
     // MARK: Call audio
 
@@ -784,6 +795,7 @@ public final class SyncEngine {
     // MARK: Messages
 
     private func handle(_ message: [String: Any]) {
+        if registry.dispatch(message) { return }
         switch message["t"] as? String {
         case "hello":
             state = .connected
@@ -809,23 +821,13 @@ public final class SyncEngine {
                 }
             }
             applySmsAccess()
-        case "sms-threads", "sms-thread", "sms-sent", "sms-read", "sms-changed", "sms-error", "sms-image", "sms-saved":
-            messages.handle(message)
         case "file-ready":
             receiveFile(message)
         case "app":
             appLinked = message["linked"] as? Bool ?? false
             if appLinked { sendNotificationFilter() }
             // Calls are kept while the app relinks: its catch-up ("notif-active") prunes ended ones.
-            if appLinked { photos.linked(); library.linked(); files.reconnected() } else { phoneStatus = nil; photos.connectionLost(); library.connectionLost() }
-        case "photos", "photo-thumb":
-            if recentPhotos || screenshotsToMac { photos.handle(message) }
-        case "library-page", "library-thumb":
-            library.handle(message)
-        case "call", "call-ended", "call-number", "call-muted":
-            if showCalls, mirrorNotifications { calls.handle(message) }
-        case "media":
-            if mediaControls { media.handle(message) }
+            if appLinked { registry.appLinked() } else { phoneStatus = nil; registry.appUnlinked() }
         case "shared-text":
             // Sent on purpose from the phone's share sheet: a link opens, other text is ready to
             // paste (even with clipboard sync off).
@@ -950,7 +952,7 @@ public final class SyncEngine {
         if here, !note.package.isEmpty {
             onOpenNotificationOnMac?(note.key, note.package, note.app)
         } else {
-            link.send(["t": "notif-open", "key": note.key])
+            channel.send(["t": "notif-open", "key": note.key])
         }
     }
 
@@ -959,7 +961,7 @@ public final class SyncEngine {
         phoneNotifications.removeAll { $0.key == key }
         notifications.remove(key: key)
         snooze.drop(key)
-        link.send(["t": "notif-dismiss", "key": key])
+        channel.send(["t": "notif-dismiss", "key": key])
     }
 
     /// Dismisses them all.
@@ -971,7 +973,7 @@ public final class SyncEngine {
     public func runPhoneNotificationAction(_ key: String, index: Int, text: String? = nil) {
         var message: [String: Any] = ["t": "notif-action", "key": key, "i": index]
         if let text { message["text"] = text }
-        link.send(message)
+        channel.send(message)
     }
 
     // MARK: Files
@@ -1014,7 +1016,7 @@ public final class SyncEngine {
                     setStatus(transfer.id, .done(nil))
                     var received: [String: Any] = ["t": "file-received", "name": name]
                     if let folder { received["folder"] = String(folder.dropFirst("/sdcard/".count)) } // "Documents/Receipts"
-                    link.send(received)
+                    channel.send(received)
                 case .failure(let error):
                     setStatus(transfer.id, .failed(Self.friendly(error.message)))
                 }
@@ -1063,7 +1065,7 @@ public final class SyncEngine {
         let phone = phoneName
         Task {
             let outcome = await Self.pullMarked(serial, remote: remote, to: destination)
-            link.send(["t": "file-pulled", "id": id]) // the phone can delete its staged copy
+            channel.send(["t": "file-pulled", "id": id]) // the phone can delete its staged copy
             if let failure = outcome { setStatus(transfer.id, .failed(failure)); return }
             setStatus(transfer.id, .done(destination))
             notifications.showLocal(id: Self.fileNotificationPrefix + destination.path,
@@ -1212,7 +1214,7 @@ public final class SyncEngine {
                 return
             }
             setStatus(transfer.id, .done(destination))
-            link.send(["t": "screenshot-sent", "name": destination.lastPathComponent]) // the phone says so too
+            channel.send(["t": "screenshot-sent", "name": destination.lastPathComponent]) // the phone says so too
             notifications.showLocal(id: Self.fileNotificationPrefix + destination.path,
                                     title: "Screenshot from your \(phone)",
                                     body: "\(destination.lastPathComponent) · in Downloads. Click to show it.")
@@ -1229,7 +1231,7 @@ public final class SyncEngine {
             switch await Task.detached(operation: { Adb.push(serial, file: url, to: Adb.phoneScreenshots) }).value {
             case .success(let name):
                 setStatus(transfer.id, .done(nil))
-                link.send(["t": "screenshot-received", "name": name]) // the phone shows it, and opens it on a tap
+                channel.send(["t": "screenshot-received", "name": name]) // the phone shows it, and opens it on a tap
                 notifications.showLocal(id: Self.fileNotificationPrefix + url.path,
                                         title: "Screenshot sent to your \(phone)",
                                         body: "\(name) · in Pictures/Nearside on the phone.")
@@ -1279,7 +1281,7 @@ public final class SyncEngine {
         history.add(text, source: .mac)
         persist()
         if state == .connected {
-            link.send(["t": "clip", "text": text, "ts": Int64(Date().timeIntervalSince1970 * 1000)])
+            channel.send(["t": "clip", "text": text, "ts": Int64(Date().timeIntervalSince1970 * 1000)])
         }
     }
 
@@ -1289,7 +1291,7 @@ public final class SyncEngine {
     public func use(_ item: ClipItem) {
         pasteboard.write(item.text)
         if state == .connected {
-            link.send(["t": "clip", "text": item.text, "ts": Int64(Date().timeIntervalSince1970 * 1000)])
+            channel.send(["t": "clip", "text": item.text, "ts": Int64(Date().timeIntervalSince1970 * 1000)])
         }
         history.promote(id: item.id)
         unseenIDs.remove(item.id)
