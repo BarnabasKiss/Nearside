@@ -23,6 +23,8 @@ import android.Manifest
 import android.os.Build
 import android.content.pm.PackageManager
 import dev.nearside.direct.DirectKeys
+import dev.nearside.direct.DirectServer
+import dev.nearside.direct.PendingPairing
 import dev.nearside.link.HelperConnection
 
 /**
@@ -130,9 +132,22 @@ class MainActivity : Activity() {
     private fun render() {
         val linked = HelperConnection.helper != null
         val connected = HelperConnection.macConnected
-        if (connected) {
+        // Every computer by name: through the helper (Wireless debugging) and directly.
+        val names = (runCatching {
+            val list = org.json.JSONArray(HelperConnection.helper!!.computers())
+            (0 until list.length()).map { list.getJSONObject(it).optString("name") }
+        }.getOrDefault(emptyList()) + DirectServer.sessions.map { it.name }).filter { it.isNotEmpty() }.distinct()
+        val pairing = PendingPairing.current?.takeUnless { it.expired }
+        if (pairing != null) {
+            connection.background = rounded(surface, 22)
+            connectionTitle.text = "Pairing with ${pairing.name}…"
+            connectionTitle.setTextColor(ink)
+            connectionDetail.text = "Waiting for ${pairing.name} to connect. It takes a few seconds with both on the same Wi-Fi."
+            connectionDetail.setTextColor(soft)
+        } else if (connected) {
             connection.background = rounded(Brand.BRICK, 22)
-            connectionTitle.text = "Connected to your ${Desktop.name(this@MainActivity)}"
+            connectionTitle.text = if (names.isEmpty()) "Connected to your ${Desktop.name(this@MainActivity)}"
+                else "Connected to ${names.dropLast(1).joinToString().let { if (it.isEmpty()) names.last() else "$it and ${names.last()}" }}"
             connectionTitle.setTextColor(Color.WHITE)
             connectionDetail.text = if (simple) "Your notifications, messages, photos and calls are shared with it. Anything not allowed below stays on the phone."
                 else "Your clipboard, notifications, messages and apps are shared with it. There's nothing to do here."

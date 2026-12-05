@@ -76,45 +76,50 @@
                 <Button x:Name="PhoneButton" HorizontalAlignment="Stretch" Click="OnPhone"
                         ToolTipService.ToolTip="Open a phone app on this PC" Padding="6,7">
                     <Viewbox StretchDirection="DownOnly">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
+                    <!-- One width for every button, so all are scaled alike (same height). -->
+                    <Grid Width="84"><StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
                         <FontIcon x:Name="PhoneIcon" Glyph="&#xED35;" FontSize="13" />
                         <TextBlock Text="Apps" FontSize="12" />
-                    </StackPanel>
+                    </StackPanel></Grid>
                     </Viewbox>
                 </Button>
                 <Button x:Name="MessagesButton" Grid.Column="1" HorizontalAlignment="Stretch" Click="OnMessages"
                         ToolTipService.ToolTip="Text messages" Padding="6,7">
                     <Viewbox StretchDirection="DownOnly">
-                    <StackPanel Orientation="Horizontal" Spacing="5">
+                    <!-- One width for every button, so all are scaled alike (same height). -->
+                    <Grid Width="84"><StackPanel Orientation="Horizontal" Spacing="5" HorizontalAlignment="Center">
                         <FontIcon Glyph="&#xE8BD;" FontSize="13" />
                         <TextBlock Text="Messages" FontSize="12" />
-                    </StackPanel>
+                    </StackPanel></Grid>
                     </Viewbox>
                 </Button>
                 <Button x:Name="FilesButton" Grid.Column="2" HorizontalAlignment="Stretch" Click="OnFiles"
                         ToolTipService.ToolTip="Your phone's Download and Documents folders" Padding="6,7">
                     <Viewbox StretchDirection="DownOnly">
-                    <StackPanel Orientation="Horizontal" Spacing="5">
+                    <!-- One width for every button, so all are scaled alike (same height). -->
+                    <Grid Width="84"><StackPanel Orientation="Horizontal" Spacing="5" HorizontalAlignment="Center">
                         <FontIcon x:Name="FilesIcon" Glyph="&#xE8B7;" FontSize="13" />
                         <TextBlock Text="Files" FontSize="12" />
-                    </StackPanel>
+                    </StackPanel></Grid>
                     </Viewbox>
                 </Button>
                 <Button x:Name="SendFilesButton" Grid.Column="3" HorizontalAlignment="Stretch" Click="OnSendFiles"
                         ToolTipService.ToolTip="Send files to your phone (or drop them here)" Padding="6,7">
                     <Viewbox StretchDirection="DownOnly">
-                    <StackPanel Orientation="Horizontal" Spacing="5">
+                    <!-- One width for every button, so all are scaled alike (same height). -->
+                    <Grid Width="84"><StackPanel Orientation="Horizontal" Spacing="5" HorizontalAlignment="Center">
                         <FontIcon Glyph="&#xE724;" FontSize="13" />
                         <TextBlock Text="Send" FontSize="12" />
-                    </StackPanel>
+                    </StackPanel></Grid>
                     </Viewbox>
                 </Button>
                 <Button x:Name="SettingsButton" Grid.Column="4" HorizontalAlignment="Stretch" Click="OnSettings" Padding="6,7">
                     <Viewbox StretchDirection="DownOnly">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
+                    <!-- One width for every button, so all are scaled alike (same height). -->
+                    <Grid Width="84"><StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
                         <FontIcon Glyph="&#xE713;" FontSize="13" />
                         <TextBlock Text="Settings" FontSize="12" />
-                    </StackPanel>
+                    </StackPanel></Grid>
                     </Viewbox>
                 </Button>
             </Grid>

@@ -55,8 +55,12 @@ final class DirectChannel: PhoneChannel {
         let streams = self.streams
         let reader = Thread {
             var frames = FrameReader()
-            while let data = try? link.read() {
-                guard let all = try? frames.frames(data) else { break }
+            var why = "closed"
+            while true {
+                let data: Data
+                do { data = try link.read() } catch { why = "\(error)"; break }
+                let all: [Frame]
+                do { all = try frames.frames(data) } catch { why = "\(error)"; break }
                 // Files are written here as they arrive; only messages go to the main thread.
                 let messages: [[String: Any]] = all.compactMap { frame in
                     if streams.take(frame) { return nil }
@@ -67,6 +71,7 @@ final class DirectChannel: PhoneChannel {
                 nonisolated(unsafe) let batch = messages
                 if !batch.isEmpty { DispatchQueue.main.async { for m in batch { channel?.onMessage?(m) } } }
             }
+            Log("direct").notice("the link to the phone ended: \(why)")
             DispatchQueue.main.async { channel?.closed(link) }
         }
         reader.name = "direct-reader"
