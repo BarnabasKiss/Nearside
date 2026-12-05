@@ -34,7 +34,7 @@ import Testing
         let end = try #require(DirectChannel.frame(["t": "file-end", "stream": 7, "ok": true]))
         var reader = DirectChannel.FrameReader()
         let frames = try reader.frames(piece + end)
-        guard frames.count == 2, case .data(let stream, let bytes) = frames[0], case .message(let m) = frames[1] else {
+        guard frames.count == 2, case .data(let stream, let bytes) = frames[0], case .message(let m, _) = frames[1] else {
             Issue.record("expected a piece then a message"); return
         }
         #expect(stream == 7 && bytes == Data([1, 2, 3]) && m["t"] as? String == "file-end")
@@ -53,8 +53,8 @@ import Testing
             streams.expectPull(id, into: handle, done: done)
             #expect(streams.take(.data(id, Data("hello ".utf8))))
             #expect(streams.take(.data(id, Data("phone".utf8))))
-            #expect(!streams.take(.message(["t": "notif", "key": "1"]))) // not a stream's
-            #expect(streams.take(.message(["t": "file-end", "stream": Int(id), "ok": true])))
+            #expect(!streams.take(.message(["t": "notif", "key": "1"], 20))) // not a stream's
+            #expect(streams.take(.message(["t": "file-end", "stream": Int(id), "ok": true], 40)))
         }
         #expect(ok)
         #expect(try String(contentsOf: file, encoding: .utf8) == "hello phone")

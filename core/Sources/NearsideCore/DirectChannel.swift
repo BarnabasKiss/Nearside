@@ -63,8 +63,9 @@ final class DirectChannel: PhoneChannel {
                 do { all = try frames.frames(data) } catch { why = "\(error)"; break }
                 // Files are written here as they arrive; only messages go to the main thread.
                 let messages: [[String: Any]] = all.compactMap { frame in
+                    if case .message(let message, let bytes) = frame { MessageTrace.received("direct", message, bytes: bytes) }
                     if streams.take(frame) { return nil }
-                    if case .message(let message) = frame { return message }
+                    if case .message(let message, _) = frame { return message }
                     return nil
                 }
                 // Decoded here, off the main thread; handed over whole (JSON values aren't Sendable).
@@ -140,7 +141,9 @@ final class DirectChannel: PhoneChannel {
     }
 
     func send(_ message: [String: Any]) {
-        guard let link, let frame = Self.frame(message) else { return }
+        guard let link else { return MessageTrace.dropped(message, "the direct link isn't open") }
+        guard let frame = Self.frame(message) else { return MessageTrace.dropped(message, "too big for a frame") }
+        MessageTrace.sent("direct", message, bytes: frame.count)
         writer.async { if (try? link.write(frame)) == nil { link.close() } }
     }
 
@@ -156,7 +159,8 @@ final class DirectChannel: PhoneChannel {
     }
 
     enum Frame {
-        case message([String: Any])
+        /// A message, and its size in bytes.
+        case message([String: Any], Int)
         /// A piece of a file: its stream, and the bytes.
         case data(UInt32, Data)
     }
@@ -167,7 +171,7 @@ final class DirectChannel: PhoneChannel {
 
         /// The messages only (pairing, which has no files).
         mutating func append(_ data: Data) throws -> [[String: Any]] {
-            try frames(data).compactMap { if case .message(let m) = $0 { m } else { nil } }
+            try frames(data).compactMap { if case .message(let m, _) = $0 { m } else { nil } }
         }
 
         mutating func frames(_ data: Data) throws -> [Frame] {
@@ -182,7 +186,7 @@ final class DirectChannel: PhoneChannel {
                 let body = pending[(start + 5)..<(start + 5 + length)]
                 pending.removeSubrange(start..<(start + 5 + length))
                 if kind == 0, let message = try? JSONSerialization.jsonObject(with: body) as? [String: Any] {
-                    frames.append(.message(message))
+                    frames.append(.message(message, length))
                 } else if kind == 1, body.count >= 4 {
                     let stream = body.prefix(4).reduce(UInt32(0)) { $0 << 8 | UInt32($1) }
                     frames.append(.data(stream, Data(body.dropFirst(4))))
@@ -224,7 +228,7 @@ final class DirectStreams: @unchecked Sendable {
                 lock.withLock { pulls[id]?.failed = true }
             }
             return true
-        case .message(let message):
+        case .message(let message, _):
             guard let id = (message["stream"] as? NSNumber)?.uint32Value else { return false }
             switch message["t"] as? String {
             case "file-end":

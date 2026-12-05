@@ -91,7 +91,13 @@ final class FeatureRegistry {
     @discardableResult
     func dispatch(_ message: [String: Any]) -> Bool {
         guard let type = message["t"] as? String, let feature = byType[type] else { return false }
-        if isActive(feature.featureID) { feature.receive(message) }
+        let id = feature.featureID
+        if isActive(id) {
+            feature.receive(message)
+        } else {
+            MessageTrace.dropped(message, !id.requires.isSubset(of: capabilities) ? "\(id.rawValue) needs \(id.requires.subtracting(capabilities).map(\.rawValue).sorted())"
+                : peerFeatures.map { !$0.contains(id) } ?? false ? "the phone app doesn't have \(id.rawValue)" : "\(id.rawValue) is off")
+        }
         return true
     }
 

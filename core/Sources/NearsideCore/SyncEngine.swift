@@ -613,7 +613,9 @@ public final class SyncEngine {
             }
         }
         messages.transport = { [weak self] message in
-            guard let self, self.state == .connected, self.textMessages else { return }
+            guard let self else { return }
+            guard self.state == .connected else { return MessageTrace.dropped(message, "not connected") }
+            guard self.textMessages else { return MessageTrace.dropped(message, "text messages are off") }
             self.channel.send(message)
         }
         notifications.onDismiss = { [weak self] key in
@@ -986,7 +988,7 @@ public final class SyncEngine {
             link.disconnect()
             onPhoneAppsStop?()
         default:
-            break
+            MessageTrace.dropped(message, "no feature or engine handler takes it")
         }
     }
 

@@ -68,6 +68,8 @@ class DirectServer : Service() {
         /** Files it's sending us, by stream (DirectFiles). */
         val puts = java.util.concurrent.ConcurrentHashMap<Int, DirectFiles.Put>()
 
+        val label = "direct:${id.take(8)}"
+
         fun send(msg: JSONObject): Boolean = runCatching {
             val bytes = msg.toString().toByteArray()
             synchronized(out) {
@@ -76,7 +78,8 @@ class DirectServer : Service() {
                 out.write(bytes)
                 out.flush()
             }
-        }.isSuccess
+            dev.nearside.Trace.sent(label, msg, bytes.size)
+        }.onFailure { dev.nearside.Trace.dropped(msg, "$label: ${it.javaClass.simpleName}") }.isSuccess
 
         /** A piece of a file on [stream] (a kind 1 frame). */
         fun sendData(stream: Int, bytes: ByteArray, length: Int): Boolean = runCatching {
@@ -145,6 +148,7 @@ class DirectServer : Service() {
 
         private fun serve(context: Context) {
             this.context = context
+            dev.nearside.Trace.start(context)
             DirectKeys.ensure()
             val tls = SSLContext.getInstance("TLS").apply {
                 val keys = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(DirectKeys.keyStore(), null) }
@@ -209,10 +213,10 @@ class DirectServer : Service() {
                 start(context, session)
                 val current = session
                 while (true) {
-                    val msg = read(input) { stream, bytes -> DirectFiles.data(current, stream, bytes) } ?: break
+                    val msg = read(input, current.label) { stream, bytes -> DirectFiles.data(current, stream, bytes) } ?: break
                     if (msg.optString("t") in DirectFiles.types) { DirectFiles.handle(context, current, msg); continue }
                     msg.put("from", session.id)
-                    Features.dispatch(context, msg)
+                    if (!Features.dispatch(context, msg)) dev.nearside.Trace.dropped(msg, "no feature takes it")
                 }
             } catch (e: IOException) {
                 Log.i(TAG, "direct: connection ended: ${e.javaClass.simpleName}")
@@ -270,7 +274,7 @@ class DirectServer : Service() {
         }
 
         /** The next message; pieces of files on the way go to [data] (none before pairing). */
-        private fun read(input: DataInputStream, data: ((Int, ByteArray) -> Unit)? = null): JSONObject? {
+        private fun read(input: DataInputStream, label: String = "direct", data: ((Int, ByteArray) -> Unit)? = null): JSONObject? {
             while (true) {
                 val length = input.readInt()
                 if (length < 0 || length > MAX_FRAME) throw IOException("frame of $length bytes")
@@ -283,7 +287,8 @@ class DirectServer : Service() {
                     continue
                 }
                 if (kind != 0) continue
-                return runCatching { JSONObject(String(bytes)) }.getOrNull() ?: JSONObject()
+                return (runCatching { JSONObject(String(bytes)) }.getOrNull() ?: JSONObject())
+                    .also { dev.nearside.Trace.received(label, it, length) }
             }
         }
     }

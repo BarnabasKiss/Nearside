@@ -51,6 +51,9 @@ class MainActivity : Activity() {
     private lateinit var connection: LinearLayout
     private lateinit var connectionTitle: TextView
     private lateinit var connectionDetail: TextView
+    /** One row per connected computer: its name and which setup it uses. */
+    private lateinit var computerList: LinearLayout
+    private var shownComputers: List<Pair<String, Boolean>> = emptyList()
     private lateinit var checklist: LinearLayout
     private lateinit var footer: TextView
 
@@ -70,7 +73,9 @@ class MainActivity : Activity() {
         connection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(22), dp(22), dp(22)) }
         connectionTitle = text(22f, bold = true)
         connectionDetail = text(15f).apply { setPadding(0, dp(6), 0, 0) }
+        computerList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         connection.addView(connectionTitle)
+        connection.addView(computerList)
         connection.addView(connectionDetail)
         column.addView(connection, block(top = 24))
         column.addView(text(15f, bold = true).apply { text = "Setup"; setTextColor(soft); setPadding(dp(6), 0, 0, dp(8)) }, block(top = 28))
@@ -133,10 +138,12 @@ class MainActivity : Activity() {
         val linked = HelperConnection.helper != null
         val connected = HelperConnection.macConnected
         // Every computer by name: through the helper (Wireless debugging) and directly.
-        val names = (runCatching {
+        // Every computer by name, and how: through the helper (Wireless debugging, true) or directly.
+        val computers = (runCatching {
             val list = org.json.JSONArray(HelperConnection.helper!!.computers())
-            (0 until list.length()).map { list.getJSONObject(it).optString("name") }
-        }.getOrDefault(emptyList()) + DirectServer.sessions.map { it.name }).filter { it.isNotEmpty() }.distinct()
+            (0 until list.length()).map { list.getJSONObject(it).optString("name") to true }
+        }.getOrDefault(emptyList()) + DirectServer.sessions.map { it.name to false }).filter { it.first.isNotEmpty() }.distinct()
+        showComputers(if (connected && PendingPairing.current?.takeUnless { it.expired } == null) computers else emptyList())
         val pairing = PendingPairing.current?.takeUnless { it.expired }
         if (pairing != null) {
             connection.background = rounded(surface, 22)
@@ -146,8 +153,11 @@ class MainActivity : Activity() {
             connectionDetail.setTextColor(soft)
         } else if (connected) {
             connection.background = rounded(Brand.BRICK, 22)
-            connectionTitle.text = if (names.isEmpty()) "Connected to your ${Desktop.name(this@MainActivity)}"
-                else "Connected to ${names.dropLast(1).joinToString().let { if (it.isEmpty()) names.last() else "$it and ${names.last()}" }}"
+            connectionTitle.text = when (computers.size) {
+                0 -> "Connected to your ${Desktop.name(this@MainActivity)}"
+                1 -> "Connected"
+                else -> "Connected to ${computers.size} computers"
+            }
             connectionTitle.setTextColor(Color.WHITE)
             connectionDetail.text = if (simple) "Your notifications, messages, photos and calls are shared with it. Anything not allowed below stays on the phone."
                 else "Your clipboard, notifications, messages and apps are shared with it. There's nothing to do here."
@@ -183,6 +193,26 @@ class MainActivity : Activity() {
 
         val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: ""
         footer.text = "Last event: ${Status.lastEvent}\nVersion $version"
+    }
+
+    /** The connected computers, each with its setup; rebuilt only when that changes. */
+    private fun showComputers(computers: List<Pair<String, Boolean>>) {
+        if (computers == shownComputers) return
+        shownComputers = computers
+        computerList.removeAllViews()
+        for ((name, full) in computers) {
+            computerList.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = rounded(0x26FFFFFF, 14)
+                addView(text(16f, bold = true).apply { text = name; setTextColor(Color.WHITE) })
+                addView(text(13.5f).apply {
+                    text = if (full) "Full setup, with Wireless debugging" else "Simple setup, over Wi-Fi"
+                    setTextColor(0xD0FFFFFF.toInt())
+                })
+                contentDescription = "$name, ${if (full) "full setup" else "simple setup"}"
+            }, block(top = 10))
+        }
     }
 
     private fun renderSimple() {

@@ -28,6 +28,7 @@ object HelperConnection {
         override fun onMessage(json: String) {
             if (Binder.getCallingUid() != SHELL_UID) return
             val msg = runCatching { JSONObject(json) }.getOrNull() ?: return
+            dev.nearside.Trace.received("helper", msg, json.length)
             handle(msg)
         }
 
@@ -42,6 +43,7 @@ object HelperConnection {
 
     internal fun attached(h: IHelper, appContext: Context) {
         context = appContext
+        dev.nearside.Trace.start(appContext)
         helper = h
         dev.nearside.phone.DroppedFiles.prepare(appContext)
         Status.lastEvent = "linked to helper"
@@ -70,22 +72,24 @@ object HelperConnection {
 
     /** True when the message reached a connected computer: through the helper, or directly. */
     fun send(msg: JSONObject): Boolean {
+        val text = msg.toString()
         val viaHelper = try {
-            helper?.sendToMac(msg.toString()) == true
+            helper?.sendToMac(text) == true
         } catch (_: RemoteException) {
             false
         }
+        if (viaHelper) dev.nearside.Trace.sent("helper", msg, text.length)
         // Both: computers on Wireless debugging and on the simple setup can share a phone. A reply
         // ("to") names one computer; the other side finds no such computer and drops it.
-        val direct = dev.nearside.direct.DirectServer.send(JSONObject(msg.toString()))
+        val direct = dev.nearside.direct.DirectServer.send(JSONObject(text))
+        if (!viaHelper && !direct) dev.nearside.Trace.dropped(msg, "no computer to send it to")
         return viaHelper || direct
     }
 
     private fun handle(msg: JSONObject) {
-        android.util.Log.i("Nearside", "from Mac: ${msg.optString("t")} (mirror ${if (NotificationMirror.instance != null) "on" else "off"})")
-        val context = context ?: return
+        val context = context ?: return dev.nearside.Trace.dropped(msg, "the app isn't linked yet")
         registered
-        Features.dispatch(context, msg)
+        if (!Features.dispatch(context, msg)) dev.nearside.Trace.dropped(msg, "no feature takes it")
     }
 
     /** The app's features, registered on first use (the app has no Application class). */

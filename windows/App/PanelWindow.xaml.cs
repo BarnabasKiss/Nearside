@@ -176,13 +176,23 @@ public sealed partial class PanelWindow : Window
         FilesIcon.Glyph = s.Locked.Contains("files") ? "\uE72E" : "\uE8B7";
         ToolTipService.SetToolTip(PhoneButton, s.Locked.Contains("phoneApps") ? "Needs Wireless debugging" : "Open a phone app on this PC");
         ToolTipService.SetToolTip(FilesButton, s.Locked.Contains("files") ? "Needs Wireless debugging" : "Your phone's Download and Documents folders");
-        var row = new FrameworkElement[] { PhoneButton, MessagesButton, FilesButton, SendFilesButton, SettingsButton }
+        // Connected, Settings is only its icon (as on the Mac), so the others have room; the
+        // shown ones share the rest. Not connected, it's the only button, full width.
+        var alone = !s.Connected;
+        SettingsLabel.Visibility = alone ? Visibility.Visible : Visibility.Collapsed;
+        SettingsContent.Width = alone ? 72 : double.NaN;
+        ButtonRow.ColumnDefinitions[4].Width = alone ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
+        SettingsButton.MinWidth = alone ? 0 : 36;
+        ToolTipService.SetToolTip(SettingsButton, "Settings");
+        var row = new FrameworkElement[] { PhoneButton, MessagesButton, FilesButton, SendFilesButton }
             .Where(b => b.Visibility == Visibility.Visible).ToList();
         for (var i = 0; i < row.Count; i++)
         {
             Grid.SetColumn(row[i], i);
-            Grid.SetColumnSpan(row[i], i == row.Count - 1 ? 5 - i : 1);
+            Grid.SetColumnSpan(row[i], i == row.Count - 1 ? 4 - i : 1);
         }
+        Grid.SetColumn(SettingsButton, alone ? 0 : 4);
+        Grid.SetColumnSpan(SettingsButton, alone ? 5 : 1);
 
         SetupPrompt.Visibility = s.NeedsSetup ? Visibility.Visible : Visibility.Collapsed;
         Main.Visibility = s.NeedsSetup ? Visibility.Collapsed : Visibility.Visible;
