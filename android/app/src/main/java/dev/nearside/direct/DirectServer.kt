@@ -65,6 +65,8 @@ class DirectServer : Service() {
     class Session(val socket: SSLSocket, val fingerprint: String, val name: String) {
         val id = fingerprint.take(16)
         private val out = DataOutputStream(socket.outputStream.buffered())
+        /** Files it's sending us, by stream (DirectFiles). */
+        val puts = java.util.concurrent.ConcurrentHashMap<Int, DirectFiles.Put>()
 
         fun send(msg: JSONObject): Boolean = runCatching {
             val bytes = msg.toString().toByteArray()
@@ -72,6 +74,17 @@ class DirectServer : Service() {
                 out.writeInt(bytes.size)
                 out.writeByte(0)
                 out.write(bytes)
+                out.flush()
+            }
+        }.isSuccess
+
+        /** A piece of a file on [stream] (a kind 1 frame). */
+        fun sendData(stream: Int, bytes: ByteArray, length: Int): Boolean = runCatching {
+            synchronized(out) {
+                out.writeInt(length + 4)
+                out.writeByte(1)
+                out.writeInt(stream)
+                out.write(bytes, 0, length)
                 out.flush()
             }
         }.isSuccess
@@ -92,6 +105,9 @@ class DirectServer : Service() {
         private var registration: NsdManager.RegistrationListener? = null
 
         val hasComputers get() = sessions.isNotEmpty()
+        /** The app's, once the server has started. */
+        @Volatile var context: Context? = null
+            private set
 
         fun start(context: Context) {
             DirectKeys.setOn(context, true)
@@ -128,6 +144,7 @@ class DirectServer : Service() {
         }
 
         private fun serve(context: Context) {
+            this.context = context
             DirectKeys.ensure()
             val tls = SSLContext.getInstance("TLS").apply {
                 val keys = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(DirectKeys.keyStore(), null) }
@@ -187,8 +204,10 @@ class DirectServer : Service() {
                 socket.soTimeout = 0
                 session = Session(socket, fingerprint, name)
                 start(context, session)
+                val current = session
                 while (true) {
-                    val msg = read(input) ?: break
+                    val msg = read(input) { stream, bytes -> DirectFiles.data(current, stream, bytes) } ?: break
+                    if (msg.optString("t") in DirectFiles.types) { DirectFiles.handle(context, current, msg); continue }
                     msg.put("from", session.id)
                     Features.dispatch(context, msg)
                 }
@@ -196,6 +215,7 @@ class DirectServer : Service() {
                 Log.i(TAG, "direct: connection ended: ${e.javaClass.simpleName}")
             } finally {
                 runCatching { socket.close() }
+                session?.let { DirectFiles.closed(context, it) }
                 if (session != null && sessions.remove(session)) {
                     refreshNotification(context)
                     if (sessions.isEmpty()) Features.computersChanged(context, false)
@@ -241,14 +261,22 @@ class DirectServer : Service() {
             if (first) Features.computersChanged(context, true)
         }
 
-        private fun read(input: DataInputStream): JSONObject? {
-            val length = input.readInt()
-            if (length < 0 || length > MAX_FRAME) throw IOException("frame of $length bytes")
-            val kind = input.readByte().toInt()
-            val bytes = ByteArray(length)
-            input.readFully(bytes)
-            if (kind != 0) return JSONObject() // binary frames come later; skipped
-            return runCatching { JSONObject(String(bytes)) }.getOrNull() ?: JSONObject()
+        /** The next message; pieces of files on the way go to [data] (none before pairing). */
+        private fun read(input: DataInputStream, data: ((Int, ByteArray) -> Unit)? = null): JSONObject? {
+            while (true) {
+                val length = input.readInt()
+                if (length < 0 || length > MAX_FRAME) throw IOException("frame of $length bytes")
+                val kind = input.readByte().toInt()
+                val bytes = ByteArray(length)
+                input.readFully(bytes)
+                if (kind == 1 && length >= 4) {
+                    val stream = java.nio.ByteBuffer.wrap(bytes, 0, 4).int
+                    data?.invoke(stream, bytes.copyOfRange(4, length))
+                    continue
+                }
+                if (kind != 0) continue
+                return runCatching { JSONObject(String(bytes)) }.getOrNull() ?: JSONObject()
+            }
         }
     }
 }

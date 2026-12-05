@@ -1080,7 +1080,9 @@ public final class SyncEngine {
     /// Into Download/Nearside, or `folder` (one the Files window shows: Download, Documents or
     /// a folder in them), which is read again once they're there.
     public func sendFiles(_ urls: [URL], to folder: String? = nil) {
-        guard state == .connected, let serial = adbSerial else { return }
+        guard state == .connected else { return }
+        if connectionMode == .direct, folder == nil { return sendDirect(urls) }
+        guard let serial = adbSerial else { return }
         if let folder, !PhoneFiles.allowed(folder) { return }
         let jobs = urls.map { url in (url, Transfer(id: UUID(), name: url.lastPathComponent, direction: .toPhone, status: .inProgress)) }
         for (_, transfer) in jobs { addTransfer(transfer) }
@@ -1105,6 +1107,36 @@ public final class SyncEngine {
             if let folder, files.isOpen, files.folder == folder { files.refresh() }
         }
     }
+
+    /// The same over the direct link (into Download/Nearside; the phone says it got them).
+    private func sendDirect(_ urls: [URL]) {
+        let jobs = urls.map { url in (url, Transfer(id: UUID(), name: url.lastPathComponent, direction: .toPhone, status: .inProgress)) }
+        for (_, transfer) in jobs { addTransfer(transfer) }
+        Task {
+            for (url, transfer) in jobs {
+                var isDirectory: ObjCBool = false
+                guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), !isDirectory.boolValue else {
+                    setStatus(transfer.id, .failed("Folders can't be sent yet"))
+                    continue
+                }
+                if let name = await direct.push(url) {
+                    setStatus(transfer.id, .done(nil))
+                    channel.send(["t": "file-received", "name": name])
+                } else {
+                    setStatus(transfer.id, .failed("Couldn't send it to the phone."))
+                }
+            }
+        }
+    }
+
+    /// Copies a phone file to `local`, over whichever link is in use; false if it couldn't.
+    private func pull(_ remote: String, to local: URL) async -> Bool {
+        if connectionMode == .direct { return await direct.pull(remote, to: local) }
+        guard let serial = adbSerial else { return false }
+        return await Task.detached(operation: { Adb.pull(serial, remote: remote, to: local) }).value
+    }
+
+    private var canPull: Bool { state == .connected && (connectionMode == .direct || adbSerial != nil) }
 
     /// Files dropped on a phone-app window: pushed (shown as transfers), then shared to the app in it.
     public func shareFiles(_ urls: [URL], into session: PhoneAppSession) {
@@ -1136,8 +1168,9 @@ public final class SyncEngine {
 
     /// The phone shared a file with us: pull it into ~/Downloads.
     private func receiveFile(_ message: [String: Any]) {
-        guard let id = message["id"] as? String, let remote = message["path"] as? String,
-              remote.hasPrefix("/data/local/tmp/nearside-out/"), let serial = adbSerial else { return }
+        // Staged by the helper, or by the phone app itself over the direct link.
+        guard let id = message["id"] as? String, let remote = message["path"] as? String, canPull,
+              remote.hasPrefix(connectionMode == .direct ? "outbox/" : "/data/local/tmp/nearside-out/") else { return }
         let name = FileNames.safe(message["name"] as? String ?? "file")
         let transfer = Transfer(id: UUID(), name: name, direction: .toMac, status: .inProgress)
         addTransfer(transfer)
@@ -1145,7 +1178,7 @@ public final class SyncEngine {
         let destination = FileNames.unique(name, in: downloads)
         let phone = phoneName
         Task {
-            let outcome = await Self.pullMarked(serial, remote: remote, to: destination)
+            let outcome = await pullMarked(remote, to: destination)
             channel.send(["t": "file-pulled", "id": id]) // the phone can delete its staged copy
             if let failure = outcome { setStatus(transfer.id, .failed(failure)); return }
             setStatus(transfer.id, .done(destination))
@@ -1167,13 +1200,13 @@ public final class SyncEngine {
     /// Pulls a phone file to `destination`: under a temporary name first, marked as downloaded,
     /// and only then given its real name, so the real name never exists unmarked. nil when it
     /// worked, else why not.
-    nonisolated static func pullMarked(_ serial: String, remote: String, to destination: URL) async -> String? {
+    private func pullMarked(_ remote: String, to destination: URL) async -> String? {
         let partial = destination.deletingLastPathComponent().appendingPathComponent(".partial-\(UUID().uuidString)")
-        guard await Task.detached(operation: { Adb.pull(serial, remote: remote, to: partial) }).value else {
+        guard await pull(remote, to: partial) else {
             try? FileManager.default.removeItem(at: partial)
             return "Couldn't copy it from the phone."
         }
-        guard quarantine(partial) else { return "Couldn't mark it as downloaded, so it wasn't kept." }
+        guard Self.quarantine(partial) else { return "Couldn't mark it as downloaded, so it wasn't kept." }
         do {
             try FileManager.default.moveItem(at: partial, to: destination)
             return nil
@@ -1230,7 +1263,7 @@ public final class SyncEngine {
 
     /// Pulls `remote` into the cache under its own folder (`key`), or finds it there.
     private func fetch(remote: String, name: String, key: String) async -> URL? {
-        guard state == .connected, let serial = adbSerial else { return nil }
+        guard canPull else { return nil }
         if let running = photoFetches[key] { return await running.value } // a drag and a click at once
         let folder = Self.photoCache.appendingPathComponent(key, isDirectory: true)
         let local = folder.appendingPathComponent(FileNames.safe(name))
@@ -1241,11 +1274,11 @@ public final class SyncEngine {
             let partial = folder.appendingPathComponent(".partial-\(UUID().uuidString)")
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let used = Native.current()
-            var pulled = await Task.detached(operation: { Adb.pull(serial, remote: remote, to: partial) }).value
+            var pulled = await self.pull(remote, to: partial)
             // The connection had died quietly (the phone's Wi-Fi asleep, a network change) and
             // the app still looked connected: once it's back, once more, so a drag still delivers.
-            if !pulled, used.map({ !$0.isAlive }) ?? true, await self.reconnected(within: 15) {
-                pulled = await Task.detached(operation: { Adb.pull(serial, remote: remote, to: partial) }).value
+            if !pulled, self.connectionMode != .direct, used.map({ !$0.isAlive }) ?? true, await self.reconnected(within: 15) {
+                pulled = await self.pull(remote, to: partial)
             }
             guard pulled else {
                 try? FileManager.default.removeItem(at: partial)
@@ -1283,14 +1316,14 @@ public final class SyncEngine {
 
     /// A screenshot just taken on the phone: into Downloads, like a file sent to the Mac.
     private func receiveScreenshot(_ photo: PhonePhoto) {
-        guard screenshotsToMac, state == .connected, let serial = adbSerial else { return }
+        guard screenshotsToMac, canPull else { return }
         let transfer = Transfer(id: UUID(), name: photo.name, direction: .toMac, status: .inProgress)
         addTransfer(transfer)
         let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
         let destination = FileNames.unique(FileNames.safe(photo.name), in: downloads)
         let remote = photo.path, phone = phoneName
         Task {
-            if let failure = await Self.pullMarked(serial, remote: remote, to: destination) {
+            if let failure = await pullMarked(remote, to: destination) {
                 setStatus(transfer.id, .failed(failure))
                 return
             }
@@ -1304,12 +1337,18 @@ public final class SyncEngine {
 
     /// A screenshot just taken on this Mac: to the phone's Pictures/Nearside.
     private func sendScreenshot(_ url: URL) {
-        guard screenshotsToPhone, state == .connected, let serial = adbSerial else { return }
+        guard screenshotsToPhone, state == .connected, connectionMode == .direct || adbSerial != nil else { return }
         let transfer = Transfer(id: UUID(), name: url.lastPathComponent, direction: .toPhone, status: .inProgress)
         addTransfer(transfer)
-        let phone = phoneName
+        let phone = phoneName, serial = adbSerial, direct = connectionMode == .direct
         Task {
-            switch await Task.detached(operation: { Adb.push(serial, file: url, to: Adb.phoneScreenshots) }).value {
+            let pushed: Result<String, Adb.PushError>
+            if direct {
+                pushed = await self.direct.push(url, folder: "Pictures/Nearside").map { .success($0) } ?? .failure(Adb.PushError(message: "Couldn't send it to the phone."))
+            } else {
+                pushed = await Task.detached(operation: { Adb.push(serial!, file: url, to: Adb.phoneScreenshots) }).value
+            }
+            switch pushed {
             case .success(let name):
                 setStatus(transfer.id, .done(nil))
                 channel.send(["t": "screenshot-received", "name": name]) // the phone shows it, and opens it on a tap

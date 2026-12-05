@@ -27,6 +27,49 @@ import Testing
         #expect(throws: (any Error).self) { try reader.append(header) }
     }
 
+    @Test func filePiecesComeOutWithTheirStream() throws {
+        // As the phone writes them (DirectServer.Session.sendData): length + 4, kind 1, stream, bytes.
+        let piece = DirectChannel.dataFrame(7, Data([1, 2, 3]))
+        #expect(Array(piece.prefix(9)) == [0, 0, 0, 7, 1, 0, 0, 0, 7])
+        let end = try #require(DirectChannel.frame(["t": "file-end", "stream": 7, "ok": true]))
+        var reader = DirectChannel.FrameReader()
+        let frames = try reader.frames(piece + end)
+        guard frames.count == 2, case .data(let stream, let bytes) = frames[0], case .message(let m) = frames[1] else {
+            Issue.record("expected a piece then a message"); return
+        }
+        #expect(stream == 7 && bytes == Data([1, 2, 3]) && m["t"] as? String == "file-end")
+        var pairing = DirectChannel.FrameReader()
+        #expect(try pairing.append(piece + end).count == 1) // pairing sees messages only
+    }
+
+    @Test func aPulledFileIsWrittenAndFinishedInOrder() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("pull-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: file) }
+        FileManager.default.createFile(atPath: file.path, contents: nil)
+        let handle = try FileHandle(forWritingTo: file)
+        let streams = DirectStreams()
+        let id = streams.newID()
+        let ok = await withCheckedContinuation { done in
+            streams.expectPull(id, into: handle, done: done)
+            #expect(streams.take(.data(id, Data("hello ".utf8))))
+            #expect(streams.take(.data(id, Data("phone".utf8))))
+            #expect(!streams.take(.message(["t": "notif", "key": "1"]))) // not a stream's
+            #expect(streams.take(.message(["t": "file-end", "stream": Int(id), "ok": true])))
+        }
+        #expect(ok)
+        #expect(try String(contentsOf: file, encoding: .utf8) == "hello phone")
+    }
+
+    @Test func transfersFailWhenTheLinkGoes() async {
+        let streams = DirectStreams()
+        let id = streams.newID()
+        let name = await withCheckedContinuation { done in
+            streams.expectPut(id, done: done)
+            streams.failAll()
+        }
+        #expect(name == nil)
+    }
+
     @Test func pairingProofsMatchThePhones() {
         // The phone computes HMAC-SHA256(secret, "nearside-pair-<role>:<phone key>:<computer key>")
         // as hex (DirectKeys.hmacHex in DirectServer.kt). Same inputs, same proof; roles differ.

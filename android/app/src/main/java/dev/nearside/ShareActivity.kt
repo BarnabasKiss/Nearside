@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.widget.Toast
+import dev.nearside.direct.DirectFiles
 import dev.nearside.direct.DirectServer
 import dev.nearside.link.HelperConnection
 import org.json.JSONArray
@@ -69,13 +70,28 @@ class ShareActivity : Activity() {
 
     /** Sends to computer [to] (named [name]), or with [to] empty to every connected one. */
     private fun send(uris: List<Uri>, to: String, name: String?) {
-        val helper = HelperConnection.helper ?: return done("Your ${Desktop.name(this)} isn't connected")
         val where = name ?: "your ${Desktop.name(this)}"
-        val sent = uris.count { uri ->
-            runCatching {
-                contentResolver.openFileDescriptor(uri, "r")?.use { fd -> helper.sendFileTo(displayName(uri), fd, to) } == true
-            }.onFailure { android.util.Log.w("Nearside", "can't send $uri: $it") }.getOrDefault(false)
-        }
+        // Computers connected directly pull it from the app; the helper sends to the others.
+        val direct = DirectServer.sessions.filter { to.isEmpty() || it.id == to }
+        val helper = HelperConnection.helper.takeIf { to.isEmpty() || direct.isEmpty() }
+        if (helper == null && direct.isEmpty()) return done("Your ${Desktop.name(this)} isn't connected")
+        Thread {
+            val sent = uris.count { uri ->
+                val file = displayName(uri)
+                val viaHelper = helper != null && runCatching {
+                    contentResolver.openFileDescriptor(uri, "r")?.use { fd -> helper.sendFileTo(file, fd, to) } == true
+                }.onFailure { android.util.Log.w("Nearside", "can't send $uri: $it") }.getOrDefault(false)
+                val viaDirect = direct.isNotEmpty() && DirectFiles.stage(this, uri, direct.size)?.let { id ->
+                    val offer = JSONObject().put("t", "file-ready").put("id", id).put("path", "outbox/$id").put("name", file)
+                    direct.map { it.send(JSONObject(offer.toString())) }.any { it }
+                } == true
+                viaHelper || viaDirect
+            }
+            runOnUiThread { report(sent, where) }
+        }.start()
+    }
+
+    private fun report(sent: Int, where: String) {
         done(when (sent) {
             0 -> "Couldn't send to $where"
             1 -> "Sending to $where…"

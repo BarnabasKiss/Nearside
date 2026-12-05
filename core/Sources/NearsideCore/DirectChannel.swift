@@ -10,7 +10,8 @@ import NativeAdb
 /// side is android/.../direct/DirectServer.kt). TLS 1.3 with both keys pinned; this computer
 /// only ever connects out, so nothing listens here and no firewall asks.
 ///
-/// Frames: a 4-byte big-endian length, a kind byte (0: a JSON message), then the bytes.
+/// Frames: a 4-byte big-endian length, a kind byte, then the bytes. Kind 0 is a JSON message;
+/// kind 1 is a piece of a file: a 4-byte stream id, then the bytes (see `DirectStreams`).
 @MainActor
 final class DirectChannel: PhoneChannel {
     let capabilities: Set<Capability> = [.app]
@@ -20,6 +21,7 @@ final class DirectChannel: PhoneChannel {
 
     private var link: SecureLink?
     private var connecting = false
+    private let streams = DirectStreams()
     private let writer = DispatchQueue(label: "dev.nearside.direct-writer")
     var isIdle: Bool { link == nil && !connecting }
 
@@ -50,10 +52,17 @@ final class DirectChannel: PhoneChannel {
         self.link = link
         isConnected = true
         nonisolated(unsafe) weak var channel = self
+        let streams = self.streams
         let reader = Thread {
             var frames = FrameReader()
             while let data = try? link.read() {
-                guard let messages = try? frames.append(data) else { break }
+                guard let all = try? frames.frames(data) else { break }
+                // Files are written here as they arrive; only messages go to the main thread.
+                let messages: [[String: Any]] = all.compactMap { frame in
+                    if streams.take(frame) { return nil }
+                    if case .message(let message) = frame { return message }
+                    return nil
+                }
                 // Decoded here, off the main thread; handed over whole (JSON values aren't Sendable).
                 nonisolated(unsafe) let batch = messages
                 if !batch.isEmpty { DispatchQueue.main.async { for m in batch { channel?.onMessage?(m) } } }
@@ -68,7 +77,61 @@ final class DirectChannel: PhoneChannel {
         guard self.link === link else { return }
         self.link = nil
         isConnected = false
+        streams.failAll()
         onDisconnect?()
+    }
+
+    /// Copies the phone file at `path` (a photo, or one the phone app staged) to `local`; false
+    /// if it couldn't. The phone app only reads what Android lets it read.
+    func pull(_ path: String, to local: URL) async -> Bool {
+        guard link != nil, FileManager.default.createFile(atPath: local.path, contents: nil),
+              let handle = try? FileHandle(forWritingTo: local) else { return false }
+        let id = streams.newID()
+        return await withCheckedContinuation { done in
+            streams.expectPull(id, into: handle, done: done)
+            send(["t": "file-get", "path": path, "stream": Int(id)])
+        }
+    }
+
+    /// Sends `file` to the phone, into `folder` ("Download/Nearside" if nil, or
+    /// "Pictures/Nearside"): the name it was saved under, or nil.
+    func push(_ file: URL, folder: String? = nil) async -> String? {
+        guard let link, let input = try? FileHandle(forReadingFrom: file) else { return nil }
+        let id = streams.newID()
+        var header: [String: Any] = ["t": "file-put", "stream": Int(id), "name": file.lastPathComponent]
+        if let folder { header["folder"] = folder }
+        guard let start = Self.frame(header) else { return nil }
+        let writer = self.writer
+        return await withCheckedContinuation { done in
+            streams.expectPut(id, done: done)
+            // Read and written a piece at a time, each waiting for the last: a big file never
+            // sits in memory. A failed write closes the link, which fails the transfer.
+            Thread {
+                defer { try? input.close() }
+                func write(_ frame: Data) -> Bool {
+                    writer.sync { (try? link.write(frame)) != nil }
+                }
+                guard write(start) else { return link.close() }
+                var ok = true
+                while true {
+                    guard let chunk = try? input.read(upToCount: Self.chunk) else { ok = false; break }
+                    if chunk.isEmpty { break }
+                    guard write(Self.dataFrame(id, chunk)) else { return link.close() }
+                }
+                if let end = Self.frame(["t": "file-end", "stream": Int(id), "ok": ok]), !write(end) { link.close() }
+            }.start()
+        }
+    }
+
+    nonisolated static let chunk = 256 * 1024
+
+    nonisolated static func dataFrame(_ stream: UInt32, _ bytes: Data) -> Data {
+        var frame = Data(capacity: bytes.count + 9)
+        withUnsafeBytes(of: UInt32(bytes.count + 4).bigEndian) { frame.append(contentsOf: $0) }
+        frame.append(1)
+        withUnsafeBytes(of: stream.bigEndian) { frame.append(contentsOf: $0) }
+        frame.append(bytes)
+        return frame
     }
 
     func send(_ message: [String: Any]) {
@@ -87,13 +150,24 @@ final class DirectChannel: PhoneChannel {
         return frame
     }
 
+    enum Frame {
+        case message([String: Any])
+        /// A piece of a file: its stream, and the bytes.
+        case data(UInt32, Data)
+    }
+
     /// Frames out of bytes as they arrive. Throws on a frame over `maxFrame` (the connection ends).
     struct FrameReader {
         private var pending = Data()
 
+        /// The messages only (pairing, which has no files).
         mutating func append(_ data: Data) throws -> [[String: Any]] {
+            try frames(data).compactMap { if case .message(let m) = $0 { m } else { nil } }
+        }
+
+        mutating func frames(_ data: Data) throws -> [Frame] {
             pending.append(data)
-            var messages: [[String: Any]] = []
+            var frames: [Frame] = []
             while pending.count >= 5 {
                 let start = pending.startIndex
                 let length = pending[start..<start + 4].reduce(0) { $0 << 8 | Int($1) }
@@ -102,11 +176,74 @@ final class DirectChannel: PhoneChannel {
                 let kind = pending[start + 4]
                 let body = pending[(start + 5)..<(start + 5 + length)]
                 pending.removeSubrange(start..<(start + 5 + length))
-                if kind == 0, let message = try? JSONSerialization.jsonObject(with: body) as? [String: Any] { messages.append(message) }
+                if kind == 0, let message = try? JSONSerialization.jsonObject(with: body) as? [String: Any] {
+                    frames.append(.message(message))
+                } else if kind == 1, body.count >= 4 {
+                    let stream = body.prefix(4).reduce(UInt32(0)) { $0 << 8 | UInt32($1) }
+                    frames.append(.data(stream, Data(body.dropFirst(4))))
+                }
             }
             if pending.isEmpty { pending = Data() } // let go of the grown buffer
-            return messages
+            return frames
         }
+    }
+}
+
+/// Files in flight over the direct link. A pull: the computer asks for a file ("file-get" with a
+/// new stream id), the phone sends its pieces, then {"t":"file-end","stream","ok"}. A push: the
+/// computer sends {"t":"file-put","stream","name"}, the pieces and "file-end"; the phone answers
+/// {"t":"file-put-done","stream","name"} (no name: it failed). Pieces are taken on the reader
+/// thread, in order, so a file is complete before its "file-end" is.
+final class DirectStreams: @unchecked Sendable {
+    private let lock = NSLock()
+    private var next: UInt32 = 1
+    private var pulls: [UInt32: (handle: FileHandle, failed: Bool, done: CheckedContinuation<Bool, Never>)] = [:]
+    private var puts: [UInt32: CheckedContinuation<String?, Never>] = [:]
+
+    func newID() -> UInt32 { lock.withLock { defer { next &+= 1 }; return next } }
+
+    func expectPull(_ id: UInt32, into handle: FileHandle, done: CheckedContinuation<Bool, Never>) {
+        lock.withLock { pulls[id] = (handle, false, done) }
+    }
+
+    func expectPut(_ id: UInt32, done: CheckedContinuation<String?, Never>) {
+        lock.withLock { puts[id] = done }
+    }
+
+    /// True when the frame was a stream's (and is used up).
+    func take(_ frame: DirectChannel.Frame) -> Bool {
+        switch frame {
+        case .data(let id, let bytes):
+            guard let pull = lock.withLock({ pulls[id] }) else { return true } // a stream given up on
+            if !pull.failed, (try? pull.handle.write(contentsOf: bytes)) == nil {
+                lock.withLock { pulls[id]?.failed = true }
+            }
+            return true
+        case .message(let message):
+            guard let id = (message["stream"] as? NSNumber)?.uint32Value else { return false }
+            switch message["t"] as? String {
+            case "file-end":
+                guard let pull = lock.withLock({ pulls.removeValue(forKey: id) }) else { return true }
+                let closed = (try? pull.handle.close()) != nil
+                pull.done.resume(returning: message["ok"] as? Bool == true && !pull.failed && closed)
+                return true
+            case "file-put-done":
+                lock.withLock { puts.removeValue(forKey: id) }?.resume(returning: message["name"] as? String)
+                return true
+            default:
+                return false
+            }
+        }
+    }
+
+    /// The link is gone: every transfer fails.
+    func failAll() {
+        let (p, q) = lock.withLock { () -> ([UInt32: (handle: FileHandle, failed: Bool, done: CheckedContinuation<Bool, Never>)], [UInt32: CheckedContinuation<String?, Never>]) in
+            defer { pulls = [:]; puts = [:] }
+            return (pulls, puts)
+        }
+        for pull in p.values { try? pull.handle.close(); pull.done.resume(returning: false) }
+        for put in q.values { put.resume(returning: nil) }
     }
 }
 
