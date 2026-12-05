@@ -537,7 +537,7 @@ public sealed partial class PanelWindow : Window
     }
 
     /// From outside the panel (a shortcut, a link, a notification): the panel opens to say it.
-    public async void ShowLocked(string feature, TrayIcon tray)
+    internal async void ShowLocked(string feature, TrayIcon tray)
     {
         ShowNearTray(tray);
         await Task.Delay(150); // shown before its dialog
