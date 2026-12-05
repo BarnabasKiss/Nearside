@@ -115,7 +115,10 @@ public static unsafe class EngineHost
         }
         if (name == "changed")
         {
-            Current = ReadSnapshot();
+            // Only the slices that changed (NearsideBridge/Snapshot.swift), or all of it.
+            Current = doc.RootElement.TryGetProperty("slices", out var slices)
+                ? slices.EnumerateArray().Aggregate(Current, (s, slice) => Merge(s, slice.GetString() ?? ""))
+                : ReadSnapshot();
             var state = $"{Current.State}{(Current.AppLinked ? ", phone app linked" : "")}";
             if (state != lastState) Log.Info($"engine: {lastState = state}");
             Changed?.Invoke(Current);
@@ -124,6 +127,40 @@ public static unsafe class EngineHost
         {
             Event?.Invoke(name, doc.RootElement.Clone());
         }
+    }
+
+    /// `current` with one slice read again: only that slice's properties are taken from it.
+    private static Snapshot Merge(Snapshot current, string slice)
+    {
+        var p = Native.SnapshotSlice(slice);
+        Snapshot part;
+        try
+        {
+            part = JsonSerializer.Deserialize<Snapshot>(Marshal.PtrToStringUTF8((nint)p) ?? "{}", Snapshot.Json) ?? new();
+        }
+        finally
+        {
+            Native.Free(p);
+        }
+        return slice switch
+        {
+            "history" => current with { History = part.History, Unseen = part.Unseen },
+            "notifications" => current with { Notifications = part.Notifications, MutedApps = part.MutedApps, NotifyingApps = part.NotifyingApps },
+            "calls" => current with { Calls = part.Calls },
+            "media" => current with { Media = part.Media },
+            "photos" => current with { Photos = part.Photos },
+            "library" => current with { Library = part.Library },
+            "files" => current with { Files = part.Files },
+            "messages" => current with { Messages = part.Messages },
+            // "core": everything else, so take it whole and keep the other slices' parts.
+            _ => part with
+            {
+                History = current.History, Unseen = current.Unseen, Notifications = current.Notifications,
+                MutedApps = current.MutedApps, NotifyingApps = current.NotifyingApps, Calls = current.Calls,
+                Media = current.Media, Photos = current.Photos, Library = current.Library, Files = current.Files,
+                Messages = current.Messages,
+            },
+        };
     }
 
     private static Snapshot ReadSnapshot()

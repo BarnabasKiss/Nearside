@@ -17,8 +17,10 @@ enum Bridge {
     static var engine: SyncEngine?
     static var onEvent: NearsideEventCallback?
     static var notifications: BridgeNotifications?
-    /// The latest snapshot, rebuilt after each change the engine makes.
-    static var snapshot = "{}"
+    /// Each snapshot slice's latest JSON (Snapshot.slices), rebuilt only when what it read changed.
+    static var sliceJSON: [String: String] = [:]
+    private static var dirty: Set<String> = []
+    private static var flushing = false
     /// The panel is open: the phone's recent photos are watched and shown in it meanwhile.
     static var panelOpen = false
 
@@ -34,18 +36,40 @@ enum Bridge {
         return text
     }
 
-    /// Rebuilds the snapshot, and again whenever anything it read changes.
+    /// Builds every slice and watches each.
     static func observe() {
-        guard let engine else { return }
-        snapshot = withObservationTracking {
-            json(Snapshot.make(engine))
+        for slice in Snapshot.slices { observe(slice.name) }
+    }
+
+    /// Rebuilds one slice, and marks it changed again whenever anything it read changes.
+    private static func observe(_ name: String) {
+        guard let engine, let slice = Snapshot.slices.first(where: { $0.name == name }) else { return }
+        sliceJSON[name] = withObservationTracking {
+            json(slice.make(engine))
         } onChange: {
             // Called before the change lands (willSet), maybe off the main thread: rebuild after it.
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    observe()
-                    emit("changed")
+            DispatchQueue.main.async { MainActor.assumeIsolated { changed(name) } }
+        }
+    }
+
+    /// A slice may have changed: rebuilt with any others in the same turn, then one "changed"
+    /// event names those whose JSON is really different (the app reads only them).
+    static func changed(_ name: String) {
+        dirty.insert(name)
+        guard !flushing else { return }
+        flushing = true
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                flushing = false
+                let names = dirty
+                dirty = []
+                var different: [String] = []
+                for name in names {
+                    let before = sliceJSON[name]
+                    observe(name)
+                    if sliceJSON[name] != before { different.append(name) }
                 }
+                if !different.isEmpty { emit("changed", ["slices": different.sorted()]) }
             }
         }
     }
@@ -220,10 +244,17 @@ public func nearside_media_art(_ length: UnsafeMutablePointer<Int32>) -> UnsafeM
     return copy
 }
 
-/// What the interface shows, as JSON (free it with nearside_free).
+/// What the interface shows, as JSON (free it with nearside_free): every slice, at start.
 @_cdecl("nearside_snapshot")
 public func nearside_snapshot() -> UnsafeMutablePointer<CChar>? {
-    duplicate(MainActor.assumeIsolated { Bridge.snapshot })
+    duplicate(MainActor.assumeIsolated { Bridge.engine.map { Bridge.json(Snapshot.make($0)) } ?? "{}" })
+}
+
+/// One slice of it (a name from a "changed" event), as JSON with its own top-level keys.
+@_cdecl("nearside_snapshot_slice")
+public func nearside_snapshot_slice(_ name: UnsafePointer<CChar>) -> UnsafeMutablePointer<CChar>? {
+    let slice = String(cString: name)
+    return duplicate(MainActor.assumeIsolated { Bridge.sliceJSON[slice] ?? "{}" })
 }
 
 @_cdecl("nearside_free")

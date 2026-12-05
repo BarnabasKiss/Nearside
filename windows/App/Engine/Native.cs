@@ -23,6 +23,10 @@ internal static unsafe partial class Native
     [LibraryImport(Dll, EntryPoint = "nearside_snapshot")]
     public static partial byte* SnapshotJson();
 
+    /// One slice of the snapshot (named by a "changed" event), with its own top-level keys.
+    [LibraryImport(Dll, EntryPoint = "nearside_snapshot_slice", StringMarshalling = StringMarshalling.Utf8)]
+    public static partial byte* SnapshotSlice(string name);
+
     /// Phone windows' video: (session, kind, codec, data, length, gen, pts, received) → 1 if usable.
     [LibraryImport(Dll, EntryPoint = "nearside_set_video")]
     public static partial void SetVideo(delegate* unmanaged<long, int, int, byte*, int, uint, long, long, int> video);

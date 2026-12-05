@@ -48,8 +48,7 @@ enum Commands {
             Bridge.panelOpen = open
             if open { engine.photos.panelOpened() } else { engine.photos.panelClosed() }
             if open { engine.retryNow() } // still looking for the phone: look now
-            Bridge.observe() // the snapshot gains (or loses) the photos
-            Bridge.emit("changed")
+            Bridge.changed("photos") // the snapshot gains (or loses) the photos
         // The Photos window: all of the phone's photos, a page at a time.
         case "libraryOpen": if c["open"] as? Bool ?? false { engine.library.open() } else { engine.library.close() }
         case "libraryMore": engine.library.loadMore()
