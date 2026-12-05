@@ -75,6 +75,8 @@ Root: HKLM; Subkey: "Software\Classes\nearside\shell\open\command"; ValueType: s
 [UninstallDelete]
 ; The Start-menu shortcuts to phone apps (Settings), for whoever uninstalls.
 Type: filesandordirs; Name: "{userprograms}\Nearside Phone Apps"
+; The "Send to" entry Nearside makes at each start (SendToPhone).
+Type: files; Name: "{usersendto}\Your phone (Nearside).lnk"
 
 [Run]
 Filename: "{sys}\regsvr32.exe"; Parameters: "/s ""{app}\NearsideCamera.dll"""; Flags: runhidden waituntilterminated; StatusMsg: "Setting up Nearside Camera..."

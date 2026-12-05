@@ -46,9 +46,15 @@ public final class SyncEngine {
         public var needsSetup: Bool { self == .notTrusted }
 
         /// What the panel says while looking for the phone: a title and what to do.
-        /// `computer` is "Mac" or "PC".
-        public func advice(phone: String, computer: String) -> (title: String, detail: String) {
+        /// `computer` is "Mac" or "PC"; `simple`: the setup without Wireless debugging.
+        public func advice(phone: String, computer: String, simple: Bool = false) -> (title: String, detail: String) {
             switch self {
+            case .notFound where simple:
+                ("Looking for \(phone)…",
+                 "Keep it nearby on the same Wi-Fi as this \(computer). If it's been a while, open Nearside on the phone once: Android can pause apps it thinks aren't used.")
+            case .offline where simple:
+                ("Looking for \(phone)…",
+                 "This \(computer) isn't on a network. Connect it to the same Wi-Fi as the phone.")
             case .notFound:
                 ("Looking for \(phone)…",
                  "Keep it nearby on the same Wi-Fi as this \(computer), with Wireless debugging on, or plug it in. Android can turn Wireless debugging off when the phone changes Wi-Fi.")
@@ -69,7 +75,7 @@ public final class SyncEngine {
                  "The phone has forgotten this \(computer), for example because it was removed from Wireless debugging's paired devices. Set it up again to pair them.")
             case .otherPhone:
                 ("Another device answers as \(phone)",
-                 "A device on this network answers as \(phone) but isn't the phone this \(computer) paired with, so Nearside doesn't connect to it. If you reset your phone, set it up again below.")
+                 "A device on this network answers as \(phone) but isn't the phone this \(computer) paired with, so Nearside doesn't connect to it. If you reset your phone or installed a system update on it, set it up again below.")
             }
         }
     }
@@ -153,13 +159,13 @@ public final class SyncEngine {
     public private(set) var clipboardToastHidden: Bool?
 
     /// The phone's battery, signal and network while connected; nil until its app reports them.
-    public private(set) var phoneStatus: PhoneStatus?
+    public var phoneStatus: PhoneStatus? { statusFeature.status }
+    @ObservationIgnored private let statusFeature = PhoneStatusFeature()
 
     /// Notify once when the phone's battery runs low (see `PhoneStatus.LowBatteryAlert`).
     public var lowBatteryAlert: Bool {
         didSet { defaults.set(lowBatteryAlert, forKey: "lowBatteryAlert") }
     }
-    @ObservationIgnored private var lowBattery = PhoneStatus.LowBatteryAlert()
 
     /// The phone's current notifications, newest first (the phone window's notification panel).
     /// Filled while notifications are mirrored; emptied when the phone isn't connected.
@@ -195,6 +201,10 @@ public final class SyncEngine {
 
     /// The phone's newest photos and screenshots (the panel's strip).
     public let photos = RecentPhotos()
+    /// All of the phone's photos, while the Photos window is open.
+    public let library = PhotoLibrary()
+    /// The phone's Download and Documents folders, while the Files window is open.
+    public let files = PhoneFiles()
 
     /// Show the phone's recent photos in the panel. Turning it off revokes the phone app's photo
     /// permission, so nothing on the phone can list them.
@@ -247,7 +257,7 @@ public final class SyncEngine {
 
     private func sendMediaWatch() {
         guard state == .connected else { return }
-        link.send(["t": "media-watch", "on": mediaControls])
+        channel.send(["t": "media-watch", "on": mediaControls])
     }
 
     /// Show incoming calls on the Mac, with Answer and Decline.
@@ -317,7 +327,7 @@ public final class SyncEngine {
     /// The muted apps to the phone app (on each link; it keeps the last list it was given).
     private func sendNotificationFilter() {
         guard state == .connected else { return }
-        link.send(["t": "notif-filter", "muted": Array(mutedApps).sorted()])
+        channel.send(["t": "notif-filter", "muted": Array(mutedApps).sorted()])
     }
 
     /// Phone notifications muted (not shown here) until this; `.distantFuture` until turned back on.
@@ -353,6 +363,113 @@ public final class SyncEngine {
     private let apkURL: URL?
     private let defaults = UserDefaults.standard
     private let link = HelperLink()
+    /// The link to the phone app itself (the setup without Wireless debugging).
+    private let direct = DirectChannel()
+    /// The link to the phone: the helper over adb, or the app directly.
+    private var channel: PhoneChannel { connectionMode == .direct ? direct : link }
+
+    /// How this computer reaches the phone: through Wireless debugging (every feature), or
+    /// straight to the Nearside app (fewer features, no developer options).
+    public enum ConnectionMode: String, Sendable { case wirelessDebugging, direct }
+    public private(set) var connectionMode: ConnectionMode = .wirelessDebugging {
+        didSet {
+            guard connectionMode != oldValue else { return }
+            // The first connection's grants and readings (Wireless debugging's) are redone on the
+            // new link: done over the simple one, they did nothing.
+            grantsApplied = false
+            clipboardToastHidden = nil
+            onConnectionModeChanged?(connectionMode)
+        }
+    }
+    /// The connection mode changed (the apps adjust what they offer, such as "Open on Mac").
+    public var onConnectionModeChanged: ((ConnectionMode) -> Void)?
+
+    /// The phone's key for the direct link (pinned when pairing), as hex.
+    @ObservationIgnored private var directPhoneKey: Data? {
+        get { defaults.string(forKey: "directPhoneKey").flatMap { Data(hex: $0) } }
+        set { defaults.set(newValue?.hex, forKey: "directPhoneKey"); saveSettingsNow() }
+    }
+
+    /// A pairing for the direct link in progress: its code (a link to show as a QR code).
+    public private(set) var directPairing: DirectPairingOffer?
+    @ObservationIgnored private var directPairingTask: Task<Void, Never>?
+
+    /// Shows a pairing code for the setup without Wireless debugging and waits (ten minutes at
+    /// most) for the phone that scans it. Paired, the computer connects to it from then on.
+    public func startDirectPairing() {
+        guard directPairing == nil, let offer = DirectPairingOffer.make(computerName: Platforms.current.computerName) else { return }
+        directPairing = offer
+        setupLog.notice("showing a pairing code for the simple setup")
+        directPairingTask = Task {
+            let paired = await Task.detached { offer.complete(within: 600) }.value
+            guard directPairing == offer else { return }
+            directPairing = nil
+            guard let paired else { return setupLog.notice("no phone paired within ten minutes") }
+            directPhoneKey = paired.phoneKey
+            setPhoneName(paired.model)
+            setupLog.notice("paired directly with \(paired.model)")
+            switchToDirect()
+        }
+    }
+
+    public func cancelDirectPairing() {
+        directPairingTask?.cancel()
+        directPairing = nil
+    }
+
+    /// Whether a feature works over this connection: the simple setup has no shell, so no phone
+    /// apps, call audio, webcam or browsing files. (Off in Settings is separate.)
+    public func isAvailable(_ id: FeatureID) -> Bool {
+        id.requires.isSubset(of: channel.capabilities)
+    }
+
+    /// Whether this connection runs the shell helper (Wireless debugging): settings that act
+    /// through it (Android's own clipboard-access messages, say) are locked without it.
+    public var hasShell: Bool { channel.capabilities.contains(.shell) }
+
+    /// Paired for the simple setup already: moving back to it needs no new code.
+    public var hasDirectPairing: Bool { directPhoneKey != nil }
+
+    /// Moves from the simple setup to Wireless debugging ("Get more features"): setup runs again
+    /// from the Wireless debugging steps; the phone app is already there. The direct pairing is
+    /// kept, so moving back needs no new code.
+    public func useWirelessDebugging() {
+        guard connectionMode == .direct else { return }
+        direct.send(["t": "direct-stop"]) // the phone stops listening, unless another computer uses it
+        direct.disconnect()
+        connectionMode = .wirelessDebugging
+        defaults.set(ConnectionMode.wirelessDebugging.rawValue, forKey: "connectionMode")
+        defaults.set(false, forKey: "setupComplete")
+        saveSettingsNow()
+        setupSteps = []
+        state = .needsSetup
+        setupLog.notice("moving up to Wireless debugging")
+    }
+
+    /// Back to the simple setup with the phone paired for it before (`hasDirectPairing`);
+    /// otherwise pair with `startDirectPairing()`.
+    public func useSimpleSetup() {
+        guard connectionMode == .wirelessDebugging, directPhoneKey != nil else { return }
+        link.send(["t": "direct-start"]) // the phone starts listening again
+        switchToDirect()
+    }
+
+    private func switchToDirect() {
+        if connectionMode != .direct {
+            link.disconnect()
+            Task.detached { Native.disconnect() }
+        }
+        connectionMode = .direct
+        defaults.set(ConnectionMode.direct.rawValue, forKey: "connectionMode")
+        defaults.set(true, forKey: "setupComplete")
+        saveSettingsNow()
+        state = .searching
+        searchingSince = Date()
+        setupLog.notice("using the simple setup")
+        tryAgainNow()
+    }
+    /// The features that own their messages (more move here over time).
+    @ObservationIgnored let registry = FeatureRegistry()
     private let notifications = Platforms.current.makeNotifications()
     /// adb serial of the phone we're connected to right now (for one-off adb commands).
     private var adbSerial: String?
@@ -392,7 +509,7 @@ public final class SyncEngine {
         guard state == .connected else { return }
         sharingLog.notice("turned \(on ? "on" : "off") here")
         sharedPhone = on
-        link.send(["t": "set-shared", "on": on])
+        channel.send(["t": "set-shared", "on": on])
     }
 
     /// "Use on this Mac": take the phone back from the other Mac.
@@ -458,9 +575,12 @@ public final class SyncEngine {
         mediaKeys = defaults.object(forKey: "mediaKeys") as? Bool ?? true
         // Set up = completed the pairing flow, which is the only place a phone (its serial and
         // its key) gets pinned. A setup from before key pinning has no key: it pairs once more.
-        let paired = defaults.bool(forKey: "setupComplete") && defaults.string(forKey: "phoneSerial") != nil
-            && Native.pinnedKey != nil
+        let mode = ConnectionMode(rawValue: defaults.string(forKey: "connectionMode") ?? "") ?? .wirelessDebugging
+        let paired = defaults.bool(forKey: "setupComplete") && (mode == .direct
+            ? defaults.string(forKey: "directPhoneKey") != nil
+            : defaults.string(forKey: "phoneSerial") != nil && Native.pinnedKey != nil)
         state = paired ? .searching : .needsSetup
+        connectionMode = mode
     }
 
     // MARK: Lifecycle
@@ -473,6 +593,31 @@ public final class SyncEngine {
         pasteboard.start()
         checkAwaySoon() // not reached within a minute of starting: away
 
+        for feature: Feature in [photos, library, messages, calls, media, files, statusFeature] { registry.register(feature) }
+        // Features whose state is still the engine's.
+        let engineFeatures: [(FeatureID, Set<String>)] = [
+            (.notifications, ["notif", "notif-active", "notif-removed"]),
+            (.clipboard, ["clip"]),
+            (.sharedText, ["shared-text"]),
+            (.transfers, ["file-ready", "share-failed"]),
+            (.phoneApps, ["display-ticket", "display-apps", "display-icons", "display-layouts", "apps-stop"]),
+        ]
+        for (id, types) in engineFeatures {
+            registry.register(EngineFeature(id, types) { [weak self] in self?.handleFeature($0) })
+        }
+        statusFeature.onLowBattery = { [weak self] status in
+            guard let self, lowBatteryAlert else { return }
+            notifications.showLocal(id: "low-battery", title: "\(phoneName) battery low", body: "\(status.battery)% left. Charge it soon.")
+        }
+        registry.isEnabled = { [weak self] id in
+            guard let self else { return false }
+            switch id {
+            case .recentPhotos: return recentPhotos || screenshotsToMac
+            case .calls: return showCalls && mirrorNotifications
+            case .nowPlaying: return mediaControls
+            default: return true
+            }
+        }
         link.onMessage = { [weak self] message in self?.handle(message) }
         link.onStuck = { [weak self] in
             guard let self, let serial = adbSerial, !preparing else { return }
@@ -485,14 +630,16 @@ public final class SyncEngine {
             }
         }
         messages.transport = { [weak self] message in
-            guard let self, self.state == .connected, self.textMessages else { return }
-            self.link.send(message)
+            guard let self else { return }
+            guard self.state == .connected else { return MessageTrace.dropped(message, "not connected") }
+            guard self.textMessages else { return MessageTrace.dropped(message, "text messages are off") }
+            self.channel.send(message)
         }
         notifications.onDismiss = { [weak self] key in
             guard let self else { return }
             if key.hasPrefix(Self.linkNotificationPrefix) { offeredLinks[key] = nil; return }
             guard !key.hasPrefix(Self.fileNotificationPrefix) else { return } // ours, not the phone's
-            link.send(["t": "notif-dismiss", "key": key])
+            channel.send(["t": "notif-dismiss", "key": key])
         }
         notifications.onOpen = { [weak self] key in
             if key.hasPrefix(Self.linkNotificationPrefix) {
@@ -505,7 +652,7 @@ public final class SyncEngine {
                 Platforms.current.reveal(URL(fileURLWithPath: path))
                 return
             }
-            self?.link.send(["t": "notif-open", "key": key])
+            self?.channel.send(["t": "notif-open", "key": key])
         }
         notifications.onOpenOnMac = { [weak self] key, pkg, app in
             self?.onOpenNotificationOnMac?(key, pkg, app)
@@ -513,31 +660,25 @@ public final class SyncEngine {
         notifications.onAction = { [weak self] key, index, text in
             var message: [String: Any] = ["t": "notif-action", "key": key, "i": index]
             if let text { message["text"] = text }
-            self?.link.send(message)
+            self?.channel.send(message)
         }
         try? FileManager.default.removeItem(at: Self.photoCache)
-        photos.send = { [weak self] in self?.link.send($0) }
-        calls.send = { [weak self] in self?.link.send($0) }
-        media.send = { [weak self] in self?.link.send($0) }
+        photos.send = { [weak self] in self?.channel.send($0) }
+        library.send = { [weak self] in self?.channel.send($0) }
+        files.list = { [weak self] path in
+            guard let self, state == .connected, adbSerial != nil else { return nil }
+            return await Task.detached { Adb.list(path) }.value
+        }
+        calls.send = { [weak self] in self?.channel.send($0) }
+        media.send = { [weak self] in self?.channel.send($0) }
         calls.onAudioRoute = { [weak self] in self?.routeCallAudio(toMac: $0) }
         photos.onNewScreenshot = { [weak self] in self?.receiveScreenshot($0) }
         if screenshotsToMac { photos.setWatching("screenshots", true) }
         macScreenshots.onNew = { [weak self] url in self?.sendScreenshot(url) }
         macScreenshots.isOn = screenshotsToPhone
-        link.onDisconnect = { [weak self] in
-            guard let self, state == .connected else { return }
-            photos.connectionLost()
-            calls.connectionLost()
-            media.clear()
-            state = .searching
-            searchingSince = Date()
-            appLinked = false
-            phoneStatus = nil // sent again when the phone is back
-            otherComputers = []
-            phoneNotifications = [] // the phone sends them all again when it's back
-            notifications.removeAll() // from this computer's list too (back, quietly, on reconnect)
-            snooze.forgetHeld() // and they're held again
-        }
+        direct.onMessage = { [weak self] message in self?.handle(message) }
+        direct.onDisconnect = { [weak self] in self?.connectionLost() }
+        link.onDisconnect = { [weak self] in self?.connectionLost() }
 
         // Keep the helper and tunnel alive: whenever we're idle, try to (re)establish them.
         let ticker = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
@@ -569,6 +710,20 @@ public final class SyncEngine {
         }
     }
 
+    /// The link to the phone ended (either kind).
+    private func connectionLost() {
+        guard state == .connected else { return }
+        registry.disconnected()
+
+        state = .searching
+        searchingSince = Date()
+        appLinked = false
+        otherComputers = []
+        phoneNotifications = [] // the phone sends them all again when it's back
+        notifications.removeAll() // from this computer's list too (back, quietly, on reconnect)
+        snooze.forgetHeld() // and they're held again
+    }
+
     /// Hardware serial of the one phone we work with; nothing else is ever connected to.
     private var pinnedSerial: String? {
         get { defaults.string(forKey: "phoneSerial") }
@@ -589,6 +744,16 @@ public final class SyncEngine {
             loggedConnection = connection
             connectionLog.notice(connection)
         }
+        // The setup without Wireless debugging: find the phone's app and connect, that's all.
+        if connectionMode == .direct {
+            guard state != .needsSetup, direct.isIdle, let key = directPhoneKey, Date() >= nextAttempt else { return }
+            registry.capabilities = direct.capabilities
+            nextAttempt = Date().addingTimeInterval(Self.retryDelay(afterFailures: failedAttempts, searchingFor: Date().timeIntervalSince(searchingSince)))
+            failedAttempts += 1
+            direct.connect(pinnedKey: key)
+            return
+        }
+        registry.capabilities = link.capabilities
         moveToUSBIfPluggedIn()
         // Only ever talk to the phone pinned during the user-run pairing flow; no discovery
         // of "whatever phone is around" (that would let a look-alike device be adopted).
@@ -684,6 +849,18 @@ public final class SyncEngine {
         return false
     }
 
+    /// The simple setup's update: the APK goes over the direct link, and the phone asks the user
+    /// to install it (a notification; Android confirms every update of an app from a browser).
+    /// Once a launch, and only to a phone app that says its version.
+    private func updatePhoneAppDirectly(installed: Int?) {
+        guard !checkedPhoneApp, let installed, let apk = apkURL, let version = bundledAppVersion, version > installed else { return }
+        checkedPhoneApp = true
+        log.info("offering the phone app \(version) over the direct link (it has \(installed))")
+        Task {
+            if await direct.push(apk, folder: "update") == nil { log.error("couldn't send the phone app update") }
+        }
+    }
+
     /// Replaces a phone app signed with another key (after the user agreed in the panel).
     public func reinstallPhoneApp() {
         guard let pinned = pinnedSerial, let apk = apkURL, !reinstallingPhoneApp else { return }
@@ -747,7 +924,7 @@ public final class SyncEngine {
         displayRequests.removeValue(forKey: req)?.resume(returning: value)
     }
 
-    func sendToHelper(_ message: [String: Any]) { link.send(message) }
+    func sendToHelper(_ message: [String: Any]) { channel.send(message) }
 
     // MARK: Call audio
 
@@ -759,6 +936,7 @@ public final class SyncEngine {
         callAudio?.stop()
         callAudio = nil
         guard toMac else { return }
+        guard isAvailable(.callAudio) else { calls.audioEnded(); return } // the simple setup
         let session = CallAudioSession(token: Token.value) { [weak self] in await self?.displayTicket() }
         session.onEnded = { [weak self, weak session] in
             Task { @MainActor in
@@ -774,8 +952,14 @@ public final class SyncEngine {
     // MARK: Messages
 
     private func handle(_ message: [String: Any]) {
+        if registry.dispatch(message) { return }
         switch message["t"] as? String {
         case "hello":
+            registry.phoneSaidHello(message)
+            if connectionMode == .direct {
+                failedAttempts = 0
+                updatePhoneAppDirectly(installed: (message["version"] as? NSNumber)?.intValue)
+            }
             state = .connected
             inUseOn = nil // the phone is ours again
             sharedPhone = message["shared"] as? Bool ?? false
@@ -799,49 +983,11 @@ public final class SyncEngine {
                 }
             }
             applySmsAccess()
-        case "sms-threads", "sms-thread", "sms-sent", "sms-read", "sms-changed", "sms-error":
-            messages.handle(message)
-        case "file-ready":
-            receiveFile(message)
         case "app":
             appLinked = message["linked"] as? Bool ?? false
             if appLinked { sendNotificationFilter() }
             // Calls are kept while the app relinks: its catch-up ("notif-active") prunes ended ones.
-            if appLinked { photos.linked() } else { phoneStatus = nil; photos.connectionLost() }
-        case "photos", "photo-thumb":
-            if recentPhotos || screenshotsToMac { photos.handle(message) }
-        case "call", "call-ended", "call-number", "call-muted":
-            if showCalls, mirrorNotifications { calls.handle(message) }
-        case "media":
-            if mediaControls { media.handle(message) }
-        case "shared-text":
-            // Sent on purpose from the phone's share sheet: a link opens, other text is ready to
-            // paste (even with clipboard sync off).
-            guard state == .connected, !demoContent, let text = message["text"] as? String,
-                  !text.isEmpty, text.count <= 100_000 else { return }
-            if let url = SharedText.link(in: text) {
-                offerLink(url)
-                return
-            }
-            receivedClip = (text, Date()) // not sent back as a copy made here
-            pasteboard.write(text)
-            let item = history.add(text, source: .android)
-            unseenIDs.insert(item.id)
-            persist()
-            onArrival?(item)
-        case "phone-status":
-            guard let status = PhoneStatus(message: message) else { return }
-            phoneStatus = status
-            if lowBattery.update(status), lowBatteryAlert {
-                notifications.showLocal(id: "low-battery", title: "\(phoneName) battery low",
-                                        body: "\(status.battery)% left. Charge it soon.")
-            }
-        case "display-ticket", "display-apps", "display-icons", "display-layouts":
-            if let req = message["req"] as? Int, let waiting = displayRequests.removeValue(forKey: req) {
-                waiting.resume(returning: HelperReply(message))
-            }
-        case "apps-stop":
-            onPhoneAppsStop?()
+            if appLinked { registry.appLinked() } else { registry.appUnlinked() }
         case "shared":
             sharedPhone = message["on"] as? Bool ?? false
             sharingLog.notice("the phone is \(sharedPhone == true ? "shared now" : "no longer shared")")
@@ -858,8 +1004,39 @@ public final class SyncEngine {
             link.passive = true
             link.disconnect()
             onPhoneAppsStop?()
+        default:
+            MessageTrace.dropped(message, "no feature or engine handler takes it")
+        }
+    }
+
+    /// The messages of the features whose state is still the engine's (see `EngineFeature`).
+    private func handleFeature(_ message: [String: Any]) {
+        switch message["t"] as? String {
+        case "file-ready":
+            receiveFile(message)
         case "share-failed":
             if let pkg = message["pkg"] as? String { onShareFailed?(pkg, message["accepts"] as? Bool ?? false) }
+        case "shared-text":
+            // Sent on purpose from the phone's share sheet: a link opens, other text is ready to
+            // paste (even with clipboard sync off).
+            guard state == .connected, !demoContent, let text = message["text"] as? String,
+                  !text.isEmpty, text.count <= 100_000 else { return }
+            if let url = SharedText.link(in: text) {
+                offerLink(url)
+                return
+            }
+            receivedClip = (text, Date()) // not sent back as a copy made here
+            pasteboard.write(text)
+            let item = history.add(text, source: .android)
+            unseenIDs.insert(item.id)
+            persist()
+            onArrival?(item)
+        case "display-ticket", "display-apps", "display-icons", "display-layouts":
+            if let req = message["req"] as? Int, let waiting = displayRequests.removeValue(forKey: req) {
+                waiting.resume(returning: HelperReply(message))
+            }
+        case "apps-stop":
+            onPhoneAppsStop?()
         case "clip":
             guard state == .connected, clipboardSync, !demoContent, let text = message["text"] as? String, !text.isEmpty else { return }
             // Already the newest here (the same clip again, as another computer echoes it): no new
@@ -938,7 +1115,7 @@ public final class SyncEngine {
         if here, !note.package.isEmpty {
             onOpenNotificationOnMac?(note.key, note.package, note.app)
         } else {
-            link.send(["t": "notif-open", "key": note.key])
+            channel.send(["t": "notif-open", "key": note.key])
         }
     }
 
@@ -947,7 +1124,7 @@ public final class SyncEngine {
         phoneNotifications.removeAll { $0.key == key }
         notifications.remove(key: key)
         snooze.drop(key)
-        link.send(["t": "notif-dismiss", "key": key])
+        channel.send(["t": "notif-dismiss", "key": key])
     }
 
     /// Dismisses them all.
@@ -959,7 +1136,7 @@ public final class SyncEngine {
     public func runPhoneNotificationAction(_ key: String, index: Int, text: String? = nil) {
         var message: [String: Any] = ["t": "notif-action", "key": key, "i": index]
         if let text { message["text"] = text }
-        link.send(message)
+        channel.send(message)
     }
 
     // MARK: Files
@@ -982,8 +1159,13 @@ public final class SyncEngine {
     }
 
     /// Sends files to the phone's Download/Nearside folder, one after another.
-    public func sendFiles(_ urls: [URL]) {
-        guard state == .connected, let serial = adbSerial else { return }
+    /// Into Download/Nearside, or `folder` (one the Files window shows: Download, Documents or
+    /// a folder in them), which is read again once they're there.
+    public func sendFiles(_ urls: [URL], to folder: String? = nil) {
+        guard state == .connected else { return }
+        if connectionMode == .direct, folder == nil { return sendDirect(urls) }
+        guard let serial = adbSerial else { return }
+        if let folder, !PhoneFiles.allowed(folder) { return }
         let jobs = urls.map { url in (url, Transfer(id: UUID(), name: url.lastPathComponent, direction: .toPhone, status: .inProgress)) }
         for (_, transfer) in jobs { addTransfer(transfer) }
         Task {
@@ -993,17 +1175,50 @@ public final class SyncEngine {
                     setStatus(transfer.id, .failed("Folders can't be sent yet"))
                     continue
                 }
-                let result = await Task.detached { Adb.push(serial, file: url) }.value
+                let result = await Task.detached { folder.map { Adb.push(serial, file: url, to: $0) } ?? Adb.push(serial, file: url) }.value
                 switch result {
                 case .success(let name):
                     setStatus(transfer.id, .done(nil))
-                    link.send(["t": "file-received", "name": name])
+                    var received: [String: Any] = ["t": "file-received", "name": name]
+                    if let folder { received["folder"] = String(folder.dropFirst("/sdcard/".count)) } // "Documents/Receipts"
+                    channel.send(received)
                 case .failure(let error):
                     setStatus(transfer.id, .failed(Self.friendly(error.message)))
                 }
             }
+            if let folder, files.isOpen, files.folder == folder { files.refresh() }
         }
     }
+
+    /// The same over the direct link (into Download/Nearside; the phone says it got them).
+    private func sendDirect(_ urls: [URL]) {
+        let jobs = urls.map { url in (url, Transfer(id: UUID(), name: url.lastPathComponent, direction: .toPhone, status: .inProgress)) }
+        for (_, transfer) in jobs { addTransfer(transfer) }
+        Task {
+            for (url, transfer) in jobs {
+                var isDirectory: ObjCBool = false
+                guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory), !isDirectory.boolValue else {
+                    setStatus(transfer.id, .failed("Folders can't be sent yet"))
+                    continue
+                }
+                if let name = await direct.push(url) {
+                    setStatus(transfer.id, .done(nil))
+                    channel.send(["t": "file-received", "name": name])
+                } else {
+                    setStatus(transfer.id, .failed("Couldn't send it to the phone."))
+                }
+            }
+        }
+    }
+
+    /// Copies a phone file to `local`, over whichever link is in use; false if it couldn't.
+    private func pull(_ remote: String, to local: URL) async -> Bool {
+        if connectionMode == .direct { return await direct.pull(remote, to: local) }
+        guard let serial = adbSerial else { return false }
+        return await Task.detached(operation: { Adb.pull(serial, remote: remote, to: local) }).value
+    }
+
+    private var canPull: Bool { state == .connected && (connectionMode == .direct || adbSerial != nil) }
 
     /// Files dropped on a phone-app window: pushed (shown as transfers), then shared to the app in it.
     public func shareFiles(_ urls: [URL], into session: PhoneAppSession) {
@@ -1035,8 +1250,9 @@ public final class SyncEngine {
 
     /// The phone shared a file with us: pull it into ~/Downloads.
     private func receiveFile(_ message: [String: Any]) {
-        guard let id = message["id"] as? String, let remote = message["path"] as? String,
-              remote.hasPrefix("/data/local/tmp/nearside-out/"), let serial = adbSerial else { return }
+        // Staged by the helper, or by the phone app itself over the direct link.
+        guard let id = message["id"] as? String, let remote = message["path"] as? String, canPull,
+              remote.hasPrefix(connectionMode == .direct ? "outbox/" : "/data/local/tmp/nearside-out/") else { return }
         let name = FileNames.safe(message["name"] as? String ?? "file")
         let transfer = Transfer(id: UUID(), name: name, direction: .toMac, status: .inProgress)
         addTransfer(transfer)
@@ -1044,8 +1260,8 @@ public final class SyncEngine {
         let destination = FileNames.unique(name, in: downloads)
         let phone = phoneName
         Task {
-            let outcome = await Self.pullMarked(serial, remote: remote, to: destination)
-            link.send(["t": "file-pulled", "id": id]) // the phone can delete its staged copy
+            let outcome = await pullMarked(remote, to: destination)
+            channel.send(["t": "file-pulled", "id": id]) // the phone can delete its staged copy
             if let failure = outcome { setStatus(transfer.id, .failed(failure)); return }
             setStatus(transfer.id, .done(destination))
             notifications.showLocal(id: Self.fileNotificationPrefix + destination.path,
@@ -1066,13 +1282,13 @@ public final class SyncEngine {
     /// Pulls a phone file to `destination`: under a temporary name first, marked as downloaded,
     /// and only then given its real name, so the real name never exists unmarked. nil when it
     /// worked, else why not.
-    nonisolated static func pullMarked(_ serial: String, remote: String, to destination: URL) async -> String? {
+    private func pullMarked(_ remote: String, to destination: URL) async -> String? {
         let partial = destination.deletingLastPathComponent().appendingPathComponent(".partial-\(UUID().uuidString)")
-        guard await Task.detached(operation: { Adb.pull(serial, remote: remote, to: partial) }).value else {
+        guard await pull(remote, to: partial) else {
             try? FileManager.default.removeItem(at: partial)
             return "Couldn't copy it from the phone."
         }
-        guard quarantine(partial) else { return "Couldn't mark it as downloaded, so it wasn't kept." }
+        guard Self.quarantine(partial) else { return "Couldn't mark it as downloaded, so it wasn't kept." }
         do {
             try FileManager.default.moveItem(at: partial, to: destination)
             return nil
@@ -1113,23 +1329,38 @@ public final class SyncEngine {
     /// Pulls a phone photo into a cache folder (for a drag or a preview). The files are the
     /// user's own photos, so they're kept out of Downloads until the user drops one somewhere.
     public func fetchPhoto(_ photo: PhonePhoto) async -> URL? {
-        guard state == .connected, let serial = adbSerial else { return nil }
-        if let running = photoFetches[photo.id] { return await running.value } // a drag and a click at once
-        let folder = Self.photoCache.appendingPathComponent(String(photo.id), isDirectory: true)
-        let local = folder.appendingPathComponent(FileNames.safe(photo.name))
+        await fetch(remote: photo.path, name: photo.name, key: String(photo.id))
+    }
+
+    /// The same for a file in the phone's Download or Documents (the Files window). A file
+    /// changed on the phone since is pulled again.
+    public func fetchFile(_ file: PhoneFile) async -> URL? {
+        let version = "\(file.path)|\(file.size)|\(file.modified.timeIntervalSince1970)"
+        let key: String
+        if let known = fileKeys[version] { key = known } else { key = "file-\(fileKeys.count + 1)"; fileKeys[version] = key }
+        return await fetch(remote: file.path, name: file.name, key: key)
+    }
+
+    @ObservationIgnored private var fileKeys: [String: String] = [:]
+
+    /// Pulls `remote` into the cache under its own folder (`key`), or finds it there.
+    private func fetch(remote: String, name: String, key: String) async -> URL? {
+        guard canPull else { return nil }
+        if let running = photoFetches[key] { return await running.value } // a drag and a click at once
+        let folder = Self.photoCache.appendingPathComponent(key, isDirectory: true)
+        let local = folder.appendingPathComponent(FileNames.safe(name))
         if FileManager.default.fileExists(atPath: local.path) { return local }
-        let remote = photo.path
         let fetch = Task<URL?, Never> {
             // Pulled under a temporary name and quarantined before it gets its real one, so
             // nothing can open it unmarked.
             let partial = folder.appendingPathComponent(".partial-\(UUID().uuidString)")
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let used = Native.current()
-            var pulled = await Task.detached(operation: { Adb.pull(serial, remote: remote, to: partial) }).value
+            var pulled = await self.pull(remote, to: partial)
             // The connection had died quietly (the phone's Wi-Fi asleep, a network change) and
             // the app still looked connected: once it's back, once more, so a drag still delivers.
-            if !pulled, used.map({ !$0.isAlive }) ?? true, await self.reconnected(within: 15) {
-                pulled = await Task.detached(operation: { Adb.pull(serial, remote: remote, to: partial) }).value
+            if !pulled, self.connectionMode != .direct, used.map({ !$0.isAlive }) ?? true, await self.reconnected(within: 15) {
+                pulled = await self.pull(remote, to: partial)
             }
             guard pulled else {
                 try? FileManager.default.removeItem(at: partial)
@@ -1144,12 +1375,12 @@ public final class SyncEngine {
             }
             return local
         }
-        photoFetches[photo.id] = fetch
-        defer { photoFetches[photo.id] = nil }
+        photoFetches[key] = fetch
+        defer { photoFetches[key] = nil }
         return await fetch.value
     }
 
-    @ObservationIgnored private var photoFetches: [Int64: Task<URL?, Never>] = [:]
+    @ObservationIgnored private var photoFetches: [String: Task<URL?, Never>] = [:]
 
     /// Waits for a live connection to the phone again, up to `seconds`.
     private func reconnected(within seconds: Double) async -> Bool {
@@ -1167,19 +1398,19 @@ public final class SyncEngine {
 
     /// A screenshot just taken on the phone: into Downloads, like a file sent to the Mac.
     private func receiveScreenshot(_ photo: PhonePhoto) {
-        guard screenshotsToMac, state == .connected, let serial = adbSerial else { return }
+        guard screenshotsToMac, canPull else { return }
         let transfer = Transfer(id: UUID(), name: photo.name, direction: .toMac, status: .inProgress)
         addTransfer(transfer)
         let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
         let destination = FileNames.unique(FileNames.safe(photo.name), in: downloads)
         let remote = photo.path, phone = phoneName
         Task {
-            if let failure = await Self.pullMarked(serial, remote: remote, to: destination) {
+            if let failure = await pullMarked(remote, to: destination) {
                 setStatus(transfer.id, .failed(failure))
                 return
             }
             setStatus(transfer.id, .done(destination))
-            link.send(["t": "screenshot-sent", "name": destination.lastPathComponent]) // the phone says so too
+            channel.send(["t": "screenshot-sent", "name": destination.lastPathComponent]) // the phone says so too
             notifications.showLocal(id: Self.fileNotificationPrefix + destination.path,
                                     title: "Screenshot from your \(phone)",
                                     body: "\(destination.lastPathComponent) · in Downloads. Click to show it.")
@@ -1188,15 +1419,21 @@ public final class SyncEngine {
 
     /// A screenshot just taken on this Mac: to the phone's Pictures/Nearside.
     private func sendScreenshot(_ url: URL) {
-        guard screenshotsToPhone, state == .connected, let serial = adbSerial else { return }
+        guard screenshotsToPhone, state == .connected, connectionMode == .direct || adbSerial != nil else { return }
         let transfer = Transfer(id: UUID(), name: url.lastPathComponent, direction: .toPhone, status: .inProgress)
         addTransfer(transfer)
-        let phone = phoneName
+        let phone = phoneName, serial = adbSerial, direct = connectionMode == .direct
         Task {
-            switch await Task.detached(operation: { Adb.push(serial, file: url, to: Adb.phoneScreenshots) }).value {
+            let pushed: Result<String, Adb.PushError>
+            if direct {
+                pushed = await self.direct.push(url, folder: "Pictures/Nearside").map { .success($0) } ?? .failure(Adb.PushError(message: "Couldn't send it to the phone."))
+            } else {
+                pushed = await Task.detached(operation: { Adb.push(serial!, file: url, to: Adb.phoneScreenshots) }).value
+            }
+            switch pushed {
             case .success(let name):
                 setStatus(transfer.id, .done(nil))
-                link.send(["t": "screenshot-received", "name": name]) // the phone shows it, and opens it on a tap
+                channel.send(["t": "screenshot-received", "name": name]) // the phone shows it, and opens it on a tap
                 notifications.showLocal(id: Self.fileNotificationPrefix + url.path,
                                         title: "Screenshot sent to your \(phone)",
                                         body: "\(name) · in Pictures/Nearside on the phone.")
@@ -1246,7 +1483,7 @@ public final class SyncEngine {
         history.add(text, source: .mac)
         persist()
         if state == .connected {
-            link.send(["t": "clip", "text": text, "ts": Int64(Date().timeIntervalSince1970 * 1000)])
+            channel.send(["t": "clip", "text": text, "ts": Int64(Date().timeIntervalSince1970 * 1000)])
         }
     }
 
@@ -1256,7 +1493,7 @@ public final class SyncEngine {
     public func use(_ item: ClipItem) {
         pasteboard.write(item.text)
         if state == .connected {
-            link.send(["t": "clip", "text": item.text, "ts": Int64(Date().timeIntervalSince1970 * 1000)])
+            channel.send(["t": "clip", "text": item.text, "ts": Int64(Date().timeIntervalSince1970 * 1000)])
         }
         history.promote(id: item.id)
         unseenIDs.remove(item.id)
@@ -1296,6 +1533,10 @@ public final class SyncEngine {
         pinnedSerial = nil
         Native.pinnedKey = nil
         link.disconnect()
+        direct.disconnect()
+        directPhoneKey = nil
+        connectionMode = .wirelessDebugging
+        defaults.removeObject(forKey: "connectionMode")
         Task.detached { Native.disconnect() }
         setupSteps = []
         pairedPhone = nil

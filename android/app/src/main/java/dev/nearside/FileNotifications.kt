@@ -65,7 +65,8 @@ object FileNotifications {
         )?.use { c -> if (c.moveToFirst()) android.content.ContentUris.withAppendedId(collection, c.getLong(0)) else null }
     }.getOrNull()
 
-    fun received(context: Context, name: String) {
+    /** [folder]: where it went under the phone's storage ("Documents/Receipts"); empty: Download/Nearside. */
+    fun received(context: Context, name: String, folder: String = "") {
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL, "Files from your ${Desktop.name(context)}", NotificationManager.IMPORTANCE_DEFAULT),
@@ -78,7 +79,7 @@ object FileNotifications {
         val notification = Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Received from your ${Desktop.name(context)}")
-            .setContentText("$name · in Downloads/Nearside")
+            .setContentText("$name · in ${folder.ifEmpty { "Downloads/Nearside" }}")
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()

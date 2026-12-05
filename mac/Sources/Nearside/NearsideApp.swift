@@ -159,6 +159,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let page: SetupWizard.Page = switch env["NEARSIDE_TEST_SETUP_PAGE"] {
         case "welcome": .welcome
         case "phone": .phone
+        case "path": .path
         default: .permissions
         }
         let dark = env["NEARSIDE_TEST_DARK"] == "1"
@@ -328,10 +329,13 @@ final class StatusItemController: NSObject {
     private let popover = NSPopover()
     private var shelf: DropShelfController?
     private lazy var messagesWindow = MessagesWindowController(engine: engine)
+    private lazy var photosWindow = PhotosWindowController(engine: engine)
+    private lazy var filesWindow = FilesWindowController(engine: engine)
     private lazy var setupWindow = SetupWindowController(engine: engine)
     private(set) lazy var phoneApps = PhoneWindowManager(engine: engine)
     private var callPanel: CallPanelController?
     private var nowPlaying: MacNowPlaying?
+    private var sendService: SendToPhoneService?
 
     init(engine: SyncEngine) {
         self.engine = engine
@@ -351,6 +355,19 @@ final class StatusItemController: NSObject {
         }, openApp: { [weak self] package in
             self?.popover.performClose(nil)
             self?.phoneApps.open(package: package)
+        }, openPhotos: { [weak self] in
+            self?.popover.performClose(nil)
+            self?.photosWindow.show()
+        }, openFiles: { [weak self] in
+            self?.popover.performClose(nil)
+            self?.filesWindow.show()
+        }, getMoreFeatures: { [weak self] in
+            self?.popover.performClose(nil)
+            self?.engine.useWirelessDebugging()
+            self?.setupWindow.show(from: .phone)
+        }, pairSimple: { [weak self] in
+            self?.popover.performClose(nil)
+            self?.setupWindow.show(from: .simplePair)
         }).tint(Theme.accent))
         popover.contentSize = NSSize(width: 380, height: 540)
 
@@ -383,11 +400,21 @@ final class StatusItemController: NSObject {
             Webcam.shared?.phoneStopped()
         }
         engine.onShareFailed = { [weak self] pkg, accepts in self?.phoneApps.shareFailed(package: pkg, accepts: accepts) }
+        // What the simple setup can't do: no "Open on Mac" on notifications, and every locked
+        // feature's way to the full setup.
+        PhoneNotifications.openOnMacAvailable = engine.connectionMode != .direct
+        engine.onConnectionModeChanged = { PhoneNotifications.openOnMacAvailable = $0 != .direct }
+        LockedPrompt.getMoreFeatures = { [weak self] in
+            self?.popover.performClose(nil)
+            self?.engine.useWirelessDebugging()
+            self?.setupWindow.show(from: .phone)
+        }
         engine.onOpenNotificationOnMac = { [weak self] key, pkg, app in
             self?.phoneApps.openNotification(key: key, package: pkg, label: app)
         }
         callPanel = CallPanelController(engine: engine, anchor: { [weak button] in button?.window?.frame })
         nowPlaying = MacNowPlaying(engine: engine)
+        sendService = SendToPhoneService(engine: engine) { [weak self] in self?.show() }
         if Webcam.available { Webcam.start(engine: engine) }
         _ = phoneApps // its hot key (⌥⌘P) works from launch
 

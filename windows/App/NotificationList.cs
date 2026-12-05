@@ -112,7 +112,7 @@ internal sealed class NotificationList
         if (note.Text.Length > 0) words.Children.Add(new TextBlock { Text = note.Text, FontSize = 12.5, TextWrapping = TextWrapping.Wrap, MaxLines = 4, TextTrimming = TextTrimming.CharacterEllipsis });
         words.Tapped += (_, _) =>
         {
-            var clickHere = AppSettings.NotificationClickOpensHere && note.Package.Length > 0;
+            var clickHere = AppSettings.ClickOpensHere && note.Package.Length > 0;
             if (clickHere && OpenHere != null) OpenHere(note);
             else EngineHost.Command("phoneNotifOpen", new { key = note.Key, here = clickHere });
         };
@@ -140,7 +140,7 @@ internal sealed class NotificationList
             };
             actions.Children.Add(button);
         }
-        if (note.Package.Length > 0)
+        if (note.Package.Length > 0 && AppSettings.PhoneAppsAvailable)
         {
             var here = new Button { Content = "Open on PC", FontSize = 12, Padding = new Thickness(10, 4, 10, 5) };
             here.Click += (_, _) =>

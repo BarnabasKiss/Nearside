@@ -30,12 +30,17 @@ public partial class App : Application
         queue = DispatcherQueue.GetForCurrentThread();
         panel = new PanelWindow();
         panel.SetupRequested += OpenSetup;
+        LockedPrompt.Show = feature => panel?.ShowLocked(feature, tray!);
+        panel.SetupPageRequested += OpenSetupAt;
         panel.SettingsRequested += OpenSettings;
         panel.PhoneRequested += OpenLauncher;
         panel.MessagesRequested += OpenMessages;
+        panel.PhotosRequested += OpenPhotos;
+        panel.FilesRequested += OpenFiles;
         tray = new TrayIcon(onSelect: TogglePanel, onSettings: OpenSettings, onQuit: Quit) { OnHotKey = OpenLauncher };
         if (Updates.Available) tray.OnCheckForUpdates = Updates.Check;
         tray.OnLink = OpenLink;
+        tray.OnSendFiles = SendFiles;
         EngineHost.Changed += snapshot =>
         {
             tray.Update(snapshot);
@@ -87,7 +92,9 @@ public partial class App : Application
             }
         };
         PhoneAppShortcuts.Start();
+        SendToPhone.Install();
         if (LinkArgument() is { } startLink) OpenLink(startLink);
+        if (SendToPhone.Arguments() is { Length: > 0 } startFiles) SendFiles(startFiles);
         if (EngineHost.Current.NeedsSetup) OpenSetup();
         // --open-phone: the phone window opens once connected (for testing).
         if (line.Contains("--open-phone"))
@@ -193,6 +200,13 @@ public partial class App : Application
         setup.ShowCentered();
     }
 
+    /// Moving between the setups: the setup window at that page.
+    private void OpenSetupAt(string page)
+    {
+        OpenSetup();
+        setup!.ShowFrom(page);
+    }
+
     private LauncherWindow? launcher;
     private MessagesWindow? messages;
 
@@ -206,9 +220,34 @@ public partial class App : Application
         messages.ShowCentered();
     }
 
+    private PhotosWindow? photos;
+    private FilesWindow? files;
+
+    private void OpenFiles()
+    {
+        if (files == null)
+        {
+            files = new FilesWindow();
+            files.SettingsRequested += OpenSettings;
+            files.Closed += (_, _) => files = null;
+        }
+        files.ShowCentered();
+    }
+
+    private void OpenPhotos()
+    {
+        if (photos == null)
+        {
+            photos = new PhotosWindow();
+            photos.Closed += (_, _) => photos = null;
+        }
+        photos.ShowCentered();
+    }
+
     private void OpenLauncher()
     {
         if (!EngineHost.Current.Connected) return;
+        if (!AppSettings.PhoneAppsAvailable) { LockedPrompt.Show?.Invoke("Phone apps in windows"); return; }
         if (launcher == null)
         {
             launcher = new LauncherWindow();
@@ -224,6 +263,7 @@ public partial class App : Application
         {
             settings = new SettingsWindow();
             settings.SetupRequested += OpenSetup;
+            settings.SetupPageRequested += OpenSetupAt;
             settings.Closed += (_, _) => settings = null;
         }
         settings.ShowCentered();
@@ -239,12 +279,40 @@ public partial class App : Application
         return args.Length == 3 && args[1] == "--link" && args[2].StartsWith("nearside:", StringComparison.OrdinalIgnoreCase) ? args[2] : null;
     }
 
-    /// The command line's switches (--demo, --open-phone...), none when started for a link: a
-    /// link comes from elsewhere, and must not be able to carry switches.
+    /// The command line's switches (--demo, --open-phone...), none when started for a link or
+    /// for Send to: those come from elsewhere, and must not be able to carry switches.
     private static string[] Arguments()
     {
         var args = Environment.GetCommandLineArgs();
-        return args.Length > 1 && args[1] == "--link" ? [] : args;
+        return args.Length > 1 && (args[1] == "--link" || args[1] == SendToPhone.Switch) ? [] : args;
+    }
+
+    private string[]? pendingFiles;
+
+    /// Files from Explorer's Send to: to the phone, as if dropped on the panel (which opens to
+    /// show them go). Waits for the phone if it isn't connected yet, as Nearside just started.
+    private void SendFiles(string[] paths)
+    {
+        if (paths.Length == 0) return;
+        Log.Info($"Send to: {paths.Length} file(s) for the phone");
+        if (EngineHost.Current.Connected)
+        {
+            EngineHost.Command("sendFiles", new { paths });
+            if (tray != null) panel?.ShowNearTray(tray);
+            return;
+        }
+        var first = pendingFiles == null;
+        pendingFiles = [.. pendingFiles ?? [], .. paths];
+        if (!first) return;
+        void WhenConnected(Snapshot s)
+        {
+            if (!s.Connected || pendingFiles == null) return;
+            EngineHost.Changed -= WhenConnected;
+            EngineHost.Command("sendFiles", new { paths = pendingFiles });
+            pendingFiles = null;
+            if (tray != null) panel?.ShowNearTray(tray);
+        }
+        EngineHost.Changed += WhenConnected;
     }
 
     private string? pendingPackage;
@@ -259,6 +327,7 @@ public partial class App : Application
             return;
         }
         Log.Info("link: a phone app"); // which one stays out of the log
+        if (EngineHost.Current.Connected && !AppSettings.PhoneAppsAvailable) { LockedPrompt.Show?.Invoke("Phone apps in windows"); return; }
         if (EngineHost.Current.Connected && EngineHost.Current.AppLinked)
         {
             EngineHost.Command("openPackage", new { package });

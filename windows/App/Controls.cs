@@ -11,15 +11,24 @@ public sealed class Choice : UserControl
     private readonly TextBlock title = new() { FontSize = 14, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock text = new() { FontSize = 12.5, TextWrapping = TextWrapping.Wrap };
     private readonly ToggleSwitch toggle = new() { OnContent = "", OffContent = "", MinWidth = 0, VerticalAlignment = VerticalAlignment.Top };
-    private bool updating;
+    private readonly FontIcon lockIcon = new() { Glyph = "\uE72E", FontSize = 12, Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Center };
+    private readonly StackPanel lockRow = new() { Orientation = Orientation.Horizontal, Spacing = 10, Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed };
+    private bool updating, locked, canChange = true;
 
     /// The user flipped the switch.
     public event Action<bool>? Toggled;
+    /// "Get More Features" on a locked one.
+    public event Action? UnlockRequested;
 
     public Choice()
     {
         text.Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
-        var words = new StackPanel { Spacing = 3, Children = { title, text } };
+        var unlock = new Button { Content = "Get More Features…" };
+        unlock.Click += (_, _) => UnlockRequested?.Invoke();
+        lockRow.Children.Add(new TextBlock { Text = "Needs Wireless debugging.", FontSize = 12.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+        lockRow.Children.Add(unlock);
+        var heading = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { lockIcon, title } };
+        var words = new StackPanel { Spacing = 3, Children = { heading, text, lockRow } };
         var grid = new Grid { ColumnSpacing = 14 };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -55,7 +64,19 @@ public sealed class Choice : UserControl
         }
     }
 
-    public bool CanChange { get => toggle.IsEnabled; set => toggle.IsEnabled = value; }
+    public bool CanChange { get => canChange; set { canChange = value; toggle.IsEnabled = canChange && !locked; } }
+
+    /// Not in the simple setup: a lock, "Needs Wireless debugging" and the way to the full setup.
+    public bool Locked
+    {
+        get => locked;
+        set
+        {
+            locked = value;
+            lockIcon.Visibility = lockRow.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+            toggle.IsEnabled = canChange && !locked;
+        }
+    }
 }
 
 /// Small building blocks shared by the windows.

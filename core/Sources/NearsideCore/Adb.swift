@@ -120,6 +120,13 @@ public enum Adb {
         let r = shell(serial, "mkdir -p \(dir) && chmod 700 \(dir) && umask 077 && "
             + "{ [ \"$(cat \(file) 2>/dev/null)\" = \(Token.value) ] || printf %s \(Token.value) > \(file); }; "
             + "getprop ro.product.model; ps -A -o USER,NAME")
+        // No answer at all (-1: our own "couldn't ask"): the connection only looked alive, as
+        // when the phone left the Wi-Fi without closing it. Dropped, so the next try connects
+        // afresh; reusing it failed every minute until Nearside was restarted.
+        guard r.code != -1 else {
+            Native.disconnect()
+            return .failure(.notFound)
+        }
         // When the command fails, `out` is the error ("timed out"), which became the phone's name.
         let out = r.ok ? r.out : ""
         let model = out.split(separator: "\n", omittingEmptySubsequences: false).first.map(String.init)
@@ -191,7 +198,15 @@ public enum Adb {
         guard let installed = installedAppVersion(serial), installed < version else { return .upToDate }
         let r = install(apk)
         guard r.ok else {
-            return r.out.contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE") ? .otherSignature : .failed(r.out)
+            if r.out.contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE") { return .otherSignature }
+            // Another computer sharing the phone is installing the same update right now (the
+            // phone takes one at a time): wait for it to land rather than call it a failure.
+            let othersInstall = r.out.contains("INSTALL_FAILED_DUPLICATE_PACKAGE") || r.out.contains("pending install")
+            for _ in 0..<(othersInstall ? 30 : 1) {
+                if let now = installedAppVersion(serial), now >= version { return .upToDate }
+                if othersInstall { Thread.sleep(forTimeInterval: 2) }
+            }
+            return .failed(r.out)
         }
         stopHelper(serial)
         return .updated
@@ -303,6 +318,12 @@ public enum Adb {
     static func pull(_ serial: String, remote: String, to local: URL) -> Bool {
         guard let adb = Native.current() else { return false }
         return (try? adb.pull(remote, to: local)) != nil
+    }
+
+    /// A folder's entries on the phone, or nil when it couldn't be read.
+    static func list(_ remote: String) -> [AdbConnection.Entry]? {
+        guard let adb = Native.current() else { return nil }
+        return try? adb.list(remote)
     }
 
     /// Android revokes an ADB host after 7 days without a fresh connection; reconnecting renews it.

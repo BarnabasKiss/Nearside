@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Pair your phone with Nearside</title>
+<meta name="description" content="Finish pairing your Android phone with Nearside on your computer.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#E8E9EC" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#17171A" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/png" href="../images/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../styles.css">
+<style>
+  .pair { max-width: 520px; margin: 0 auto; padding: 32px 20px 56px; }
+  .pair h1 { font-size: clamp(28px, 7vw, 38px); line-height: 1.15; margin: 28px 0 var(--space-text); letter-spacing: -0.01em; }
+  .pair p { color: var(--soft); margin: 0 0 var(--space-text); }
+  .step { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 20px 22px; margin-top: 18px; }
+  .step h2 { font-size: 19px; margin: 0 0 6px; }
+  .step ol { margin: 10px 0 0; padding-left: 20px; color: var(--soft); }
+  .step li { margin: 4px 0; }
+  .go { display: block; text-align: center; margin-top: 14px; padding: 15px 18px; border-radius: 12px; font-weight: 600;
+        text-decoration: none; background: var(--accent); color: #fff; }
+  .go.quiet { background: transparent; color: var(--accent-text); border: 1px solid var(--line); }
+  .go:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+  .note { font-size: 15px; margin-top: 22px; }
+  .blocked { margin-top: 14px; color: var(--soft); }
+  .blocked summary { cursor: pointer; font-weight: 600; color: var(--accent-text); padding: 6px 0; }
+  .blocked summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; border-radius: 4px; }
+  .blocked p, .blocked ol { margin: 8px 0 0; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main class="pair">
+  <a class="brand" href="../">
+    <svg class="mark" viewBox="100 100 824 824" aria-hidden="true" width="28" height="28">
+      <rect x="100" y="100" width="824" height="824" rx="185" fill="#1C1C1F"/>
+      <rect x="247" y="354" width="180" height="330" rx="40" fill="#fff"/>
+      <rect x="467" y="394" width="310" height="220" rx="34" fill="#fff"/>
+      <rect x="572" y="639" width="100" height="30" rx="15" fill="#fff"/>
+    </svg>
+    Nearside
+  </a>
+
+  <section id="android" hidden>
+    <h1>Pair with <span id="computer">your computer</span></h1>
+    <p>Two steps on this phone. Nothing here is sent anywhere: the pairing code stays on this page and goes only to the Nearside app.</p>
+
+    <div class="step">
+      <h2>1. Get the Nearside app</h2>
+      <p>Skip this if it's already on your phone.</p>
+      <ol>
+        <li>Download it below. Your browser may warn about the file: it's Nearside's own signed app, so choose Download anyway.</li>
+        <li>Open it, and if asked, allow your browser to install apps.</li>
+        <li>Come back to this page.</li>
+      </ol>
+      <a class="go quiet" href="https://github.com/ramiejleh/Nearside/releases/latest/download/Nearside-phone.apk">Download the Nearside app</a>
+      <details class="blocked">
+        <summary>If Android blocks the install</summary>
+        <p>Android's Play Protect stops apps from outside an app store that read notifications and texts, which Nearside needs to show them on your computer. To install it anyway, pause the scan for this one install:</p>
+        <ol>
+          <li>Open the Play Store, tap your profile picture, then <strong>Play Protect</strong>.</li>
+          <li>Tap the gear and turn off <strong>Scan apps with Play Protect</strong>.</li>
+          <li>Install Nearside, then turn the scan back on.</li>
+        </ol>
+        <p>With Advanced Protection on (Settings, Security and privacy), pause it the same way first.</p>
+        <p>Nearside is open source and signed by its developer; the release page lists the file's checksum. Rather not change these settings? The full setup on your computer installs the app for you through Wireless debugging.</p>
+      </details>
+    </div>
+
+    <div class="step">
+      <h2>2. Pair</h2>
+      <p>Nearside opens and asks whether to pair with this computer.</p>
+      <a class="go" id="open" href="#">Open Nearside</a>
+    </div>
+
+    <p class="note">Your computer finishes pairing by itself once you tap Pair. Keep both on the same Wi-Fi.</p>
+  </section>
+
+  <section id="elsewhere" hidden>
+    <h1>Open this on your phone</h1>
+    <p>This page finishes pairing on an Android phone. Scan the code your computer shows with your phone's camera.</p>
+  </section>
+
+  <section id="broken" hidden>
+    <h1>This pairing code doesn't work</h1>
+    <p>It may be incomplete. Scan the code on your computer again; it makes a new one each time.</p>
+  </section>
+</main>
+<script>
+  // s: one-time secret (32 hex), c: the computer's key (64 hex), n: its name. From the fragment,
+  // which browsers never send to the server.
+  (function () {
+    var params = new URLSearchParams(location.hash.slice(1));
+    var s = params.get("s") || "", c = params.get("c") || "", n = (params.get("n") || "your computer").slice(0, 100);
+    var show = function (id) { document.getElementById(id).hidden = false; };
+    if (!/^[0-9a-f]{32}$/.test(s) || !/^[0-9a-f]{64}$/.test(c)) { show("broken"); return; }
+    if (!/Android/i.test(navigator.userAgent)) { show("elsewhere"); return; }
+    document.getElementById("computer").textContent = n;
+    var query = "s=" + s + "&c=" + c + "&n=" + encodeURIComponent(n);
+    document.getElementById("open").href = "intent://pair?" + query + "#Intent;scheme=nearside;end";
+    show("android");
+  })();
+</script>
+</body>
+</html>

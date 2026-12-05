@@ -8,6 +8,9 @@ struct SettingsView: View {
     let engine: SyncEngine
     let onDone: () -> Void
     let openSetup: () -> Void
+    var getMoreFeatures: () -> Void = {}
+    var pairSimple: () -> Void = {}
+    @State private var confirmSimple = false
 
     @AppStorage("showArrivalToast") private var showArrivalToast = true
     @State private var phoneAppsAuth = AuthGate.mode
@@ -39,6 +42,36 @@ struct SettingsView: View {
         }
     }
 
+    /// How this Mac reaches the phone, and the way to the other setup.
+    @ViewBuilder private var connectionRow: some View {
+        if engine.connectionMode == .direct {
+            LabeledContent {
+                Button("Get More Features…", action: getMoreFeatures).buttonStyle(SecondaryButtonStyle())
+            } label: {
+                Text("Simple setup")
+                Text(LockedFeatures.explanation)
+            }
+        } else if confirmSimple {
+            HStack {
+                Text("Use fewer features, without Wireless debugging?")
+                Spacer()
+                Button("Cancel") { confirmSimple = false }.buttonStyle(SecondaryButtonStyle())
+                Button("Switch") {
+                    confirmSimple = false
+                    if engine.hasDirectPairing { engine.useSimpleSetup() } else { pairSimple() }
+                }
+                .buttonStyle(SecondaryButtonStyle())
+            }
+        } else {
+            LabeledContent {
+                Button("Use Simple Setup…") { confirmSimple = true }.buttonStyle(SecondaryButtonStyle())
+            } label: {
+                Text("Full setup, with Wireless debugging")
+                Text("The simple setup works without developer options, but leaves out phone apps in windows, call sound on this Mac, the phone's files and the webcam.")
+            }
+        }
+    }
+
     private var form: some View {
         VStack(spacing: 0) {
             Form {
@@ -47,7 +80,8 @@ struct SettingsView: View {
                 Section {
                     Toggle(isOn: Binding(get: { engine.clipboardSync }, set: { engine.clipboardSync = $0 })) {
                         Label("Clipboard", systemImage: "doc.on.clipboard")
-                        Text("Copy on one device, paste on the other, with a history in the panel.")
+                        Text(engine.hasShell ? "Copy on one device, paste on the other, with a history in the panel."
+                             : "Copy here, paste on your phone. From the phone, share text to Nearside; picking up what you copy there needs Wireless debugging.")
                     }
                     Toggle(isOn: Binding(get: { engine.mirrorNotifications }, set: { engine.mirrorNotifications = $0 })) {
                         Label("Notifications", systemImage: "bell")
@@ -81,12 +115,21 @@ struct SettingsView: View {
 
                 Section("Notifications") {
                     NotificationAppsRow(engine: engine) { showingApps = true }
-                    Picker(selection: $notificationClick) {
-                        Text("On your phone").tag("phone")
-                        Text("On this Mac").tag("mac")
-                    } label: {
-                        Text("Clicking a notification opens it")
-                        Text("Either way, “Open on Mac” in a notification’s options opens it in a window here.")
+                    if engine.isAvailable(.phoneApps) {
+                        Picker(selection: $notificationClick) {
+                            Text("On your phone").tag("phone")
+                            Text("On this Mac").tag("mac")
+                        } label: {
+                            Text("Clicking a notification opens it")
+                            Text("Either way, “Open on Mac” in a notification’s options opens it in a window here.")
+                        }
+                    } else {
+                        LabeledContent {
+                            Button("Get More Features…", action: getMoreFeatures).buttonStyle(SecondaryButtonStyle())
+                        } label: {
+                            Label("Clicking a notification opens it on your phone", systemImage: "lock.fill")
+                            Text("Opening it here, in a window, needs Wireless debugging.")
+                        }
                     }
                 }
                 .disabled(!engine.mirrorNotifications)
@@ -108,6 +151,8 @@ struct SettingsView: View {
                 }
 
                 Section("Phone apps") {
+                if !engine.isAvailable(.phoneApps) { LockedRow(action: getMoreFeatures) }
+                Group {
                     Picker(selection: Binding(get: { phoneAppsAuth }, set: { mode in
                         Task { @MainActor in
                             if await PhoneWindowManager.shared?.changeAuthMode(to: mode) == true { phoneAppsAuth = mode }
@@ -203,6 +248,8 @@ struct SettingsView: View {
                         Text("From anywhere. Use ⌘ or ⌃ with a key.")
                     }
                 }
+                .disabled(!engine.isAvailable(.phoneApps))
+                }
 
                 Section {
                     ForEach(Permissions.kinds) { PermissionRow(permissions: permissions, kind: $0) }
@@ -214,12 +261,14 @@ struct SettingsView: View {
 
                 if let webcam = Webcam.shared {
                     Section("Phone camera") {
+                        if !engine.isAvailable(.webcam) { LockedRow(action: getMoreFeatures) }
                         Toggle(isOn: Binding(get: { webcam.enabled }, set: { webcam.enabled = $0 })) {
                             Text("Use your phone as a webcam")
                             Text(webcam.status.isEmpty
                                  ? "“Nearside Camera” in FaceTime, Zoom and browsers. The phone's camera is on only while an app uses it."
                                  : webcam.status)
                         }
+                        .disabled(!engine.isAvailable(.webcam))
                         Picker(selection: $webcamFront) {
                             Text("Back").tag(false)
                             Text("Front").tag(true)
@@ -227,7 +276,7 @@ struct SettingsView: View {
                             Text("Camera")
                             Text("The back camera is the better one. Takes effect the next time an app starts it.")
                         }
-                        .disabled(!webcam.enabled)
+                        .disabled(!webcam.enabled || !engine.isAvailable(.webcam))
                     }
                 }
 
@@ -278,24 +327,29 @@ struct SettingsView: View {
                     }
                 }
 
-                if engine.state == .connected, engine.clipboardToastHidden != nil {
+                if engine.state == .connected, engine.clipboardToastHidden != nil || !engine.hasShell {
                     Section("On the phone") {
+                        if !engine.hasShell { LockedRow(action: getMoreFeatures) }
                         Toggle(isOn: Binding(get: { engine.clipboardToastHidden ?? false },
                                              set: { engine.setClipboardToastHidden($0) })) {
                             Text("Hide \u{201C}pasted from your clipboard\u{201D} on the phone")
                             Text("Android's own phone-wide switch: with it off, you also won't see when other apps read your clipboard.")
                         }
+                        .disabled(!engine.hasShell)
                     }
                 }
 
                 do {
                     Section("Phone") {
                         LabeledContent("Paired with", value: engine.state == .needsSetup ? "Nothing yet" : engine.phoneName)
+                        if engine.state != .needsSetup { connectionRow }
                         Toggle(isOn: Binding(get: { engine.lowBatteryAlert }, set: { engine.lowBatteryAlert = $0 })) {
                             Text("Notify when the battery is low")
                             Text("Once, at \(PhoneStatus.LowBatteryAlert.threshold)%, unless it's charging.")
                         }
-                        if engine.state != .needsSetup {
+                        if engine.state != .needsSetup, engine.connectionMode == .direct {
+                            LabeledContent("Several computers", value: "Every computer paired this way can use the phone at once.")
+                        } else if engine.state != .needsSetup {
                             // Kept on the phone: the same switch shows on every computer paired with it.
                             Toggle(isOn: Binding(get: { engine.sharedPhone ?? false }, set: { engine.setSharedPhone($0) })) {
                                 Text("Use this phone on several computers at once (experimental)")

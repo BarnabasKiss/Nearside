@@ -4,7 +4,27 @@ import NearsideCore
 /// The engine's state as JSON objects for the interface. Dates are milliseconds since 1970.
 @MainActor
 enum Snapshot {
+    /// The snapshot in slices, each rebuilt only when what it reads changes (Bridge.observe): a
+    /// photo thumbnail arriving no longer rebuilds the whole engine's state as JSON. Each slice
+    /// gives its own top-level keys; together they're the whole snapshot (Snapshot.cs merges them).
+    static let slices: [(name: String, make: @MainActor (SyncEngine) -> [String: Any])] = [
+        ("core", core),
+        ("history", { e in ["history": e.history.items.map(clip), "unseen": e.unseenIDs.map(\.uuidString)] }),
+        ("notifications", notifications),
+        ("calls", { e in ["calls": calls(e)] }),
+        ("media", media),
+        ("photos", photos),
+        ("library", library),
+        ("files", files),
+        ("messages", { e in e.messages.isOpen ? ["messages": messages(e.messages)] : [:] }),
+    ]
+
+    /// All of it (at start).
     static func make(_ engine: SyncEngine) -> [String: Any] {
+        slices.reduce(into: [:]) { all, slice in all.merge(slice.make(engine)) { a, _ in a } }
+    }
+
+    static func core(_ engine: SyncEngine) -> [String: Any] {
         var s: [String: Any] = [
             "state": state(engine.state),
             "overUSB": engine.overUSB,
@@ -13,8 +33,6 @@ enum Snapshot {
             "appLinked": engine.appLinked,
             "isPairing": engine.isPairing,
             "reinstallingPhoneApp": engine.reinstallingPhoneApp,
-            "history": engine.history.items.map(clip),
-            "unseen": engine.unseenIDs.map(\.uuidString),
             "transfers": engine.transfers.map(transfer),
             "setupSteps": engine.setupSteps.map(step),
             "settings": [
@@ -38,7 +56,7 @@ enum Snapshot {
         if let inUseOn = engine.inUseOn { s["inUseOn"] = inUseOn }
         if engine.state == .searching {
             let problem = engine.searchProblem ?? .notFound
-            let advice = problem.advice(phone: engine.phoneName, computer: "PC")
+            let advice = problem.advice(phone: engine.phoneName, computer: "PC", simple: engine.connectionMode == .direct)
             s["away"] = ["problem": problem.rawValue, "needsSetup": problem.needsSetup,
                          "title": advice.title, "detail": advice.detail, "trying": engine.isTrying]
         }
@@ -46,43 +64,24 @@ enum Snapshot {
         if let shared = engine.sharedPhone { s["sharedPhone"] = shared }
         s["otherComputers"] = engine.otherComputers
         s["phoneAway"] = engine.phoneAway
-        s["mutedApps"] = Array(engine.mutedApps).sorted()
-        s["notifyingApps"] = engine.notifyingApps
-        s["notifications"] = engine.phoneNotifications.map { n -> [String: Any] in
-            ["key": n.key, "package": n.package, "app": n.app, "title": n.title, "text": n.text, "posted": millis(n.posted),
-             "actions": n.actions.map { ["title": $0.title, "reply": $0.isReply] }]
-        }
         if let until = engine.notificationsMutedUntil {
             s["mutedIndefinitely"] = until == .distantFuture
             if until != .distantFuture { s["mutedUntil"] = millis(until) }
         }
         if let qr = engine.qrPairing { s["qrPayload"] = qr.payload }
+        if let offer = engine.directPairing { s["directPairLink"] = offer.link }
+        s["connectionMode"] = engine.connectionMode.rawValue
+        // What this connection can't do (the simple setup), shown locked with a way to get it.
+        s["locked"] = FeatureID.allCases.filter { !engine.isAvailable($0) }.map(\.rawValue)
+        s["hasDirectPairing"] = engine.hasDirectPairing
+        // Setup's list of what each setup can do (the same on the Mac).
+        s["setupFeatures"] = SetupFeature.all(computer: "this PC").map { ["name": $0.name, "simple": $0.simple] }
         if let hidden = engine.clipboardToastHidden { s["clipboardToastHidden"] = hidden }
         if let status = engine.phoneStatus {
             var p: [String: Any] = ["battery": status.battery, "charging": status.charging, "wifi": status.wifi]
             if let signal = status.signal { p["signal"] = signal }
             if let network = status.network { p["network"] = network }
             s["phoneStatus"] = p
-        }
-        if let now = engine.media.nowPlaying {
-            // The cover's bytes come from nearside_media_art, read again when artId changes.
-            var m: [String: Any] = ["package": now.package, "app": now.app, "title": now.title, "artist": now.artist,
-                                    "playing": now.playing, "position": now.position(at: Date()), "duration": now.duration,
-                                    "rate": now.rate, "can": now.can.map(\.rawValue)]
-            if engine.media.art != nil, let id = now.artID { m["artId"] = id }
-            s["media"] = m
-        }
-        if engine.messages.isOpen { s["messages"] = messages(engine.messages) }
-        s["calls"] = calls(engine)
-        if Bridge.panelOpen, engine.recentPhotos {
-            let photos = engine.photos
-            s["photos"] = [
-                "denied": photos.denied,
-                "items": photos.items.map { p -> [String: Any] in
-                    ["id": p.id, "name": p.name, "date": millis(p.date), "isScreenshot": p.isScreenshot,
-                     "width": p.width, "height": p.height, "thumbnail": photos.thumbnails[p.id] != nil]
-                },
-            ] as [String: Any]
         }
         switch engine.phoneAppProblem {
         case nil: break
@@ -92,6 +91,57 @@ enum Snapshot {
         return s
     }
 
+    static func notifications(_ engine: SyncEngine) -> [String: Any] {
+        ["mutedApps": Array(engine.mutedApps).sorted(), "notifyingApps": engine.notifyingApps,
+         "notifications": engine.phoneNotifications.map { n -> [String: Any] in
+             ["key": n.key, "package": n.package, "app": n.app, "title": n.title, "text": n.text, "posted": millis(n.posted),
+              "actions": n.actions.map { ["title": $0.title, "reply": $0.isReply] }]
+         }]
+    }
+
+    static func media(_ engine: SyncEngine) -> [String: Any] {
+        guard let now = engine.media.nowPlaying else { return [:] }
+        // The cover's bytes come from nearside_media_art, read again when artId changes.
+        var m: [String: Any] = ["package": now.package, "app": now.app, "title": now.title, "artist": now.artist,
+                                "playing": now.playing, "position": now.position(at: Date()), "duration": now.duration,
+                                "rate": now.rate, "can": now.can.map(\.rawValue)]
+        if engine.media.art != nil, let id = now.artID { m["artId"] = id }
+        return ["media": m]
+    }
+
+    static func photos(_ engine: SyncEngine) -> [String: Any] {
+        guard Bridge.panelOpen, engine.recentPhotos else { return [:] }
+        let photos = engine.photos
+        return ["photos": [
+            "denied": photos.denied,
+            "items": photos.items.map { p -> [String: Any] in
+                ["id": p.id, "name": p.name, "date": millis(p.date), "isScreenshot": p.isScreenshot,
+                 "width": p.width, "height": p.height, "thumbnail": photos.thumbnails[p.id] != nil]
+            },
+        ] as [String: Any]]
+    }
+
+    static func files(_ engine: SyncEngine) -> [String: Any] {
+        guard engine.files.isOpen else { return [:] }
+        let files = engine.files
+        return ["files": [
+            "folder": files.folder, "loading": files.loading, "failed": files.failed,
+            "trail": files.trail.map { ["name": $0.name, "path": $0.path] },
+            "entries": files.entries.map { f -> [String: Any] in
+                ["name": f.name, "path": f.path, "folder": f.isFolder, "size": f.size, "modified": millis(f.modified),
+                 "opens": f.opensDirectly]
+            },
+        ] as [String: Any]]
+    }
+
+    static func library(_ engine: SyncEngine) -> [String: Any] {
+        guard engine.library.isOpen else { return [:] }
+        // The photos themselves come from nearside_library_items, from the first not yet read.
+        let library = engine.library
+        return ["library": ["loading": library.loading, "more": library.more, "denied": library.denied,
+                            "count": library.items.count, "thumbs": library.thumbnails.count] as [String: Any]]
+    }
+
     /// The Messages window's content (only while it's open): conversations, and the selected one's
     /// messages with where each sits in a run (for bubble shapes and date headings).
     static func messages(_ store: MessagesStore) -> [String: Any] {
@@ -99,7 +149,8 @@ enum Snapshot {
             "loaded": store.loaded,
             "threads": store.threads.map { t -> [String: Any] in
                 var thread: [String: Any] = ["id": t.id, "address": t.address, "title": t.title, "snippet": t.snippet,
-                                             "date": millis(t.date), "outgoing": t.outgoing, "unread": t.unread]
+                                             "date": millis(t.date), "outgoing": t.outgoing, "unread": t.unread,
+                                             "group": t.isGroup, "people": t.members.count + 1]
                 if let name = t.name { thread["name"] = name }
                 return thread
             },
@@ -108,11 +159,21 @@ enum Snapshot {
         if let error = store.sendError { o["sendError"] = error }
         if let selected = store.selected {
             o["selected"] = selected
+            o["conversationLoading"] = store.messages[selected] == nil // its messages are on their way
             let list = store.messages[selected] ?? []
             let layout = MessagesStore.layout(list)
             o["conversation"] = zip(list, layout).map { m, l -> [String: Any] in
-                ["id": m.id, "body": m.body, "date": millis(m.date), "outgoing": m.outgoing, "failed": m.failed,
-                 "pending": m.pending, "first": l.first, "last": l.last, "header": l.header]
+                // Pictures as "40,41" (and those whose preview is here): the app compares
+                // messages to redraw only on change, and lists never compare equal there.
+                var message: [String: Any] = ["id": m.id, "body": m.body, "date": millis(m.date), "outgoing": m.outgoing, "failed": m.failed,
+                                              "pending": m.pending, "first": l.first, "last": l.last, "header": l.header,
+                                              "other": m.otherAttachments]
+                if !m.images.isEmpty {
+                    message["images"] = m.images.map(String.init).joined(separator: ",")
+                    message["ready"] = m.images.filter { store.image($0) != nil }.map(String.init).joined(separator: ",") // asks for the rest
+                }
+                if let sender = m.sender { message["sender"] = sender }
+                return message
             }
         }
         return o

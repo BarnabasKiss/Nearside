@@ -39,6 +39,30 @@
                                Text="You need an Android 11+ phone on the same Wi-Fi as this PC. Nothing goes through the cloud." />
                 </StackPanel>
 
+                <!-- How to connect: the full setup (recommended) or the simple one -->
+                <StackPanel x:Name="PathPage" Spacing="12" Visibility="Collapsed" />
+
+                <!-- The simple setup's pairing: a code for the phone's camera -->
+                <Grid x:Name="SimplePairPage" ColumnSpacing="24" Visibility="Collapsed">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel x:Name="SimpleSteps" Spacing="14" />
+                    <StackPanel Grid.Column="1" Spacing="10">
+                        <Border Width="192" Height="192" Padding="12" CornerRadius="14" Background="White">
+                            <Grid>
+                                <Image x:Name="SimpleQrImage" Stretch="Uniform" />
+                                <ProgressRing x:Name="SimpleQrBusy" IsActive="True" Width="36" Height="36" />
+                            </Grid>
+                        </Border>
+                        <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
+                            <ProgressRing IsActive="True" Width="12" Height="12" />
+                            <TextBlock Text="Waiting for your phone…" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
+
                 <!-- Prepare the phone -->
                 <StackPanel x:Name="PhonePage" Spacing="14" Visibility="Collapsed">
                     <StackPanel x:Name="PhoneSteps" Spacing="14" />

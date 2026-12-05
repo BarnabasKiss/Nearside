@@ -10,6 +10,14 @@ struct PanelView: View {
     let openApps: () -> Void
     /// Opens a phone app (by package) in a window.
     let openApp: (String) -> Void
+    var openPhotos: () -> Void = {}
+    var openFiles: () -> Void = {}
+    /// Moves from the simple setup to Wireless debugging, and opens its setup.
+    var getMoreFeatures: () -> Void = {}
+    /// Pairs for the simple setup (moving down without a pairing for it yet).
+    var pairSimple: () -> Void = {}
+    /// A feature the simple setup doesn't have was clicked: what it is, for the explanation.
+    @State private var locked: String?
     /// Phone clips that were unseen when the panel opened; they keep their "New" tag while open.
     @State private var highlighted: Set<UUID> = []
     @State private var showingSettings = false
@@ -24,7 +32,8 @@ struct PanelView: View {
             header
             Divider()
             if showingSettings {
-                SettingsView(engine: engine, onDone: { showingSettings = false }, openSetup: openSetup)
+                SettingsView(engine: engine, onDone: { showingSettings = false }, openSetup: openSetup,
+                             getMoreFeatures: getMoreFeatures, pairSimple: pairSimple)
                     .transition(.move(edge: .trailing).combined(with: .opacity))
             } else {
                 Group {
@@ -45,7 +54,7 @@ struct PanelView: View {
                                 Divider()
                             }
                             if engine.recentPhotos, !engine.photos.items.isEmpty {
-                                PhotoStrip(engine: engine)
+                                PhotoStrip(engine: engine, seeAll: openPhotos)
                                 Divider()
                             }
                             // Only the features that are on (Settings → Features); tabs when both are.
@@ -110,23 +119,76 @@ struct PanelView: View {
                 let connected = engine.state == .connected
                 if connected {
                 HeaderButton(title: "Apps", symbol: "apps.iphone", enabled: connected && !showingSettings,
-                             help: "Open a phone app on your Mac", action: openApps)
+                             locked: !engine.isAvailable(.phoneApps),
+                             help: "Open a phone app on your Mac") {
+                    if engine.isAvailable(.phoneApps) { openApps() } else { locked = "Phone apps in windows" }
+                }
                 if engine.textMessages {
                     HeaderButton(title: "Messages", symbol: "message", enabled: !showingSettings,
                                  help: "Text messages", action: openMessages)
                 }
-                HeaderButton(title: "Send files", symbol: "paperplane", enabled: connected && !showingSettings,
+                HeaderButton(title: "Files", symbol: "folder", enabled: !showingSettings,
+                             locked: !engine.isAvailable(.files),
+                             help: "Your \(engine.phoneName)'s Download and Documents folders") {
+                    if engine.isAvailable(.files) { openFiles() } else { locked = "Browsing the phone's files" }
+                }
+                HeaderButton(title: "Send", symbol: "paperplane", enabled: connected && !showingSettings,
                              help: "Send files to your \(engine.phoneName) (or drop them here)", action: chooseFiles)
                 }
-                HeaderButton(title: "Settings", symbol: showingSettings ? "xmark" : "gearshape", selected: showingSettings,
+                // Only the icon while connected, so the phone's buttons fit beside it.
+                HeaderButton(title: connected ? "" : "Settings", symbol: showingSettings ? "xmark" : "gearshape", selected: showingSettings,
                              help: showingSettings ? "Close settings" : "Settings") { showingSettings.toggle() }
                     .keyboardShortcut(",", modifiers: .command)
+                    .frame(maxWidth: connected ? 34 : .infinity)
             }
         }
         .padding(.horizontal, 14)
         .padding(.top, 12)
         .padding(.bottom, 10)
+        .alert("\(locked ?? "This") needs Wireless debugging", isPresented: Binding(get: { locked != nil }, set: { if !$0 { locked = nil } })) {
+            Button("Not Now", role: .cancel) {}
+            Button("Get More Features…", action: getMoreFeatures)
+        } message: {
+            Text(LockedFeatures.explanation)
+        }
     }
+}
+
+/// A setting the simple setup doesn't have: says so, with the way to get it.
+struct LockedRow: View {
+    let action: () -> Void
+
+    var body: some View {
+        LabeledContent {
+            Button("Get More Features…", action: action).buttonStyle(SecondaryButtonStyle())
+        } label: {
+            Label("Needs Wireless debugging", systemImage: "lock.fill")
+            Text("Not in the simple setup. The full setup adds it in about two minutes; your phone stays paired.")
+        }
+    }
+}
+
+/// A feature the simple setup doesn't have, reached from outside the panel (Spotlight, a launcher
+/// link, the shortcut, a notification): what it needs, and the way to the full setup.
+@MainActor
+enum LockedPrompt {
+    /// Moves to Wireless debugging and opens its setup (set by the menu-bar controller).
+    static var getMoreFeatures: () -> Void = {}
+
+    static func show(_ feature: String) {
+        NSApp.activate()
+        let alert = NSAlert()
+        alert.messageText = "\(feature) needs Wireless debugging"
+        alert.informativeText = LockedFeatures.explanation
+        alert.addButton(withTitle: "Get More Features…")
+        alert.addButton(withTitle: "Not Now")
+        if alert.runModal() == .alertFirstButtonReturn { getMoreFeatures() }
+    }
+}
+
+/// What the simple setup leaves out, said the same way wherever it's offered.
+enum LockedFeatures {
+    static let explanation = "The simple setup connects to the Nearside app only. With Wireless debugging, Nearside also opens phone apps in windows here, plays calls through this Mac, shows the phone's files and uses its camera as a webcam. Setup takes about two minutes, and your phone stays paired."
 }
 
 /// A button in the panel's second header row.
@@ -135,6 +197,8 @@ private struct HeaderButton: View {
     let symbol: String
     var enabled = true
     var selected = false
+    /// Not in the simple setup: shown with a lock, and clicking it says why.
+    var locked = false
     let help: String
     let action: () -> Void
     @State private var hovering = false
@@ -142,8 +206,8 @@ private struct HeaderButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 4) {
-                Image(systemName: symbol).font(.system(size: 11, weight: .medium))
-                Text(title).font(.system(size: 11.5, weight: .medium)).lineLimit(1)
+                Image(systemName: locked ? "lock.fill" : symbol).font(.system(size: locked ? 9.5 : 11, weight: .medium))
+                if !title.isEmpty { Text(title).font(.system(size: 11.5, weight: .medium)).lineLimit(1) }
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 5)
@@ -154,9 +218,9 @@ private struct HeaderButton: View {
         .buttonStyle(.plain)
         .foregroundStyle(selected ? .primary : .secondary)
         .disabled(!enabled)
-        .opacity(enabled || selected ? 1 : 0.45)
+        .opacity(enabled || selected ? (locked ? 0.6 : 1) : 0.45)
         .onHover { hovering = $0 }
-        .help(help)
+        .help(locked ? "Needs Wireless debugging" : help)
     }
 }
 
@@ -431,7 +495,7 @@ private struct PanelNotifications: View {
                         ForEach(engine.phoneNotifications) { note in
                             NotificationCard(note: note, icon: icon(note.package), engine: engine) {
                                 // As a click on the notification does: on the phone, or here (Settings).
-                                let here = UserDefaults.standard.string(forKey: "PhoneApps.notificationClick") != "phone"
+                                let here = engine.isAvailable(.phoneApps) && UserDefaults.standard.string(forKey: "PhoneApps.notificationClick") != "phone"
                                 engine.openPhoneNotification(note, here: here)
                             }
                             .transition(.asymmetric(insertion: .opacity, removal: .move(edge: .trailing).combined(with: .opacity)))
@@ -492,7 +556,7 @@ private struct PhoneAway: View {
                 Spacer()
             } else {
                 let problem = engine.searchProblem ?? .notFound
-                let advice = problem.advice(phone: engine.phoneName, computer: "Mac")
+                let advice = problem.advice(phone: engine.phoneName, computer: "Mac", simple: engine.connectionMode == .direct)
                 Text(advice.title).font(.system(size: 14, weight: .semibold)).multilineTextAlignment(.center)
                 Text(advice.detail)
                     .font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)

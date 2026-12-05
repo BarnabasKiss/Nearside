@@ -8,6 +8,24 @@
     <language>en</language>
     <!-- releases: newest first -->
     <item>
+      <title>Nearside 0.8.0</title>
+      <pubDate>Fri, 04 Dec 2026 21:26:38 GMT</pubDate>
+      <sparkle:version>350</sparkle:version>
+      <sparkle:shortVersionString>0.8.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>10.0.22000</sparkle:minimumSystemVersion>
+      <description><![CDATA[<style>:root{color-scheme:light dark}body{font:13px 'Segoe UI',sans-serif;margin:12px 16px;background:Canvas;color:CanvasText}ul{padding-left:18px;margin:0}li{margin:5px 0;line-height:1.4}</style><ul>
+<li><b>All your photos:</b> See all in the panel's photo strip opens every photo on the phone in a window, newest first by month. Click one to open it, drag it out, or right-click to save it.</li>
+<li><b>Files on the phone:</b> Files in the panel opens the phone's Download and Documents folders. Open a file, drag it out, or right-click to save it. Drop files from this PC on the window to copy them into the folder it shows.</li>
+<li><b>Send files from this PC:</b> right-click files in File Explorer and choose Send to, then Your phone (Nearside).</li>
+<li><b>Picture and group messages:</b> pictures in text messages show in the conversation; click one to save it to Downloads. Group conversations show who sent each message.</li>
+<li>Photos dragged out of the panel land reliably, with Windows' own copy progress. Settings choose which kinds of files drag out of the Files window.</li>
+<li>The Apps window shows your apps at once instead of asking the phone each time Nearside starts.</li>
+<li>When two computers share a phone and both update its app at once, neither reports the update as failed.</li>
+</ul>]]></description>
+      <enclosure url="https://github.com/ramiejleh/Nearside/releases/download/v0.8.0/Nearside-0.8.0-arm64.exe" sparkle:os="windows-arm64" sparkle:installerArguments="/SILENT /SP- /NOCANCEL /RELAUNCH" type="application/octet-stream" sparkle:edSignature="ZAzUT/gklGXMLrRzgzN12QTuRSJZ6yyVYjHrEulRou8E9remAoNSjNCmdA/ZEtlIWUM7dhogL812GIqyf4TQAQ==" length="98169743"/>
+      <enclosure url="https://github.com/ramiejleh/Nearside/releases/download/v0.8.0/Nearside-0.8.0-x64.exe" sparkle:os="windows-x64" sparkle:installerArguments="/SILENT /SP- /NOCANCEL /RELAUNCH" type="application/octet-stream" sparkle:edSignature="NHmO+yU9X8lJb6ohQF/71KHgCjlBOrnbOqSHNRgyTN+V6P+dcMjqXW8fRTt0ETR84PPnV7zBxrhmxqo43j8zDg==" length="117390278"/>
+    </item>
+    <item>
       <title>Nearside 0.7.0</title>
       <pubDate>Fri, 04 Dec 2026 05:56:01 GMT</pubDate>
       <sparkle:version>322</sparkle:version>

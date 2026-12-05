@@ -10,6 +10,13 @@
         android:protectionLevel="dangerous" />
 
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- The setup without Wireless debugging only: computers paired with the phone connect to
+         the app on the local network (DirectServer). It connects to nothing itself, and nothing
+         listens unless that setup is in use. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Granted once over ADB by the Mac during setup; lets the app re-enable wireless debugging. -->
     <uses-permission
@@ -27,6 +34,11 @@
          READ_PHONE_STATE is granted by the Mac at setup; nothing asks on the phone. -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Calling a number from the computer in the setup without Wireless debugging (the helper
+         places calls otherwise); asked on the phone during that setup. -->
+    <uses-permission android:name="android.permission.CALL_PHONE" />
+    <!-- Updates from the computer in the simple setup (DirectServer); the user confirms each. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Recent photos in the Mac's panel; granted or revoked by the Mac's setting. -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
 
@@ -62,6 +74,29 @@
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density"
             android:resizeableActivity="true"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+
+        <!-- A computer's pairing link (from Nearside's website, scanned from the computer's
+             screen): asks before pairing, every time. -->
+        <activity
+            android:name=".direct.PairActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.DeviceDefault.Dialog.NoActionBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="nearside" android:host="pair" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".direct.DirectServer"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
+        <receiver
+            android:name=".direct.PhoneUpdate$StatusReceiver"
+            android:exported="false" />
 
         <!-- "Send to computer" in the share sheet. -->
         <activity

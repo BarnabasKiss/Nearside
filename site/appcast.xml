@@ -8,6 +8,21 @@
     <language>en</language>
     <!-- releases: newest first -->
     <item>
+      <title>Nearside 0.8.0</title>
+      <pubDate>Fri, 04 Dec 2026 21:18:36 +0000</pubDate>
+      <sparkle:version>350</sparkle:version>
+      <sparkle:shortVersionString>0.8.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[<ul>
+<li><b>All your photos:</b> See all in the panel's photo strip opens every photo on the phone in a window, newest first by month. Click one to open it, drag it out, or right-click to save it.</li>
+<li><b>Files on the phone:</b> Files in the panel opens the phone's Download and Documents folders. Open a file, drag it out, or right-click to save it. Drop files from the Mac on the window to copy them into the folder it shows.</li>
+<li><b>Send files from the Mac:</b> right-click files in Finder and choose Services, then Send to Phone with Nearside.</li>
+<li><b>Picture and group messages:</b> pictures in text messages show in the conversation; click one to save it to Downloads. Group conversations show who sent each message.</li>
+<li>When two computers share a phone and both update its app at once, neither reports the update as failed.</li>
+</ul>]]></description>
+      <enclosure url="https://github.com/ramiejleh/Nearside/releases/download/v0.8.0/Nearside-0.8.0.zip" type="application/octet-stream" sparkle:edSignature="FCyYSi2OVjJRmEKyFKqjONeqenK4lKfjqo3SNeWneeNB7yxG07ozhgEwf3zyGnxBOQvg7tkEUC0IJ47p015RCQ==" length="5306283"/>
+    </item>
+    <item>
       <title>Nearside 0.7.0</title>
       <pubDate>Fri, 04 Dec 2026 05:46:52 +0000</pubDate>
       <sparkle:version>322</sparkle:version>

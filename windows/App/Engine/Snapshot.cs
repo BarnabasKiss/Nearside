@@ -35,6 +35,16 @@ public sealed record Snapshot
     public List<string> MutedApps { get; init; } = [];
     public Dictionary<string, string> NotifyingApps { get; init; } = [];
     public string? QrPayload { get; init; }
+    /// The simple setup's pairing code (a link to show as a QR code), while it waits.
+    public string? DirectPairLink { get; init; }
+    /// "wirelessDebugging" (every feature) or "direct" (the simple setup).
+    public string ConnectionMode { get; init; } = "wirelessDebugging";
+    /// Features this connection can't do (FeatureID raw values): the simple setup's locked ones.
+    public List<string> Locked { get; init; } = [];
+    /// Paired for the simple setup already: switching to it needs no new code.
+    public bool HasDirectPairing { get; init; }
+    /// Every feature, and whether the simple setup has it: setup's lists.
+    public List<SetupFeatureItem> SetupFeatures { get; init; } = [];
     public bool? ClipboardToastHidden { get; init; }
     public PhoneStatus? PhoneStatus { get; init; }
     /// What's playing on the phone, while Now playing is on.
@@ -48,6 +58,10 @@ public sealed record Snapshot
     public CallsView Calls { get; init; } = new();
     /// Only while the panel is open (and recent photos are on).
     public PhotosView? Photos { get; init; }
+    /// Only while the Photos window is open: how far it got (the photos: Native.LibraryItems).
+    public LibraryView? Library { get; init; }
+    /// Only while the Files window is open.
+    public FilesView? Files { get; init; }
     /// Only while the Messages window is open.
     public MessagesView? Messages { get; init; }
 
@@ -70,6 +84,8 @@ public sealed record SetupStep(int Id, string Title, string Status, string? Mess
 public sealed record AwayView(string Problem, bool NeedsSetup, string Title, string Detail, bool Trying);
 
 public sealed record PhoneStatus(int Battery, bool Charging, bool Wifi, int? Signal, string? Network);
+
+public sealed record SetupFeatureItem(string Name, bool Simple);
 
 /// Position and duration in seconds (duration 0: unknown). The cover's bytes: Native.MediaArt, read
 /// again when ArtId changes.
@@ -113,6 +129,25 @@ public sealed record PhotosView
     public List<PhonePhoto> Items { get; init; } = [];
 }
 
+public sealed record FilesView
+{
+    public string Folder { get; init; } = "";
+    public bool Loading { get; init; }
+    public bool Failed { get; init; }
+    public List<FolderStep> Trail { get; init; } = [];
+    public List<PhoneFile> Entries { get; init; } = [];
+}
+
+public sealed record FolderStep(string Name, string Path);
+
+/// Opens: a click opens it in its app (a document, picture, song or video); else it's shown in its folder.
+public sealed record PhoneFile(string Name, string Path, bool Folder, long Size, long Modified, bool Opens)
+{
+    public DateTimeOffset When => DateTimeOffset.FromUnixTimeMilliseconds(Modified);
+}
+
+public sealed record LibraryView(bool Loading, bool More, bool Denied, int Count, int Thumbs);
+
 public sealed record PhonePhoto(long Id, string Name, long Date, bool IsScreenshot, int Width, int Height, bool Thumbnail);
 
 public sealed record CallsView
@@ -148,15 +183,22 @@ public sealed record MessagesView
     public string? Problem { get; init; }
     public string? SendError { get; init; }
     public long? Selected { get; init; }
+    /// The selected conversation's messages are still on their way from the phone.
+    public bool ConversationLoading { get; init; }
     public List<TextMessage> Conversation { get; init; } = [];
 }
 
-public sealed record MessageThread(long Id, string Address, string Title, string? Name, string Snippet, long Date, bool Outgoing, int Unread)
+/// Group: an MMS group conversation of People (you included); replies go from the phone.
+public sealed record MessageThread(long Id, string Address, string Title, string? Name, string Snippet, long Date, bool Outgoing, int Unread,
+    bool Group = false, int People = 2)
 {
     public DateTimeOffset When => DateTimeOffset.FromUnixTimeMilliseconds(Date);
 }
 
-public sealed record TextMessage(long Id, string Body, long Date, bool Outgoing, bool Failed, bool Pending, bool First, bool Last, bool Header)
+/// Images: an MMS's picture part ids as "40,41", Ready those whose preview is here (strings, so
+/// messages compare equal when unchanged). Sender: who sent it, in a group.
+public sealed record TextMessage(long Id, string Body, long Date, bool Outgoing, bool Failed, bool Pending, bool First, bool Last, bool Header,
+    string? Images = null, string? Ready = null, int Other = 0, string? Sender = null)
 {
     public DateTimeOffset When => DateTimeOffset.FromUnixTimeMilliseconds(Date);
 }

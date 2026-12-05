@@ -23,6 +23,10 @@ enum Commands {
         case "set": set(engine, c["key"] as? String ?? "", c["value"])
         case "qrStart": engine.startQRPairing()
         case "qrStop": engine.stopQRPairing()
+        case "directPairStart": engine.startDirectPairing()
+        case "directPairStop": if engine.directPairing != nil { engine.cancelDirectPairing() }
+        case "useWirelessDebugging": engine.useWirelessDebugging()
+        case "useSimpleSetup": engine.useSimpleSetup()
         case "resetSetup": engine.resetSetup()
         case "useHere": engine.useHere()
         case "retryNow": engine.retryNow()
@@ -33,7 +37,7 @@ enum Commands {
         case "reinstallPhoneApp": engine.reinstallPhoneApp()
         case "sendFiles":
             let paths = c["paths"] as? [String] ?? []
-            engine.sendFiles(paths.map { URL(fileURLWithPath: $0) })
+            engine.sendFiles(paths.map { URL(fileURLWithPath: $0) }, to: c["to"] as? String)
         case "dismissTransfer":
             if let id = (c["id"] as? String).flatMap(UUID.init(uuidString:)) { engine.dismissTransfer(id) }
         case "listApps": listApps(engine)
@@ -48,10 +52,28 @@ enum Commands {
             Bridge.panelOpen = open
             if open { engine.photos.panelOpened() } else { engine.photos.panelClosed() }
             if open { engine.retryNow() } // still looking for the phone: look now
-            Bridge.observe() // the snapshot gains (or loses) the photos
-            Bridge.emit("changed")
+            Bridge.changed("photos") // the snapshot gains (or loses) the photos
+        // The Photos window: all of the phone's photos, a page at a time.
+        case "libraryOpen": if c["open"] as? Bool ?? false { engine.library.open() } else { engine.library.close() }
+        case "libraryMore": engine.library.loadMore()
+        // The Files window: the phone's Download and Documents.
+        case "filesOpen": if c["open"] as? Bool ?? false { engine.files.open() } else { engine.files.close() }
+        case "filesGo": if let path = c["path"] as? String { engine.files.go(path) }
+        case "filesUp": engine.files.up()
+        case "filesRefresh": engine.files.refresh()
+        case "fileFetch":
+            if let path = c["path"] as? String, let file = engine.files.entries.first(where: { $0.path == path && !$0.isFolder }) {
+                let purpose = c["for"] as? String ?? "open"
+                Task { @MainActor in
+                    let url = await engine.fetchFile(file)
+                    var reply: [String: Any] = ["remote": path, "for": purpose, "opens": file.opensDirectly]
+                    if let url { reply["path"] = url.path }
+                    Bridge.emit("fileFetched", reply)
+                }
+            }
         case "photoFetch":
-            if let id = (c["id"] as? NSNumber)?.int64Value, let photo = engine.photos.items.first(where: { $0.id == id }) {
+            if let id = (c["id"] as? NSNumber)?.int64Value,
+               let photo = engine.photos.items.first(where: { $0.id == id }) ?? engine.library.items.first(where: { $0.id == id }) {
                 let purpose = c["for"] as? String ?? "open"
                 Task { @MainActor in
                     let url = await engine.fetchPhoto(photo)
@@ -97,6 +119,7 @@ enum Commands {
         case "messagesActive": engine.messages.isActive = c["active"] as? Bool ?? false
         case "messagesSelect": engine.messages.selected = (c["thread"] as? NSNumber)?.int64Value
         case "messagesRefresh": engine.messages.refresh()
+        case "messagesSavePicture": if let part = (c["part"] as? NSNumber)?.int64Value { engine.messages.savePicture(part) }
         case "messagesSend":
             if let text = c["text"] as? String, let address = c["address"] as? String { engine.messages.send(text, to: address) }
         // A notification shown by the app: what the user did with it.
@@ -123,7 +146,6 @@ enum Commands {
         }
     }
 
-    /// The phone's apps ("apps"), then their icons as they're cached ("appIcons": id → PNG file).
     /// A `nearside:` link or a Start-menu shortcut: the app with that package, only if it's one of
     /// the phone's apps (emits "openApp" with what the window needs; nothing otherwise).
     private static func openPackage(_ engine: SyncEngine, _ package: String) {
@@ -135,27 +157,46 @@ enum Commands {
         }
     }
 
+    /// The phone's apps ("apps"), then their icons as they're cached ("appIcons": id → PNG file).
+    /// The list kept from last time (the Mac's file, phone-apps.json) comes at once with its
+    /// cached icons, so the launcher never waits on the phone; the phone's own list follows.
     private static func listApps(_ engine: SyncEngine) {
+        let file = Paths.support.appendingPathComponent("phone-apps.json")
+        let saved = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode([PhoneApp].self, from: $0) } ?? []
+        if !saved.isEmpty {
+            emitApps(saved)
+            emitIcons(Dictionary(saved.compactMap { app in PhoneIconCache.cached(app).map { (app.id, $0) } }, uniquingKeysWith: { a, _ in a }), saved)
+        }
         Task { @MainActor in
             guard let apps = await engine.phoneApps() else {
-                Bridge.emit("apps", ["failed": true])
+                if saved.isEmpty { Bridge.emit("apps", ["failed": true]) }
                 return
             }
-            Bridge.emit("apps", ["apps": apps.map { app -> [String: Any] in
-                var o: [String: Any] = ["id": app.id, "package": app.package, "activity": app.activity, "label": app.label]
-                if let used = app.lastUsed { o["lastUsed"] = Int64(used.timeIntervalSince1970 * 1000) }
-                return o
-            }])
-            let byID = Dictionary(apps.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-            await engine.phoneAppIcons(for: apps) { batch in
-                var icons: [String: Any] = [:]
-                for id in batch.keys {
-                    guard let app = byID[id], let file = PhoneIconCache.file(app) else { continue }
-                    icons[id] = ["path": file.url.path, "adaptive": file.adaptive]
-                }
-                Bridge.emit("appIcons", ["icons": icons])
+            if apps != saved {
+                try? FileManager.default.createDirectory(at: Paths.support, withIntermediateDirectories: true)
+                if let data = try? JSONEncoder().encode(apps) { try? data.write(to: file, options: .atomic) }
+                emitApps(apps)
             }
+            await engine.phoneAppIcons(for: apps) { batch in emitIcons(batch, apps) }
         }
+    }
+
+    private static func emitApps(_ apps: [PhoneApp]) {
+        Bridge.emit("apps", ["apps": apps.map { app -> [String: Any] in
+            var o: [String: Any] = ["id": app.id, "package": app.package, "activity": app.activity, "label": app.label]
+            if let used = app.lastUsed { o["lastUsed"] = Int64(used.timeIntervalSince1970 * 1000) }
+            return o
+        }])
+    }
+
+    private static func emitIcons(_ batch: [String: PhoneAppIcon], _ apps: [PhoneApp]) {
+        let byID = Dictionary(apps.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var icons: [String: Any] = [:]
+        for id in batch.keys {
+            guard let app = byID[id], let file = PhoneIconCache.file(app) else { continue }
+            icons[id] = ["path": file.url.path, "adaptive": file.adaptive]
+        }
+        if !icons.isEmpty { Bridge.emit("appIcons", ["icons": icons]) }
     }
 
     /// A setting (the names in the snapshot's "settings").

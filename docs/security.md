@@ -129,7 +129,15 @@ phone.
   `file://`, never our own files). File names are sanitised on both sides.
 - Photos: the phone app holds `READ_MEDIA_IMAGES` only while "Show the phone's recent photos" or
   "New phone screenshots go to this computer" is on (the computer revokes it otherwise). It
-  lists photos only while the computer asks: the panel is open, or the screenshot hand-off is on.
+  lists photos only while the computer asks: the panel or the Photos window is open, or the
+  screenshot hand-off is on.
+- Files: the Files window lists only the phone's Download and Documents folders (and folders in
+  them), over adb, while it's open. Pulled files are quarantined or get the Mark of the Web like
+  any download; only documents, pictures, sound and video open directly, anything else (an APK,
+  a script, an archive) is only shown in its folder.
+  On Windows a file dragged out is a copy without the Mark of the Web, so by default only
+  pictures, sound, video and plain text drag out; Settings can allow documents or every file,
+  saying what each loses. Saving from the menu keeps the mark.
   The computer keeps
   thumbnails in memory only. Full files are pulled when the user takes one, into a cache emptied
   at launch, and only from plain paths under `/sdcard/`.

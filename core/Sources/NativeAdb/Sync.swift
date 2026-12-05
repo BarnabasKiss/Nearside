@@ -9,6 +9,7 @@ extension AdbConnection {
 
     private static let send = id("SEND"), recv = id("RECV"), data = id("DATA"), done = id("DONE")
     private static let okay = id("OKAY"), fail = id("FAIL"), quit = id("QUIT")
+    private static let listID = id("LIST"), dent = id("DENT")
     private static let chunk = 64 * 1024 // SYNC_DATA_MAX
 
     private static func header(_ id: UInt32, _ value: UInt32) -> Data {
@@ -75,6 +76,47 @@ extension AdbConnection {
         } catch {
             try? FileManager.default.removeItem(at: local)
             throw error
+        }
+    }
+
+    /// A folder's entry as the phone lists it. `size` is 32-bit in this message (a file of 4 GB
+    /// or more shows its size modulo that).
+    public struct Entry: Sendable, Equatable {
+        public let name: String
+        public let mode: UInt32
+        public let size: UInt32
+        public let modified: Date
+        public init(name: String, mode: UInt32, size: UInt32, modified: Date) {
+            self.name = name; self.mode = mode; self.size = size; self.modified = modified
+        }
+
+        public var isFolder: Bool { mode & 0o170000 == 0o040000 }
+        public var isFile: Bool { mode & 0o170000 == 0o100000 }
+    }
+
+    /// The entries of the folder at `remote` ("." and ".." left out). Names come as they are,
+    /// with no shell in between.
+    public func list(_ remote: String) throws -> [Entry] {
+        let stream = try open("sync:")
+        defer { stream.close() }
+        let path = Data(remote.utf8)
+        try stream.write(Self.header(Self.listID, UInt32(path.count)) + path)
+        var reader = SyncReader(stream: stream)
+        var entries: [Entry] = []
+        while true {
+            // id, mode, size, time, name length; DONE comes as an entry of zeros.
+            let h = try reader.bytes(20)
+            let word = { (i: Int) in h.withUnsafeBytes { UInt32(littleEndian: $0.loadUnaligned(fromByteOffset: i * 4, as: UInt32.self)) } }
+            switch word(0) {
+            case Self.dent:
+                let name = String(decoding: try reader.bytes(Int(word(4))), as: UTF8.self)
+                guard name != ".", name != ".." else { continue }
+                entries.append(Entry(name: name, mode: word(1), size: word(2), modified: Date(timeIntervalSince1970: TimeInterval(word(3)))))
+            case Self.done:
+                try? stream.write(Self.header(Self.quit, 0))
+                return entries
+            default: throw AdbError.protocolError("unexpected list reply")
+            }
         }
     }
 

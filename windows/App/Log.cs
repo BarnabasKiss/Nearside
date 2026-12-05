@@ -18,7 +18,7 @@ internal static class Log
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
                 var info = new FileInfo(FilePath);
-                if (info.Exists && info.Length > 1_000_000) File.Move(FilePath, FilePath + ".old", overwrite: true);
+                if (info.Exists && info.Length > 5_000_000) File.Move(FilePath, FilePath + ".old", overwrite: true);
                 File.AppendAllText(FilePath, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} {level} {message}{Environment.NewLine}");
             }
         }

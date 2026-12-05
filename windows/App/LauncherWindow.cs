@@ -34,7 +34,10 @@ public sealed class LauncherWindow : Window
 
     private readonly TextBox search = new() { PlaceholderText = "Search your phone's apps", FontSize = 15 };
     private readonly GridView grid = new() { SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true, Padding = new Thickness(8, 4, 8, 12) };
-    private readonly TextBlock status = new() { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 40, 0, 0), Foreground = SoftText };
+    private readonly TextBlock status = new() { HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, FontSize = 14, Foreground = SoftText };
+    /// Only the very first time (nothing kept from before): a spinner over the message, centred.
+    private readonly ProgressRing loading = new() { IsActive = true, Width = 28, Height = 28 };
+    private readonly StackPanel statusPanel = new() { Spacing = 14, MaxWidth = 360, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 0, 40) };
     /// Secondary text on the graphite background (the app's light-theme brushes would be dark here).
     private static readonly Microsoft.UI.Xaml.Media.SolidColorBrush SoftText = new(Windows.UI.Color.FromArgb(0xFF, 0x9E, 0x9E, 0xA6));
     private List<AppEntry> shown = [];
@@ -94,9 +97,11 @@ public sealed class LauncherWindow : Window
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         root.Children.Add(search);
         Grid.SetRow(grid, 1);
-        Grid.SetRow(status, 1);
+        statusPanel.Children.Add(loading);
+        statusPanel.Children.Add(status);
+        Grid.SetRow(statusPanel, 1);
         root.Children.Add(grid);
-        root.Children.Add(status);
+        root.Children.Add(statusPanel);
         root.KeyDown += (_, e) =>
         {
             if (e.Key == Windows.System.VirtualKey.Escape) Close();
@@ -110,7 +115,7 @@ public sealed class LauncherWindow : Window
         Closed += (_, _) => EngineHost.Event -= OnEvent;
 
         Filter();
-        if (!listed) status.Text = "Asking your phone for its apps…";
+        if (!listed) ShowStatus($"Getting the apps on your {EngineHost.Current.PhoneName}…", spinning: true);
         EngineHost.Command("listApps"); // fresh each time (apps come and go); the shown list stays meanwhile
     }
 
@@ -132,7 +137,7 @@ public sealed class LauncherWindow : Window
         {
             if (e.TryGetProperty("failed", out _))
             {
-                if (!listed) status.Text = "Your phone didn't answer. Try again in a moment.";
+                if (!listed) ShowStatus($"Your {EngineHost.Current.PhoneName} didn't answer. Open this again in a moment.", spinning: false);
                 return;
             }
             var fresh = new List<AppEntry>();
@@ -183,11 +188,18 @@ public sealed class LauncherWindow : Window
         // Only when something changed: rebuilding every tile is what made it flicker.
         var key = query + "\n" + string.Join("\n", sections.Select(s => s.Title + ":" + string.Join(",", s.Select(a => a.Id))));
         shown = sections.SelectMany(s => s).ToList();
-        if (listed) status.Text = shown.Count == 0 ? $"No app called “{query}”" : "";
+        if (listed) ShowStatus(shown.Count == 0 ? $"No app called “{query}”" : "", spinning: false);
         if (key == shownKey) return;
         shownKey = key;
         grid.ItemsSource = new Microsoft.UI.Xaml.Data.CollectionViewSource { IsSourceGrouped = true, Source = sections }.View;
         DispatcherQueue.TryEnqueue(FitColumns);
+    }
+
+    private void ShowStatus(string text, bool spinning)
+    {
+        status.Text = text;
+        loading.Visibility = spinning ? Visibility.Visible : Visibility.Collapsed;
+        statusPanel.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void FitColumns()
@@ -212,17 +224,23 @@ public sealed class LauncherWindow : Window
         {
             if (border.Tag as string == icon.Path) return; // already showing it
             border.Tag = icon.Path;
-            border.Child = null;
+            border.Child = null; // the letter it showed meanwhile
             // Adaptive icons are full-bleed: shown in the tile's rounded shape. Others as drawn.
             border.CornerRadius = new CornerRadius(icon.Adaptive ? 12 : 0);
             border.Background = new ImageBrush { ImageSource = Image(icon.Path), Stretch = Stretch.UniformToFill };
         }
         else
         {
+            // Its first letter until the icon comes, not an empty square.
             border.Tag = null;
-            border.Child = null;
             border.CornerRadius = new CornerRadius(12);
             border.Background = (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"];
+            border.Child = new TextBlock
+            {
+                Text = app.Label.Length > 0 ? app.Label[..1].ToUpperInvariant() : "?", FontSize = 20,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = SoftText,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            };
         }
     }
 

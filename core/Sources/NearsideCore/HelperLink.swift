@@ -90,13 +90,14 @@ final class HelperLink {
 
     /// Sends app messages; dropped until the helper is verified.
     func send(_ message: [String: Any]) {
-        guard verified else { return }
+        guard verified else { return MessageTrace.dropped(message, "the helper isn't verified yet") }
         sendRaw(message)
     }
 
     private func sendRaw(_ message: [String: Any]) {
-        guard isConnected, let stream,
-              var data = try? JSONSerialization.data(withJSONObject: message) else { return }
+        guard isConnected, let stream else { return MessageTrace.dropped(message, "the helper link isn't open") }
+        guard var data = try? JSONSerialization.data(withJSONObject: message) else { return MessageTrace.dropped(message, "not JSON") }
+        MessageTrace.sent("helper", message, bytes: data.count)
         data.append(0x0A)
         let line = data
         writer.async {
@@ -159,6 +160,7 @@ final class HelperLink {
             buffer.removeSubrange(buffer.startIndex...newline)
             scanned = 0
             guard let object = try? JSONSerialization.jsonObject(with: line) as? [String: Any] else { continue }
+            MessageTrace.received("helper", object, bytes: line.count)
             if verified { onMessage?(object) } else { handshake(object) }
         }
         scanned = buffer.count

@@ -21,6 +21,15 @@ final class SetupWindowController: NSObject, NSWindowDelegate {
         window.makeKeyAndOrderFront(nil)
     }
 
+    /// Opens at `page` (moving between the setups), starting that page afresh.
+    func show(from page: SetupWizard.Page) {
+        let window = window ?? makeWindow()
+        self.window = window
+        window.contentView = NSHostingView(rootView: SetupWizard(engine: engine, close: { [weak window] in window?.close() }, startPage: page).tint(Theme.accent))
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+    }
+
     private func makeWindow() -> NSWindow {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 620, height: 560),
                               styleMask: [.titled, .closable, .fullSizeContentView],
@@ -39,7 +48,7 @@ struct SetupWizard: View {
     let close: () -> Void
 
     enum Page: Int, CaseIterable {
-        case welcome, permissions, phone, pair, choices, done
+        case welcome, permissions, path, phone, pair, simplePair, choices, done
     }
 
     @State private var page: Page
@@ -48,8 +57,11 @@ struct SetupWizard: View {
         self.engine = engine
         self.close = close
         _page = State(initialValue: startPage)
+        _simple = State(initialValue: startPage == .simplePair)
     }
     @State private var permissions = Permissions()
+    /// The simple setup (no Wireless debugging) was chosen.
+    @State private var simple = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -74,7 +86,8 @@ struct SetupWizard: View {
         .onDisappear { permissions.stopWatching() }
         // Pairing ends with the phone connecting: move on by itself.
         .onChange(of: engine.state) { _, state in
-            if page == .pair && state == .connected { page = .choices }
+            // (The simple pairing only once this Mac uses it: switching from Wireless debugging, it's connected already.)
+            if (page == .pair || page == .simplePair && engine.connectionMode == .direct) && state == .connected { page = .choices }
         }
     }
 
@@ -108,8 +121,9 @@ struct SetupWizard: View {
         switch page {
         case .welcome: "link"
         case .permissions: "hand.raised"
+        case .path: "point.topleft.down.to.point.bottomright.curvepath"
         case .phone: "iphone.gen3.radiowaves.left.and.right"
-        case .pair: "qrcode"
+        case .pair, .simplePair: "qrcode"
         case .choices: "slider.horizontal.3"
         case .done: "checkmark"
         }
@@ -119,8 +133,9 @@ struct SetupWizard: View {
         switch page {
         case .welcome: "Welcome to Nearside"
         case .permissions: "Allow Nearside on this Mac"
+        case .path: "How should Nearside connect?"
         case .phone: "Prepare your phone"
-        case .pair: "Pair with your phone"
+        case .pair, .simplePair: "Pair with your phone"
         case .choices: "Choose what to sync"
         case .done: "You're all set"
         }
@@ -130,8 +145,10 @@ struct SetupWizard: View {
         switch page {
         case .welcome: "Your Android phone and this Mac, working together. A one-time setup of about two minutes."
         case .permissions: "macOS asks before an app uses these. Allow each one; you can change them later in Settings."
+        case .path: "Both keep everything between your phone and this Mac. The full setup can do more."
         case .phone: "Nearside connects through Android's Wireless debugging, which lives in Developer options."
         case .pair: "This links your phone and this Mac, once. It stays paired after reboots and Wi-Fi changes."
+        case .simplePair: "Scan the code with your phone. It stays paired after reboots and Wi-Fi changes."
         case .choices: "You can change all of these later in Settings (the gear in the menu-bar panel)."
         case .done: "Nearside lives in your menu bar and works in the background."
         }
@@ -143,8 +160,10 @@ struct SetupWizard: View {
         switch page {
         case .welcome: welcome
         case .permissions: permissionsPage
+        case .path: SetupPathChoice(simple: $simple)
         case .phone: phone
         case .pair: PairingView(engine: engine)
+        case .simplePair: SimplePairingView(engine: engine)
         case .choices: choices
         case .done: done
         }
@@ -202,8 +221,15 @@ struct SetupWizard: View {
                    text: "Start Nearside when you log in, so syncing is always on.",
                    isOn: Binding(get: { SMAppService.mainApp.status == .enabled },
                                  set: { on in _ = try? on ? SMAppService.mainApp.register() : SMAppService.mainApp.unregister() }))
-            ClipboardToastChoice(engine: engine)
+            ClipboardToastChoice(engine: engine, getMoreFeatures: getMoreFeatures)
         }
+    }
+
+    /// From a locked choice: on to the Wireless debugging steps, the phone staying paired.
+    private func getMoreFeatures() {
+        engine.useWirelessDebugging()
+        simple = false
+        page = .phone
     }
 
     private var done: some View {
@@ -243,7 +269,7 @@ struct SetupWizard: View {
 
     @ViewBuilder private var primary: some View {
         switch page {
-        case .pair:
+        case .pair, .simplePair:
             // Advances by itself once the phone is connected.
             Button("Waiting for your phone…") {}
                 .disabled(true)
@@ -262,7 +288,10 @@ struct SetupWizard: View {
         }
     }
 
-    private var visiblePages: [Page] { Page.allCases }
+    /// The chosen path's pages.
+    private var visiblePages: [Page] {
+        Page.allCases.filter { simple ? $0 != .phone && $0 != .pair : $0 != .simplePair }
+    }
 
     private var next: Page {
         let pages = visiblePages
@@ -284,14 +313,16 @@ struct SetupWizard: View {
 /// The explicit, informed choice about Android's clipboard toast (it's phone-wide).
 private struct ClipboardToastChoice: View {
     let engine: SyncEngine
+    let getMoreFeatures: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Choice(title: "Hide \u{201C}pasted from your clipboard\u{201D} messages",
+                   locked: !engine.hasShell, unlock: getMoreFeatures,
                    text: "Android shows \u{201C}Shell pasted from your clipboard\u{201D} each time Nearside picks up something you copied. This is Android's own switch (Settings → Privacy → Show clipboard access) and it applies to every app: with it off, you also won't see when other apps read your clipboard.",
                    isOn: Binding(get: { engine.clipboardToastHidden ?? false },
                                  set: { engine.setClipboardToastHidden($0) }))
-                .disabled(engine.clipboardToastHidden == nil)
+                .disabled(engine.hasShell && engine.clipboardToastHidden == nil)
         }
     }
 }
@@ -319,18 +350,33 @@ private struct Feature: View {
 
 private struct Choice: View {
     let title: String
+    /// Not in the simple setup: shown with a lock and the way to the full setup.
+    var locked = false
+    var unlock: () -> Void = {}
     let text: String
     @Binding var isOn: Bool
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.system(size: 13.5, weight: .semibold))
+                Label {
+                    Text(title)
+                } icon: {
+                    if locked { Image(systemName: "lock.fill").foregroundStyle(.secondary) }
+                }
+                .font(.system(size: 13.5, weight: .semibold))
                 Text(text).font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                if locked {
+                    HStack(spacing: 10) {
+                        Text("Needs Wireless debugging.").font(.callout.weight(.medium))
+                        Button("Get More Features…", action: unlock).buttonStyle(SecondaryButtonStyle())
+                    }
+                    .padding(.top, 4)
+                }
             }
             Spacer(minLength: 8)
-            Toggle("", isOn: $isOn).toggleStyle(.switch).labelsHidden().tint(.green)
+            Toggle("", isOn: $isOn).toggleStyle(.switch).labelsHidden().tint(.green).disabled(locked)
         }
         .padding(14)
         .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 12, style: .continuous))

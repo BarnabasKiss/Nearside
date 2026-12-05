@@ -51,8 +51,24 @@ struct HistoryView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
 
+            // The simple setup can't pick up what's copied on the phone: say so, and how to get it.
+            // One line; "Learn more" has the whole story and the way to the full setup.
+            if !engine.hasShell {
+                HStack(spacing: 6) {
+                    Image(systemName: "lock.fill").font(.system(size: 10))
+                    Text("Phone copies need Wireless debugging").lineLimit(1)
+                    Spacer(minLength: 4)
+                    Button("Learn more") { LockedPrompt.show("Picking up what you copy on the phone") }
+                        .buttonStyle(.link)
+                }
+                .font(.system(size: 11.5))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 14)
+                .padding(.bottom, 6)
+            }
+
             if items.isEmpty {
-                EmptyHistory(isFiltering: !query.isEmpty || filter != .all, phoneName: engine.phoneName)
+                EmptyHistory(isFiltering: !query.isEmpty || filter != .all, phoneName: engine.phoneName, simple: !engine.hasShell)
             } else {
                 // Re-render every 30 s so relative times ("2m") stay fresh.
                 TimelineView(.periodic(from: .now, by: 30)) { context in
@@ -275,6 +291,7 @@ struct SourceBadge: View {
 struct EmptyHistory: View {
     let isFiltering: Bool
     let phoneName: String
+    var simple = false
 
     var body: some View {
         VStack(spacing: 10) {
@@ -285,6 +302,7 @@ struct EmptyHistory: View {
             Text(isFiltering ? "No matches" : "Nothing copied yet")
                 .font(.headline)
             Text(isFiltering ? "Try a different search or filter."
+                             : simple ? "Copy something on this Mac and it appears here, and on your \(phoneName)'s clipboard."
                              : "Copy something on your \(phoneName) or this Mac and it appears here, on both clipboards.")
                 .font(.callout)
                 .foregroundStyle(.secondary)

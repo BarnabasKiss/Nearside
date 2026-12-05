@@ -76,7 +76,7 @@ struct MessagesView: View {
         if !available || !store.loaded {
             Color.clear
         } else if store.threads.isEmpty {
-            ContentUnavailableView("No texts", systemImage: "message", description: Text("SMS conversations show up here."))
+            ContentUnavailableView("No texts", systemImage: "message", description: Text("Text conversations show up here."))
         } else {
             List(selection: Binding(get: { store.selected }, set: { store.selected = $0 })) {
                 ForEach(store.threads) { thread in
@@ -107,7 +107,7 @@ struct MessagesView: View {
             ConversationView(store: store, thread: thread, call: { engine.calls.place($0) })
         } else {
             ContentUnavailableView("Pick a conversation", systemImage: "bubble.left.and.bubble.right",
-                                   description: Text("Plain SMS only: RCS chats stay in Google Messages (reply to those from their notifications)."))
+                                   description: Text("Texts and picture messages. RCS chats stay in Google Messages (reply to those from their notifications)."))
         }
     }
 }
@@ -117,7 +117,7 @@ private struct ThreadRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Avatar(title: thread.title, isNumber: thread.name == nil)
+            Avatar(title: thread.title, isNumber: thread.name == nil, isGroup: thread.isGroup)
             VStack(alignment: .leading, spacing: 2) {
                 HStack {
                     Text(thread.title)
@@ -162,12 +162,15 @@ private struct ThreadRow: View {
 private struct Avatar: View {
     let title: String
     let isNumber: Bool
+    var isGroup = false
 
     var body: some View {
         let initials = title.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined()
         ZStack {
             Circle().fill(color.gradient)
-            if isNumber || initials.isEmpty {
+            if isGroup {
+                Image(systemName: "person.2.fill").font(.system(size: 13)).foregroundStyle(.white)
+            } else if isNumber || initials.isEmpty {
                 Image(systemName: "person.fill").font(.system(size: 14)).foregroundStyle(.white)
             } else {
                 Text(initials.uppercased()).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
@@ -208,15 +211,24 @@ private struct ConversationView: View {
                     .padding(.top, 6)
             }
             Divider()
-            ComposeBar(draft: $draft, placeholder: "Text message") {
-                store.send(draft, to: thread.address)
-                draft = ""
+            if thread.isGroup {
+                // Sending MMS from the computer isn't supported: groups are answered on the phone.
+                Label("Reply to group conversations on your phone.", systemImage: "iphone")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+                    .padding(14)
+            } else {
+                ComposeBar(draft: $draft, placeholder: "Text message") {
+                    store.send(draft, to: thread.address)
+                    draft = ""
+                }
             }
         }
         .navigationTitle(thread.title)
-        .navigationSubtitle(thread.name == nil ? "" : thread.address)
+        .navigationSubtitle(thread.isGroup ? "\(thread.members.count + 1) people" : thread.name == nil ? "" : thread.address)
         .toolbar {
-            if PhoneCalls.dialable(thread.address) != nil {
+            if !thread.isGroup, PhoneCalls.dialable(thread.address) != nil {
                 ToolbarItem {
                     Button { call(thread.address) } label: { Label("Call", systemImage: "phone") }
                         .help("Call \(thread.title) from your phone")
@@ -240,7 +252,7 @@ private struct ConversationView: View {
                                 .padding(.top, index == 0 ? 4 : 16)
                                 .padding(.bottom, 6)
                         }
-                        Bubble(message: message, position: layout[index])
+                        Bubble(message: message, position: layout[index], store: store, inGroup: thread.isGroup)
                             // Tight within a run, roomier between runs.
                             .padding(.top, layout[index].first && !layout[index].header ? 10 : 2)
                             .id(message.id)
@@ -278,21 +290,44 @@ extension ConversationView {
 private struct Bubble: View {
     let message: MessagesStore.Message
     let position: MessagesStore.Layout
+    let store: MessagesStore
+    var inGroup = false
 
     var body: some View {
         HStack {
             if message.outgoing { Spacer(minLength: 60) }
             VStack(alignment: message.outgoing ? .trailing : .leading, spacing: 3) {
-                Text(message.body)
-                    .font(.system(size: 13))
-                    .textSelection(.enabled)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .foregroundStyle(message.outgoing ? Theme.onAccent : .primary)
-                    .background(message.outgoing ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(.quaternary),
-                                in: shape)
-                    .opacity(message.pending ? 0.6 : 1)
-                    .help(message.date.formatted(date: .abbreviated, time: .shortened))
+                // Who's talking, once per run, in a group.
+                if inGroup, !message.outgoing, position.first, let sender = message.sender {
+                    Text(sender)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 12)
+                }
+                ForEach(message.images, id: \.self) { part in
+                    Picture(part: part, store: store)
+                }
+                if message.otherAttachments > 0 {
+                    Label(message.otherAttachments == 1 ? "An attachment: open it on your phone"
+                          : "\(message.otherAttachments) attachments: open them on your phone", systemImage: "paperclip")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .background(.quaternary, in: shape)
+                }
+                if !message.body.isEmpty || (message.images.isEmpty && message.otherAttachments == 0) {
+                    Text(message.body)
+                        .font(.system(size: 13))
+                        .textSelection(.enabled)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .foregroundStyle(message.outgoing ? Theme.onAccent : .primary)
+                        .background(message.outgoing ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(.quaternary),
+                                    in: shape)
+                        .opacity(message.pending ? 0.6 : 1)
+                        .help(message.date.formatted(date: .abbreviated, time: .shortened))
+                }
                 // Status/time once per run, under its last bubble (always for problems).
                 if position.last || message.failed || message.pending {
                     HStack(spacing: 4) {
@@ -322,6 +357,39 @@ private struct Bubble: View {
                                      bottomTrailingRadius: bottom, topTrailingRadius: top, style: .continuous)
             : UnevenRoundedRectangle(topLeadingRadius: top, bottomLeadingRadius: bottom,
                                      bottomTrailingRadius: big, topTrailingRadius: big, style: .continuous)
+    }
+}
+
+/// A picture in a message: its preview, loaded when it first shows; click to save the full
+/// picture to Downloads. Always the same square, cropped to fill, placeholder included: a
+/// picture's size isn't known before it arrives, and one that grew pushed the conversation about.
+private struct Picture: View {
+    let part: Int64
+    let store: MessagesStore
+    @State private var saved = false
+    private static let side: CGFloat = 220
+
+    var body: some View {
+        Button {
+            store.savePicture(part)
+            saved = true
+        } label: {
+            Group {
+                if let data = store.image(part), let image = NSImage(data: data) {
+                    Image(nsImage: image)
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    Rectangle()
+                        .fill(.quaternary)
+                        .overlay { ProgressView().controlSize(.small) }
+                }
+            }
+            .frame(width: Self.side, height: Self.side)
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .help(saved ? "Sent to your Downloads" : "Click to save to Downloads")
     }
 }
 

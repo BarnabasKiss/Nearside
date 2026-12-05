@@ -60,8 +60,17 @@ without opening anything on the phone.
 
 The panel shows your phone's newest photos and screenshots while it's open. Drag one into any
 app or folder to get the full file, click to open it, or right-click to save it to the Desktop
-or Downloads. You can also have each new phone screenshot land in Downloads, and each computer
-screenshot go to the phone's gallery.
+or Downloads. "See all" opens every photo on the phone in a window, newest first by month,
+where they work the same way. You can also have each new phone screenshot land in Downloads,
+and each computer screenshot go to the phone's gallery.
+
+## Files on the phone
+
+Files in the panel opens the phone's Download and Documents folders in a window, folders first,
+then files newest first. Double-click to open a file (documents, pictures, music and video open
+in their app; anything else is shown in its folder), drag it out, or right-click to save it to
+the Desktop or Downloads. Drop files from the computer on the window to copy them into the
+folder it shows.
 
 ## Calls
 
@@ -117,14 +126,20 @@ panel's Notifications tab lists what's on the phone now.
 
 ## Text messages
 
-Read and send SMS in a Messages window on the Mac: conversations, threads and new messages.
-Return sends, Shift-Return starts a new line. RCS chats stay in Google Messages.
+Read and send SMS in a Messages window on the computer: conversations, threads and new messages.
+Return sends, Shift-Return starts a new line.
+
+Picture messages and group conversations (MMS) show there too: pictures in the bubbles (click
+one to save it to Downloads) and, in a group, who sent each message. Reply to a group from the
+phone. RCS chats stay in Google Messages, where most group chats and photos are today.
 
 ## Files
 
 - **To the phone:** drag files onto the menu-bar icon, or onto the drop shelf that slides out
   while you drag toward the top of the screen. On Windows, drop them on the panel. A transfers
   list shows progress.
+- **From Finder or Explorer:** right-click files and choose **Services → Send to Phone with
+  Nearside**, or on Windows **Send to → Your phone (Nearside)**.
 - **To the computer:** use **Send to computer** in Android's share sheet. Files land in your
   Downloads. Share a link (from Chrome, say) and the computer shows it in a notification: click **Open** to
   open it in the browser. Share some text and it's on the computer's clipboard, ready to paste.
