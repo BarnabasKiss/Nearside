@@ -35,7 +35,11 @@ internal static partial class Updates
         started = true;
         // A minute after starting, then daily.
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
-        timer.Tick += (_, _) => { timer.Interval = TimeSpan.FromHours(24); _ = CheckAsync(manual: false); };
+        timer.Tick += (_, _) =>
+        {
+            timer.Interval = TimeSpan.FromHours(24);
+            if (AppSettings.AutomaticUpdates) _ = CheckAsync(manual: false); // Settings → General
+        };
         timer.Start();
         checkTimer = timer;
     }

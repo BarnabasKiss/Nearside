@@ -14,11 +14,15 @@ namespace Nearside;
 /// in), the main choices, and where to find things afterwards.
 public sealed partial class SetupWindow : Window
 {
-    private enum Page { Welcome, Phone, Pair, Choices, Done }
+    private enum Page { Welcome, Path, Phone, Pair, SimplePair, Choices, Done }
 
     private Page page = Page.Welcome;
     private bool useCode;
     private string? shownQr;
+    /// The simple setup (no Wireless debugging) was chosen.
+    private bool simple;
+    private string? shownSimpleQr;
+    private Border? fullOption, simpleOption;
 
     public SetupWindow()
     {
@@ -34,7 +38,7 @@ public sealed partial class SetupWindow : Window
             Blocks.Feature("", "Text messages", "Read and send SMS from a Messages window."));
         PhoneSteps.Children.Add(Blocks.Instruction(1, "On your phone, open **Settings, About phone** and tap **Build number** 7 times. This turns on Developer options. (Skip this if you already have them.)"));
         PhoneSteps.Children.Add(Blocks.Instruction(2, "Open **Settings, System, Developer options** and turn on **Wireless debugging**."));
-        PhoneSteps.Children.Add(Blocks.Instruction(3, "When asked, **allow** wireless debugging on this Wi-Fi network."));
+        PhoneSteps.Children.Add(Blocks.Instruction(3, "When asked, **allow** Wireless debugging on this Wi-Fi network."));
         Blocks.Fill(DonePage,
             // Linux: the system tray, where Windows has the taskbar's corner.
             Blocks.Feature("", "Click the Nearside icon in the system tray",
@@ -42,12 +46,28 @@ public sealed partial class SetupWindow : Window
             Blocks.Feature("", "Drop files on the panel", "to send them to your phone."),
             Blocks.Feature("", "On your phone, use Share, Send to computer", "to put photos and files in this PC's Downloads."));
 
+        BuildPathPage();
+        SimpleSteps.Children.Add(Blocks.Instruction(1, "Open your phone's **Camera** and point it at this code. Tap the link that appears."));
+        SimpleSteps.Children.Add(Blocks.Instruction(2, "If you don't have the Nearside app yet, the page has it: download and install it, then come back to the page. If Android blocks the install, the page says what to do."));
+        SimpleSteps.Children.Add(Blocks.Instruction(3, "Tap **Open Nearside**, then **Pair**."));
+        SimpleSteps.Children.Add(new TextBlock { Text = "Keep your phone on the same Wi-Fi as this PC.", FontSize = 12, Foreground = Blocks.Secondary });
+
         MirrorChoice.Toggled += on => EngineHost.Command("set", new { key = "mirrorNotifications", value = on });
         TextsChoice.Toggled += on => EngineHost.Command("set", new { key = "textMessages", value = on });
         LoginChoice.Toggled += on => Startup.IsOn = on;
         ToastChoice.Toggled += on => EngineHost.Command("setClipboardToastHidden", new { hidden = on });
+        ToastChoice.UnlockRequested += () =>
+        {
+            // On to the Wireless debugging steps; the phone stays paired.
+            EngineHost.Command("useWirelessDebugging");
+            ShowFrom("phone");
+        };
 
-        Closing += (_, _) => EngineHost.Command("qrStop");
+        Closing += (_, _) =>
+        {
+            EngineHost.Command("qrStop");
+            EngineHost.Command("directPairStop");
+        };
         EngineHost.Changed += OnChanged;
         Closed += (_, _) => EngineHost.Changed -= OnChanged;
         Show(Page.Welcome);
@@ -55,8 +75,8 @@ public sealed partial class SetupWindow : Window
 
     public void ShowCentered()
     {
-        Width = 620;
-        Height = 600;
+        Width = 640;
+        Height = 680;
         if (!IsVisible) WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Show();
         Activate();
@@ -68,10 +88,19 @@ public sealed partial class SetupWindow : Window
         if (Enum.TryParse<Page>(name, ignoreCase: true, out var p)) Show(p);
     }
 
+    /// Opens at a page when moving between the setups: "phone" (Get more features) or "simplePair".
+    public void ShowFrom(string name)
+    {
+        if (!Enum.TryParse<Page>(name, ignoreCase: true, out var p)) return;
+        simple = p == Page.SimplePair;
+        Show(p);
+    }
+
     private void OnChanged(Snapshot s)
     {
         // Pairing ends with the phone connecting: move on by itself.
-        if (page == Page.Pair && s.Connected && !s.IsPairing) Show(Page.Choices);
+        // (The simple pairing only once this PC uses it: switching from Wireless debugging, it's connected already.)
+        if ((page == Page.Pair || page == Page.SimplePair && s.ConnectionMode == "direct") && s.Connected && !s.IsPairing) Show(Page.Choices);
         else Render(s);
     }
 
@@ -79,8 +108,12 @@ public sealed partial class SetupWindow : Window
     {
         if (page == Page.Pair && next != Page.Pair) EngineHost.Command("qrStop");
         if (next == Page.Pair && page != Page.Pair) EngineHost.Command("qrStart"); // listen for a scan only here
+        if (page == Page.SimplePair && next != Page.SimplePair) EngineHost.Command("directPairStop");
+        if (next == Page.SimplePair && page != Page.SimplePair) EngineHost.Command("directPairStart");
         page = next;
         WelcomePage.IsVisible = page == Page.Welcome;
+        PathPage.IsVisible = page == Page.Path;
+        SimplePairPage.IsVisible = page == Page.SimplePair;
         PhonePage.IsVisible = page == Page.Phone;
         PairPage.IsVisible = page == Page.Pair;
         ChoicesPage.IsVisible = page == Page.Choices;
@@ -90,6 +123,8 @@ public sealed partial class SetupWindow : Window
         (PageTitle.Text, PageSubtitle.Text) = page switch
         {
             Page.Welcome => ("Welcome to Nearside", "Your Android phone and this PC, working together. A one-time setup of about two minutes."),
+            Page.Path => ("How should Nearside connect?", "Both bring your notifications, texts, calls, contacts, photos and files, and keep everything between your phone and this PC."),
+            Page.SimplePair => ("Pair with your phone", "Scan the code with your phone. It stays paired after reboots and Wi-Fi changes."),
             Page.Phone => ("Prepare your phone", "Nearside connects through Android's Wireless debugging, which lives in Developer options."),
             Page.Pair => ("Pair with your phone", "This links your phone and this PC, once. It stays paired after reboots and Wi-Fi changes."),
             Page.Choices => ("Choose what to sync", "You can change all of these later in the panel's settings."),
@@ -100,14 +135,15 @@ public sealed partial class SetupWindow : Window
         PageIcon.Glyph = page switch
         {
             Page.Phone => "",
-            Page.Pair => "",
+            Page.Pair or Page.SimplePair => "\uED14",
+            Page.Path => "\uE8AB",
             Page.Choices => "",
             _ => "",
         };
         if (page == Page.Choices) LoginChoice.IsOn = Startup.IsOn;
 
         Dots.Children.Clear();
-        foreach (var p in Enum.GetValues<Page>())
+        foreach (var p in Pages)
         {
             Dots.Children.Add(new Ellipse
             {
@@ -116,10 +152,10 @@ public sealed partial class SetupWindow : Window
             });
         }
         // No going back past a finished pairing.
-        BackButton.IsVisible = page is Page.Phone or Page.Pair;
+        BackButton.IsVisible = page is Page.Path or Page.Phone or Page.Pair or Page.SimplePair;
         NextButton.Content = page switch
         {
-            Page.Pair => "Waiting for your phone…",
+            Page.Pair or Page.SimplePair => "Waiting for your phone…",
             Page.Done => "Start using Nearside",
             _ => "Continue",
         };
@@ -128,7 +164,13 @@ public sealed partial class SetupWindow : Window
 
     private void Render(Snapshot s)
     {
-        NextButton.IsEnabled = page != Page.Pair;
+        NextButton.IsEnabled = page is not (Page.Pair or Page.SimplePair);
+        if (page == Page.SimplePair && s.DirectPairLink != null && s.DirectPairLink != shownSimpleQr)
+        {
+            shownSimpleQr = s.DirectPairLink;
+            ShowQr(s.DirectPairLink, SimpleQrImage, () => shownSimpleQr);
+        }
+        SimpleQrBusy.IsActive = page == Page.SimplePair && s.DirectPairLink == null;
         BackButton.IsEnabled = !s.IsPairing;
         if (page == Page.Choices)
         {
@@ -136,6 +178,7 @@ public sealed partial class SetupWindow : Window
             TextsChoice.IsOn = s.Settings.TextMessages;
             ToastChoice.IsOn = s.ClipboardToastHidden ?? false;
             ToastChoice.CanChange = s.ClipboardToastHidden != null; // known once the phone has said
+            ToastChoice.Locked = s.ConnectionMode == "direct"; // the shell's (Wireless debugging)
         }
         if (page != Page.Pair) return;
 
@@ -151,7 +194,7 @@ public sealed partial class SetupWindow : Window
         if (s.QrPayload != null && s.QrPayload != shownQr)
         {
             shownQr = s.QrPayload;
-            ShowQr(s.QrPayload);
+            ShowQr(s.QrPayload, QrImage, () => shownQr);
         }
         QrImage.Opacity = s.IsPairing ? 0.15 : 1;
         QrBusy.IsActive = s.IsPairing;
@@ -208,22 +251,140 @@ public sealed partial class SetupWindow : Window
         return grid;
     }
 
-    private void ShowQr(string payload)
+    private static void ShowQr(string payload, Image target, Func<string?> stillWanted)
     {
         using var generator = new QRCodeGenerator();
         using var data = generator.CreateQrCode(payload, QRCodeGenerator.ECCLevel.M);
         var png = new PngByteQRCode(data).GetGraphic(8);
         using var stream = new MemoryStream(png);
-        if (payload == shownQr) QrImage.Source = new Bitmap(stream);
+        if (payload == stillWanted()) target.Source = new Bitmap(stream);
     }
+
+    /// The chosen path's pages, in order.
+    private Page[] Pages => Enum.GetValues<Page>()
+        .Where(p => simple ? p is not (Page.Phone or Page.Pair) : p != Page.SimplePair).ToArray();
 
     private void OnNext(object? sender, RoutedEventArgs e)
     {
-        if (page == Page.Done) Close();
-        else Show(page + 1);
+        var pages = Pages;
+        var i = Array.IndexOf(pages, page);
+        if (page == Page.Done || i + 1 >= pages.Length) Close();
+        else Show(pages[i + 1]);
     }
 
-    private void OnBack(object? sender, RoutedEventArgs e) => Show(page - 1);
+    private void OnBack(object? sender, RoutedEventArgs e)
+    {
+        var pages = Pages;
+        var i = Array.IndexOf(pages, page);
+        if (i > 0) Show(pages[i - 1]);
+    }
+
+    /// Two choices, one above the other, as on the Mac: the recommended setup (Wireless debugging,
+    /// every feature) as the prominent card, and one without developer options. Both list only what
+    /// differs (what both have is in the page's subtitle): ticked in the first, left out in the second.
+    private void BuildPathPage()
+    {
+        var extras = EngineHost.Current.SetupFeatures.Where(f => !f.Simple).Select(f => f.Name).ToList();
+        fullOption = PathOption("Recommended setup",
+            "With Wireless debugging, a developer option on your phone. Every feature, in a few more steps.", false, extras);
+        simpleOption = PathOption("Without developer options",
+            "Without Wireless debugging. The Nearside app on its own, paired with a code, without these:", true, extras);
+        PathPage.Children.Add(fullOption);
+        PathPage.Children.Add(simpleOption);
+        PathPage.Children.Add(new TextBlock
+        {
+            Text = "Wireless debugging only accepts computers you pair, and everything stays encrypted on your Wi-Fi. You can switch later in Settings.",
+            FontSize = 12, Foreground = Blocks.Secondary, TextWrapping = TextWrapping.Wrap,
+        });
+        MarkPath();
+    }
+
+    private Border PathOption(string title, string subtitle, bool isSimple, List<string> features)
+    {
+        var recommended = !isSimple;
+        var words = new StackPanel { Spacing = 3 };
+        words.Children.Add(new TextBlock { Text = title, FontSize = recommended ? 18 : 15, FontWeight = FontWeight.SemiBold });
+        words.Children.Add(new TextBlock { Text = subtitle, FontSize = 13, Foreground = Blocks.Secondary, TextWrapping = TextWrapping.Wrap });
+        var radio = new FontIcon { Glyph = "\uECCA", FontSize = 16, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, recommended ? 4 : 2, 0, 0) };
+        var heading = new Grid { ColumnSpacing = 10, ColumnDefinitions = new ColumnDefinitions("Auto,*") };
+        Grid.SetColumn(words, 1);
+        heading.Children.Add(radio);
+        heading.Children.Add(words);
+        // Two columns, filled row by row.
+        var list = new Grid { ColumnSpacing = 16, RowSpacing = 5, Margin = new Thickness(26, 0, 0, 0), ColumnDefinitions = new ColumnDefinitions("*,*") };
+        for (var i = 0; i < features.Count; i++)
+        {
+            if (i % 2 == 0) list.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var line = FeatureLine(features[i], included: recommended);
+            Grid.SetRow(line, i / 2);
+            Grid.SetColumn(line, i % 2);
+            list.Children.Add(line);
+        }
+        var body = new StackPanel { Spacing = 10, Children = { heading, list } };
+        var card = new Border
+        {
+            Padding = new Thickness(recommended ? 16 : 12), CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1),
+            Background = Blocks.Brush("CardBackgroundFillColorDefaultBrush"), Child = body,
+        };
+        var button = new Button
+        {
+            Content = card, Padding = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Background = Brushes.Transparent, BorderThickness = new Thickness(0),
+        };
+        Avalonia.Automation.AutomationProperties.SetName(button, $"{title}. {subtitle}");
+        button.Click += (_, _) =>
+        {
+            simple = isSimple;
+            MarkPath();
+            Show(page); // the dots follow the chosen path
+        };
+        return new Border { Child = button, Tag = radio };
+    }
+
+    /// A feature in a setup's list: a green check, or a grey minus for one it leaves out.
+    private static Control FeatureLine(string name, bool included)
+    {
+        var mark = new Grid { Width = 14, Height = 14, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0) };
+        mark.Children.Add(new Ellipse
+        {
+            Fill = included ? new SolidColorBrush(Color.FromArgb(255, 0x2E, 0xA0, 0x43)) : Blocks.Secondary,
+        });
+        mark.Children.Add(new FontIcon
+        {
+            Glyph = included ? "\uE73E" : "\uE738", FontSize = 8, Foreground = Brushes.White,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+        });
+        var label = new TextBlock
+        {
+            Text = name, FontSize = 12, TextWrapping = TextWrapping.Wrap,
+            Foreground = included ? Blocks.Primary : Blocks.Secondary,
+        };
+        var line = new Grid { ColumnSpacing = 7, ColumnDefinitions = new ColumnDefinitions("Auto,*") };
+        Grid.SetColumn(label, 1);
+        line.Children.Add(mark);
+        line.Children.Add(label);
+        Avalonia.Automation.AutomationProperties.SetName(line, included ? name : $"{name}, not included");
+        return line;
+    }
+
+    private void MarkPath()
+    {
+        foreach (var (option, isSimple) in new[] { (fullOption, false), (simpleOption, true) })
+        {
+            if (option?.Child is Button { Content: Border card })
+            {
+                var chosen = isSimple == simple;
+                card.BorderBrush = chosen ? Blocks.Accent : Blocks.Brush("CardStrokeColorDefaultBrush");
+                card.BorderThickness = new Thickness(chosen ? 2 : 1);
+                if (option.Tag is FontIcon radio)
+                {
+                    radio.Glyph = chosen ? "\uECCB" : "\uECCA"; // filled radio, or empty
+                    radio.Foreground = chosen ? Blocks.Accent : Blocks.Secondary;
+                }
+            }
+        }
+    }
 
     private void OnSwitchMethod(object? sender, RoutedEventArgs e)
     {

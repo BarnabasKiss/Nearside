@@ -26,8 +26,12 @@ Each has a test mode or demo where noted; all need a real check.
 7. Media controls in Plasma's media widget (MPRIS), with cover art.
 8. Phone-app entries in the application menu (`desktop-file-validate` passes on test output).
 9. Panel and call card placement on Wayland (KWin may ignore the positions asked for).
-10. The password prompt before phone apps show (polkit policy installed), and locking again when
-    the screen locks or the computer sleeps.
+10. The password prompt before phone apps, texts, calls, photos and files show (polkit policy
+    installed), and locking again when the screen locks or the computer sleeps.
+10a. Upstream 0.9.8's setup and settings (checked in `--demo` only): the choice of two setups and
+    the simple setup's pairing code, the six settings tabs, Save Logs with the phone's logs,
+    changing the launcher's shortcut through kglobalaccel, the keyboard layout sent to phone apps
+    (read from KDE's kxkbrc or localectl).
 
 ## Needs the user
 

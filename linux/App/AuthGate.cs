@@ -1,16 +1,20 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
 
 namespace Nearside;
 
-/// Windows Hello before phone apps show. Phone apps work while the phone is locked, and their
-/// display is always unlocked, so this PC has to be the lock: by default once after each wake or
-/// unlock of the PC. Where Hello can't ask (not set up), it allows, as the Mac does without Touch ID.
-/// Linux: no Windows Hello; polkit asks for the user's own password (KDE's authentication agent
-/// draws the prompt), through Nearside's polkit action dev.nearside.unlock (auth_self_keep:
-/// linux/polkit/dev.nearside.unlock.policy, installed into /usr/share/polkit-1/actions). Without
-/// the action installed (or without polkit), it allows, as Windows does without Hello.
+/// Windows Hello before the phone's things show here: its apps, texts, calls and contacts, photos
+/// and files. They all work while the phone is locked, so this PC has to be the lock: by default
+/// once after each wake or unlock of the PC, and one unlock covers them all. Where Hello can't ask
+/// (not set up), it asks for the Windows password (WindowsPassword), as the Mac does without Touch ID.
+/// Linux: no Windows Hello, and no WindowsPassword twin: polkit already asks for the user's own
+/// password (KDE's authentication agent draws the prompt), through Nearside's polkit action
+/// dev.nearside.unlock (auth_self_keep: linux/polkit/dev.nearside.unlock.policy, installed into
+/// /usr/share/polkit-1/actions). Without the action installed (or without polkit), it allows, as
+/// Windows did without Hello, since there's nothing else to ask with.
 internal static partial class AuthGate
 {
     public enum Mode { Never, AfterWake, EveryOpen }
@@ -20,8 +24,8 @@ internal static partial class AuthGate
     private const string Action = "dev.nearside.unlock";
     private static bool unlocked;
     private static (string Reason, Task<bool> Task)? asking;
-    /// Hello verified someone in this run: from then on, it being unavailable never lets anyone in.
-    /// Linux: polkit verified someone.
+    /// Linux: polkit verified someone in this run: from then on, it being unavailable never lets
+    /// anyone in (Windows dropped this when it gained the password fallback; Linux has none).
     private static bool helloWorked;
 
     /// Windows' lock notifications couldn't be had: without them "after a wake or unlock" can't
@@ -48,7 +52,7 @@ internal static partial class AuthGate
 
     /// True once the person has shown it's them (or nothing is asked). `opening`: a new app
     /// window is about to open.
-    public static async Task<bool> AuthenticateAsync(Window? window, bool opening)
+    public static async Task<bool> AuthenticateAsync(Window? window, bool opening, string reason = "Show your phone's apps")
     {
         switch (Current)
         {
@@ -56,7 +60,7 @@ internal static partial class AuthGate
             case Mode.AfterWake when unlocked && !NoLockSignal: return true;
             case Mode.EveryOpen when unlocked && !opening: return true;
         }
-        var ok = await AskAsync(window, "Show your phone's apps");
+        var ok = await AskAsync(window, reason);
         if (ok) unlocked = true;
         return ok;
     }
@@ -142,5 +146,51 @@ internal static partial class AuthGate
         {
             return null;
         }
+    }
+}
+
+/// Covers a window of the phone's things (texts, calls, photos, files) while this PC is locked
+/// for them: nothing shows until Windows Hello says it's you. Wraps the window's content.
+/// Linux: until polkit says it's you.
+internal static class LockCover
+{
+    public static void Attach(Window window, string reason)
+    {
+        var content = (Control?)window.Content;
+        var show = new Button { Content = "Show", HorizontalAlignment = HorizontalAlignment.Center };
+        show.Classes.Add("accent");
+        var cover = new Grid
+        {
+            Background = Blocks.Brush("SolidBackgroundFillColorBaseBrush"),
+            IsVisible = false,
+            Children =
+            {
+                new StackPanel
+                {
+                    Spacing = 10, VerticalAlignment = VerticalAlignment.Center,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    Children =
+                    {
+                        new TextBlock { Text = "Locked", FontSize = 16, FontWeight = FontWeight.SemiBold,
+                            HorizontalAlignment = HorizontalAlignment.Center },
+                        new TextBlock { Text = "This PC locked or slept since this was open.", FontSize = 12,
+                            Foreground = Blocks.Secondary, HorizontalAlignment = HorizontalAlignment.Center },
+                        show,
+                    },
+                },
+            },
+        };
+        var root = new Grid();
+        window.Content = null; // Linux: a control has one parent; let go of it before re-parenting
+        if (content != null) root.Children.Add(content);
+        root.Children.Add(cover);
+        window.Content = root;
+        show.Click += async (_, _) =>
+        {
+            if (await AuthGate.AuthenticateAsync(window, opening: false, reason)) cover.IsVisible = false;
+        };
+        void Lock() => cover.IsVisible = AuthGate.IsLocked;
+        AuthGate.Locked += Lock;
+        window.Closed += (_, _) => AuthGate.Locked -= Lock;
     }
 }
