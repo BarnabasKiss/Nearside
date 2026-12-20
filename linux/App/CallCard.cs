@@ -56,7 +56,7 @@ public sealed class CallCard
         title.Text = call.Title;
         var place = call.IsPhone ? (calls.AudioHere ? "On this PC" : $"On your {s.PhoneName}") : call.Kind;
         detail.Text = call.Since is { } since
-            ? $"{place}  ·  {Duration(DateTimeOffset.Now - DateTimeOffset.FromUnixTimeMilliseconds(since))}"
+            ? $"{place}, {Duration(DateTimeOffset.Now - DateTimeOffset.FromUnixTimeMilliseconds(since))}"
             : place;
         if (call.Photo != shownPhoto)
         {
@@ -65,7 +65,10 @@ public sealed class CallCard
             photo.Child = call.Photo != null ? null : new FontIcon { Glyph = "", FontSize = 18, Width = 20, Height = 20, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         }
         // A phone call's sound can move here or back (only with this PC's sound and microphone).
-        route.IsVisible = call.IsPhone;
+        // Both need Wireless debugging: not in the simple setup.
+        var shell = !s.Locked.Contains("callAudio");
+        route.IsVisible = call.IsPhone && shell;
+        mute.IsVisible = shell;
         ((FontIcon)route.Content!).Glyph = calls.AudioHere ? "" : "";
         ToolTip.SetTip(route, calls.AudioHere ? $"Move the call to your {s.PhoneName}" : "Talk on this PC");
         ((FontIcon)mute.Content!).Glyph = calls.Muted ? "" : "";

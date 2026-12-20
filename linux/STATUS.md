@@ -37,6 +37,10 @@ Each has a test mode or demo where noted; all need a real check.
     the simple setup's pairing code, the six settings tabs, Save Logs with the phone's logs,
     changing the launcher's shortcut through kglobalaccel, the keyboard layout sent to phone apps
     (read from KDE's kxkbrc or localectl).
+10b. Calls window (contacts with pictures, recent calls, keypad, "Calling…"), Photos window, Files
+    window (open, save, refresh, drop in to copy), MMS pictures and groups in Messages, and
+    "Send to your phone (Nearside)" in Dolphin's right-click menu. Dragging photos and files out
+    (`PhotoTiles.Draggable`) is untested on XWayland → Dolphin.
 
 ## Needs the user
 
