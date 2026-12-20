@@ -10,12 +10,13 @@ The engine (`core/`, Swift) is shared. The Linux app loads it as `libNearsideBri
 |---|---|---|
 | `Nearside.csproj` | `Nearside.csproj` | Avalonia 12.2.1, Tmds.DBus.Protocol 0.95.2, QRCoder 1.9.0, FFmpeg.AutoGen 9.0.1.1 (binds the system's FFmpeg 9: `libavcodec.so.63`). Copies `../.build/$(SwiftConfiguration)/libNearsideBridge.so` and `../build/phone-app.apk` + `phone-app.version`, when they exist. |
 | `app.manifest` | not needed on Linux | Holds Windows' DPI awareness and OS compatibility; Avalonia handles scaling itself. |
-| `Program.cs` | `Program.cs` | Same single-instance logic, plus `Nearside --launcher` (see "The launcher's shortcut"); then Avalonia's `StartWithClassicDesktopLifetime` on the process's main thread, which is also the engine's MainActor. |
+| `Program.cs` | `Program.cs` | Same single-instance logic (a link, or `--send-files <paths>` from Send to), plus `Nearside --launcher` (see "The launcher's shortcut"); then Avalonia's `StartWithClassicDesktopLifetime` on the process's main thread, which is also the engine's MainActor. |
 | `App.xaml` | `App.axaml` | Fluent theme that follows the system's light or dark. WinUI's brush names (`TextFillColorSecondaryBrush`...) are defined there, so the code reads the same. |
 | `App.xaml.cs` | `App.axaml.cs` | Same wiring and `--demo` handling. If `libNearsideBridge.so` is missing, it logs the problem and quits. |
 | `AppSettings.cs` | `AppSettings.cs` | JSON in `$XDG_CONFIG_HOME/Nearside/app.json` (Windows uses the registry). Same keys. |
 | `Log.cs` | `Log.cs` | `$XDG_STATE_HOME/Nearside/nearside.log` (default `~/.local/state`). |
-| `SingleInstance.cs` | `SingleInstance.cs` | A Unix socket in `$XDG_RUNTIME_DIR` (Windows uses a mutex and a window message). One more line than Windows: `launcher`, sent by `Nearside --launcher`. |
+| `SingleInstance.cs` | `SingleInstance.cs` | A Unix socket in `$XDG_RUNTIME_DIR` (Windows uses a mutex and a window message). One more line than Windows: `launcher`, sent by `Nearside --launcher`. Send to's files (Windows' `FilesMessage`) go as `files`, a line break, then each path ended by a NUL (a path may hold a line break); `OnFilesReceived` is the tray's `OnSendFiles` hook. |
+| `SendToPhone.cs` | `SendToPhone.cs` | Explorer's Send to entry becomes a KDE service menu, "Send to your phone (Nearside)" in Dolphin's right-click menu: `$XDG_DATA_HOME/kio/servicemenus/nearside-send.desktop` (Plasma 6 runs only executable ones from there), on `all/allfiles`, `Exec=<launch command> --send-files %F`. Rewritten at each start when it changed. |
 | `Startup.cs` | `Startup.cs` | An XDG autostart file, `~/.config/autostart/nearside.desktop`. |
 | `TrayIcon.cs` | `TrayIcon.cs` | Avalonia's TrayIcon, which appears as a StatusNotifierItem on KDE. Tray icons are PNGs. Ctrl+Alt+N comes from `GlobalShortcut` (kglobalaccel) instead of RegisterHotKey, and from `Nearside --launcher`. |
 | `PanelWindow.xaml` | `PanelWindow.axaml` | Same layout and names. `Visibility` becomes `IsVisible`, `ThemeResource` becomes `DynamicResource`. |
@@ -37,7 +38,11 @@ The engine (`core/`, Swift) is shared. The Linux app loads it as `libNearsideBri
 | `PhoneWindow.cs` | `PhoneWindow.cs` | Same toolbar, sizes (phone, foldable, tablet), overlay, notes list, Recents and commands. Pointer events become touches (the mouse is finger 0; its right button and hovering go as "mouse" commands, as on Windows); the wheel scrolls. Keys go to `Native.SessionKey` as Windows VK codes (`VirtualKeys.From`, from Avalonia's `Key`); typed text comes from `TextInput`; Ctrl+V pastes the clipboard's text. X11 has no WM_SIZING, so a user's resize is corrected to the picture's shape 250 ms after it ends (`KeepShape`). The notes layer uses the app's theme instead of a fixed dark one. Also holds `WindowIdentity` (see TaskbarIdentity). `ShowTest` is for `--video-test`. |
 | `Recents.cs` | `Recents.cs` | Same cards. Snapshots load as Avalonia Bitmaps. |
 | `LauncherWindow.cs` | `LauncherWindow.cs` | Same sections, search, keys and wording. The grouped GridView becomes a WrapPanel per section, with buttons as tiles. Icons are decoded once at 96 px (`Bitmap.DecodeToWidth`). |
-| `MessagesWindow.cs` | `MessagesWindow.cs` | Same layout, drafts and wording. ListView becomes ListBox; PreviewKeyDown becomes a tunnelling KeyDown handler (Enter sends, Shift+Enter makes a new line). |
+| `MessagesWindow.cs` | `MessagesWindow.cs` | Same layout, drafts and wording. ListView becomes ListBox; PreviewKeyDown becomes a tunnelling KeyDown handler (Enter sends, Shift+Enter makes a new line). MMS pictures are decoded at 220 px (`Bitmap.DecodeToWidth`). |
+| `CallsWindow.cs` | `CallsWindow.cs` | Same lists, keypad, notes and wording. The rows' ListView is a ListBox that keeps no selection; contact pictures decode at 68 px; selectable numbers are a SelectableTextBlock. |
+| `PhotosWindow.cs` | `PhotosWindow.cs` | WinUI's ItemsRepeater becomes an ItemsControl on a VirtualizingStackPanel (rows made only while on screen; a new panel per row instead of RowFactory's reuse). Thumbnails decode at 224 px. |
+| `PhotoTiles.cs` | `PhotoTiles.cs` | Same tiles, menus and `Fetched`/`Deliver`. Drags out with `Draggable` (see "Dragging a phone file out"). The mark on Nearside's own drags is an application data format, plus the `Dragging` flag. Copies to Downloads or the desktop keep `user.xdg.origin.url` (File.Copy drops extended attributes). |
+| `FilesWindow.cs` | `FilesWindow.cs` | Same bar, rows, menus, drops and FileDrags setting. Rows drag out with `PhotoTiles.Draggable`. Linux has no Mark of the Web; "safe" drags are the same kinds as on Windows (a dragged copy has no `user.xdg.origin.url`), and the note says "loses the mark that it was downloaded". Avalonia's drag has no caption. |
 | `PhoneAppShortcuts.cs` | `PhoneAppShortcuts.cs` | Start-menu shortcuts become `.desktop` files in `$XDG_DATA_HOME/applications/nearside-phone-apps`, in a "Phone apps" submenu (an `applications-merged` menu file plus a `.directory`). Icons are drawn as on Windows and saved as PNGs. `nearside.desktop` registers `x-scheme-handler/nearside` for Nearside itself. Exec is the running app's launch command (`dotnet Nearside.dll` when run that way; packaging will fix it). Turning the setting off removes everything; `update-desktop-database` runs if present. |
 | `TaskbarIdentity.cs` | `WindowIdentity` in `PhoneWindow.cs` | Windows gives each app's window its own AppUserModelID. On Linux each app's window gets its own X11 class, `nearside-phone-apps-<package>` (XSetClassHint before it's shown). That matches the desktop-file id PhoneAppShortcuts writes (`nearside-phone-apps/<package>.desktop`), so Plasma's task manager groups the window under the app's own name and icon. The window icon is the app's icon, drawn as for shortcuts into `$XDG_DATA_HOME/Nearside/window-icons`. Nearside's own windows keep `WmClass = "Nearside"`. Avalonia runs on X11 (XWayland under Plasma Wayland), so this is WM_CLASS, not a Wayland app id. |
 | `Win32.cs` | not needed on Linux | Win32 P/Invoke for DPI, work area, foreground window and so on. Avalonia's `Screens` and `Window` APIs cover the same. |
@@ -141,6 +146,17 @@ sudo modprobe -r v4l2loopback; sudo modprobe v4l2loopback
 The camera then appears as `/dev/video42`. A module already loaded with other options has to be reloaded, as in the last line.
 
 **Locking again.** Phone apps lock again on logind's session `Lock` signal, when `LockedHint` turns true (Plasma's screen locker sets it), and on `PrepareForSleep(true)`. The display turning off alone doesn't lock them.
+
+## Dragging a phone file out
+
+Windows hands a drop a streamed file at once and fills it while the phone sends it. Avalonia's drag
+(XDND, through XWayland) gives the drop target a path it reads right away, and the engine needs the
+UI thread to pull the file, so a drag can't wait at the drop. `PhotoTiles.Draggable(control, name,
+fetch, log, allowed, refused)` starts the drag once the file is here: resting on a tile or pressing
+it already starts pulling it, moving with the button down waits for it (busy cursor), and letting go
+first cancels. The file goes as an `IStorageFile` (`DataTransferItem.CreateFile`) through
+`DragDrop.DoDragDropAsync`, marked as Nearside's own. A name that needs cleaning gets a copy beside
+the pulled file. The panel's photo strip uses it through `PhotoTiles.Tile`.
 
 ## Seams left for later phases
 
