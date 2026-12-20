@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nearside guides</title>
+<meta name="description" content="Short guides for setting up Nearside and fixing common problems.">
+<meta name="theme-color" content="#E8E9EC" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#17171A" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/png" href="../images/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../styles.css">
+<style>
+  .guides { max-width: 640px; margin: 0 auto; padding: 32px 20px 64px; }
+  .guides h1 { font-size: clamp(30px, 7vw, 42px); line-height: 1.15; margin: 28px 0 var(--space-text); letter-spacing: -0.01em; }
+  .guides > p { color: var(--soft); margin: 0 0 var(--space-block); }
+  .toc { list-style: none; padding: 0; margin: 0 0 var(--space-block); }
+  .toc li { padding: 10px 0; border-top: 1px solid var(--line); }
+  .toc li:last-child { border-bottom: 1px solid var(--line); }
+  .toc a { color: var(--ink); font-weight: 600; text-decoration: none; }
+  .toc a:hover { color: var(--accent-text); }
+  .toc a:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; border-radius: 4px; }
+  .toc span { display: block; color: var(--soft); font-size: 15px; margin-top: 2px; }
+  .guide { scroll-margin-top: 24px; margin-top: var(--space-block); }
+  .guide h2 { font-size: 24px; margin: 0 0 var(--space-text); }
+  .guide h3 { font-size: 17px; margin: 22px 0 6px; }
+  .guide p, .guide li { color: var(--soft); }
+  .guide p { margin: 0 0 var(--space-text); }
+  .guide ol, .guide ul { margin: 0 0 var(--space-text); padding-left: 22px; }
+  .guide li { margin: 5px 0; }
+  .guide strong { color: var(--ink); font-weight: 600; }
+  .guide a { color: var(--accent-text); }
+  .top { font-size: 15px; }
+</style>
+</head>
+<body>
+<main class="guides">
+  <a class="brand" href="../">
+    <svg class="mark" viewBox="100 100 824 824" aria-hidden="true" width="28" height="28">
+      <rect x="100" y="100" width="824" height="824" rx="185" fill="#1C1C1F"/>
+      <rect x="247" y="354" width="180" height="330" rx="40" fill="#fff"/>
+      <rect x="467" y="394" width="310" height="220" rx="34" fill="#fff"/>
+      <rect x="572" y="639" width="100" height="30" rx="15" fill="#fff"/>
+    </svg>
+    Nearside
+  </a>
+
+  <h1>Guides</h1>
+  <p>Setting up Nearside on some phones, and what to do when something doesn't work. Settings on your computer and the Nearside app on your phone link here.</p>
+
+  <!-- Each id is linked from the apps (Guides in core, Guides.kt): keep them. -->
+  <ul class="toc">
+    <li><a href="#xiaomi">Xiaomi, Redmi and POCO phones</a><span>Two developer switches these phones need before setup.</span></li>
+    <li><a href="#install-blocked">If Android blocks installing Nearside</a><span>Play Protect and Advanced Protection, without Wireless debugging.</span></li>
+    <li><a href="#not-found">If your computer can't find the phone</a><span>Wi-Fi, Wireless debugging and networks that keep devices apart.</span></li>
+    <li><a href="#background">Keep Nearside running in the background</a><span>So Android doesn't pause it, on Pixel, Samsung and Xiaomi.</span></li>
+    <li><a href="#setups">With or without Wireless debugging</a><span>What each way does, and how to switch without pairing again.</span></li>
+    <li><a href="#report">Report a problem</a><span>Save the logs and open an issue.</span></li>
+  </ul>
+
+  <section class="guide" id="xiaomi">
+    <h2>Xiaomi, Redmi and POCO phones</h2>
+    <p>On these phones, Wireless debugging alone isn't enough. HyperOS blocks installing apps over it, and stops Nearside from turning it back on after the phone changes Wi-Fi. Do this before setup:</p>
+    <ol>
+      <li>Sign in to a Xiaomi account (<strong>Settings → Xiaomi account</strong>). The next two switches need one.</li>
+      <li>Turn Wi-Fi off and use mobile data for a moment. Xiaomi's check of the switches often fails over Wi-Fi.</li>
+      <li>In <strong>Settings → Additional settings → Developer options</strong>, turn on <strong>Install via USB</strong> and <strong>USB debugging (Security settings)</strong>. Despite their names, both apply to Wireless debugging too.</li>
+      <li>Turn Wi-Fi back on, on the same network as your computer, and run setup.</li>
+    </ol>
+    <p>If setup hits either block, it names the switch that's missing. Thanks to <a href="https://github.com/tomhermans">tomhermans</a>, who worked this out on a POCO F6 (<a href="https://github.com/ramiejleh/Nearside/issues/2">#2</a>).</p>
+    <p class="top"><a href="#">Back to the list</a></p>
+  </section>
+
+  <section class="guide" id="install-blocked">
+    <h2>If Android blocks installing Nearside</h2>
+    <p>Without Wireless debugging, you install the Nearside app from its download. Play Protect stops apps from outside an app store that read notifications and texts, which Nearside needs, so it may block the install or hide <strong>Install anyway</strong>.</p>
+    <ol>
+      <li>Open the Play Store, tap your profile picture, then <strong>Play Protect</strong>.</li>
+      <li>Tap the gear and turn off <strong>Scan apps with Play Protect</strong>.</li>
+      <li>Install Nearside, then turn the scan back on.</li>
+    </ol>
+    <p>With Advanced Protection on (<strong>Settings → Security and privacy</strong>), pause it the same way first. Updates your computer offers later can be blocked the same way: the Nearside app's <strong>Update ready</strong> row installs them once the scan is paused.</p>
+    <p>Rather not change these settings? With Wireless debugging, your computer installs the app from your computer, which Play Protect doesn't block.</p>
+    <p class="top"><a href="#">Back to the list</a></p>
+  </section>
+
+  <section class="guide" id="not-found">
+    <h2>If your computer can't find the phone</h2>
+    <p>The panel says what's wrong and what to try. These cover most cases.</p>
+    <h3>Both setups</h3>
+    <ul>
+      <li>The phone and the computer have to be on the same Wi-Fi.</li>
+      <li>Guest and office networks often keep devices from reaching each other. Use another network, or with Wireless debugging, a USB cable.</li>
+    </ul>
+    <h3>With Wireless debugging</h3>
+    <ul>
+      <li>Android turns Wireless debugging off when the phone joins another network. Turn it back on in <strong>Developer options → Wireless debugging</strong>, or plug the phone in.</li>
+      <li>If the phone was reset, updated, or no longer lists your computer under <strong>Paired devices</strong>, choose <strong>Set up again</strong> in the panel.</li>
+      <li>On Xiaomi, Redmi and POCO phones, see <a href="#xiaomi">their guide</a>: without one of its switches, Nearside can't turn Wireless debugging back on.</li>
+    </ul>
+    <h3>Without Wireless debugging</h3>
+    <ul>
+      <li>Open the Nearside app on the phone once. Android pauses apps it thinks you don't use; <a href="#background">keep it running in the background</a> so it doesn't.</li>
+    </ul>
+    <p class="top"><a href="#">Back to the list</a></p>
+  </section>
+
+  <section class="guide" id="background">
+    <h2>Keep Nearside running in the background</h2>
+    <p>Android pauses apps to save battery, and a paused Nearside can't reach your computer. Names of these settings vary between Android versions.</p>
+    <ul>
+      <li><strong>Every phone:</strong> in the Nearside app, tap <strong>Allow</strong> on <strong>Runs in the background</strong>.</li>
+      <li><strong>Xiaomi, Redmi and POCO:</strong> in <strong>Settings → Apps → Manage apps → Nearside</strong>, turn on <strong>Autostart</strong> and set <strong>Battery saver</strong> to <strong>No restrictions</strong>.</li>
+      <li><strong>Samsung:</strong> in <strong>Settings → Battery → Background usage limits</strong>, take Nearside out of <strong>Sleeping apps</strong> and <strong>Deep sleeping apps</strong>, or add it to <strong>Never sleeping apps</strong>.</li>
+    </ul>
+    <p class="top"><a href="#">Back to the list</a></p>
+  </section>
+
+  <section class="guide" id="setups">
+    <h2>With or without Wireless debugging</h2>
+    <p><strong>With Wireless debugging</strong>, which needs developer options on the phone, Nearside has every feature, and your computer installs and updates the phone app.</p>
+    <p><strong>Without Wireless debugging</strong>, Nearside needs only its phone app. It leaves out phone apps in windows, calling from your computer with the sound there, the phone's clipboard as you copy, the phone's Download and Documents folders, the webcam and USB. Those show dimmed, and clicking one says what it needs.</p>
+    <ul>
+      <li>To turn Wireless debugging on, choose <strong>Get More Features…</strong> in Settings, or click a dimmed feature. The phone stays paired.</li>
+      <li>To stop using it, choose <strong>Use Without Wireless Debugging…</strong> in Settings.</li>
+    </ul>
+    <p class="top"><a href="#">Back to the list</a></p>
+  </section>
+
+  <section class="guide" id="report">
+    <h2>Report a problem</h2>
+    <ol>
+      <li>Right after it happens, before quitting Nearside, open <strong>Settings → General</strong> and choose <strong>Save Logs</strong>. With the phone connected, the file includes its logs too.</li>
+      <li><a href="https://github.com/ramiejleh/Nearside/issues/new/choose">Open an issue</a>, say what happened and what you expected, and attach the file.</li>
+    </ol>
+    <p>The logs hold connection steps, errors, and app and device names. They never hold your messages, notifications or clipboard.</p>
+    <p class="top"><a href="#">Back to the list</a></p>
+  </section>
+</main>
+</body>
+</html>

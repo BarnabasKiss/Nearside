@@ -21,7 +21,7 @@ final class PhoneWindowManager {
     private(set) var phoneWindow: PhoneWindowController?
     private var openingPhone = false
     private(set) lazy var launcher = PhoneLauncher(library: library, engine: engine) { [weak self] app in self?.open(app) }
-    private let auth = AuthGate()
+    private let auth = AuthGate.shared
     private var hotKey: HotKey?
     private var opening: Set<String> = []
 
@@ -89,11 +89,19 @@ final class PhoneWindowManager {
     }
 
     func showLauncher() {
-        guard engine.state == .connected else { return }
+        guard engine.state == .connected, available() else { return }
         launcher.show()
     }
 
+    /// Phone-app windows need Wireless debugging: in the simple setup, every way in says so.
+    private func available() -> Bool {
+        if engine.isAvailable(.phoneApps) { return true }
+        LockedPrompt.show("Phone apps in windows")
+        return false
+    }
+
     func open(_ app: PhoneApp) {
+        guard available() else { return }
         // One window per app: a second open brings the existing one forward.
         if let existing = windows.first(where: { $0.app.package == app.package }) {
             Task { if await auth.authenticate(opening: false) { unlockWindows(); existing.show() } }
@@ -126,6 +134,7 @@ final class PhoneWindowManager {
     /// A phone notification's "Open on Mac": in its app's window (opening one if needed), where
     /// the notification opens as tapping it on the phone would.
     func openNotification(key: String, package: String, label: String) {
+        guard available() else { return }
         if let existing = windows.first(where: { $0.app.package == package }) {
             Task {
                 guard await auth.authenticate(opening: false) else { return }
@@ -211,6 +220,7 @@ final class PhoneWindowManager {
     /// From a launcher: only an app the phone has (a link can't open anything else). Just after
     /// launch the list may still be loading: then once more when it's in.
     func open(package: String, retry: Bool = true) {
+        guard available() else { return }
         if let app = library.app(package: package) { return open(app) }
         guard retry else { return NSLog("Nearside: no phone app \(package)") }
         library.refresh()
@@ -218,6 +228,7 @@ final class PhoneWindowManager {
     }
 
     func open(id: String) {
+        guard available() else { return }
         if let app = library.app(id: id) { return open(app) }
         let parts = id.split(separator: "/", maxSplits: 1).map(String.init)
         guard parts.count == 2 else { return }
@@ -227,13 +238,6 @@ final class PhoneWindowManager {
     /// A covered window's "Unlock" button.
     func unlock() {
         Task { if await auth.authenticate(opening: false) { unlockWindows() } }
-    }
-
-    /// Settings: lowering when Touch ID is asked needs Touch ID.
-    func changeAuthMode(to mode: AuthGate.Mode) async -> Bool {
-        if mode < AuthGate.mode, !(await auth.confirm("change when Nearside asks before showing your phone's apps")) { return false }
-        UserDefaults.standard.set(mode.rawValue, forKey: AuthGate.modeKey)
-        return true
     }
 
     private func unlockWindows() {
@@ -257,10 +261,8 @@ final class PhoneWindowManager {
     }
 
     private func updateActivationPolicy() {
-        let wanted: NSApplication.ActivationPolicy = windows.isEmpty && phoneWindow == nil ? .accessory : .regular
-        guard NSApp.activationPolicy() != wanted else { return }
-        NSApp.setActivationPolicy(wanted)
-        if wanted == .regular { Self.bringToFront() } // otherwise the menu bar may not switch over
+        DockPresence.phoneWindowsOpen = !windows.isEmpty || phoneWindow != nil
+        DockPresence.update()
     }
 
     /**
@@ -358,7 +360,7 @@ final class PhoneWindowManager {
     }
 }
 
-/// Phone apps in the Mac's Spotlight: "Instagram — Phone app" opens it in a window here.
+/// Phone apps in the Mac's Spotlight: "Instagram, Phone app" opens it in a window here.
 enum PhoneSpotlight {
     static let domain = "phone-apps"
     static let enabledKey = "PhoneApps.spotlight"
@@ -384,7 +386,7 @@ enum PhoneSpotlight {
             let attributes = CSSearchableItemAttributeSet(contentType: .application)
             attributes.title = app.label
             attributes.displayName = app.label
-            attributes.contentDescription = "Phone app · opens in a window on this Mac"
+            attributes.contentDescription = "Phone app. Opens in a window on this Mac."
             attributes.keywords = ["phone", "android", app.package]
             attributes.thumbnailData = icon(app)
             return CSSearchableItem(uniqueIdentifier: app.id, domainIdentifier: domain, attributeSet: attributes)
@@ -401,5 +403,37 @@ enum PhoneSpotlight {
     static func remove() {
         CSSearchableIndex.default().deleteSearchableItems(withDomainIdentifiers: [domain]) { _ in }
         UserDefaults.standard.removeObject(forKey: "PhoneApps.spotlightSignature")
+    }
+}
+
+/// The Dock icon: Nearside is a menu-bar app, but while a window of the phone's things is open
+/// (a phone app, Messages, Calls, Photos, Files) it shows in the Dock and the app switcher, so the
+/// window can be found again.
+@MainActor
+enum DockPresence {
+    /// Phone app windows or the phone window (PhoneWindowManager).
+    static var phoneWindowsOpen = false
+    /// Nearside's own windows open now, by name.
+    private static var open: Set<String> = []
+
+    /// A window opened: the Dock icon, and in front (after Touch ID, a plain activate is refused
+    /// and the window opened behind, with nothing in the Dock to find it by).
+    static func opened(_ name: String) {
+        open.insert(name)
+        update()
+        PhoneWindowManager.bringToFront()
+    }
+
+    static func closed(_ name: String) {
+        open.remove(name)
+        // Let the close finish before the Dock icon goes (switching policy mid-close drops focus).
+        DispatchQueue.main.async { update() }
+    }
+
+    static func update() {
+        let wanted: NSApplication.ActivationPolicy = phoneWindowsOpen || !open.isEmpty ? .regular : .accessory
+        guard NSApp.activationPolicy() != wanted else { return }
+        NSApp.setActivationPolicy(wanted)
+        if wanted == .regular { PhoneWindowManager.bringToFront() } // otherwise the menu bar may not switch over
     }
 }

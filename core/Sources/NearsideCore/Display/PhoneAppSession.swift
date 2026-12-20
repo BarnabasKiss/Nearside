@@ -44,6 +44,9 @@ public final class PhoneAppSession: @unchecked Sendable {
     private let lock = NSLock()
     private var control: AdbStream?
     private var video: AdbStream?
+    /// The first ping sent since anything last came from the phone, on either stream (µs; nil:
+    /// none outstanding): see `checkStalled`.
+    private var unansweredSince: Int64?
     private var audio: AdbStream?
     private let player = Platforms.current.makeAudioOutput()
     private var state: State = .opening
@@ -137,6 +140,7 @@ public final class PhoneAppSession: @unchecked Sendable {
                 if closing { return true }
                 control = ctl
                 video = vid
+                unansweredSince = nil
                 return false
             }
             if stale { ctl.close(); vid.close(); return true }
@@ -201,6 +205,7 @@ public final class PhoneAppSession: @unchecked Sendable {
         }
         pending.forEach(handle)
         while let data = try? stream.read() {
+            lock.withLock { unansweredSince = nil }
             reader.feed(data).forEach(handle)
             if reader.failed { break }
         }
@@ -212,6 +217,7 @@ public final class PhoneAppSession: @unchecked Sendable {
         while true {
             if pending.isEmpty {
                 guard let data = try? stream.read() else { break }
+                lock.withLock { unansweredSince = nil }
                 Self.throttleForTesting(data.count)
                 pending = reader.feed(data)
             }
@@ -522,6 +528,7 @@ public final class PhoneAppSession: @unchecked Sendable {
     @MainActor private var pointerInside = false
     @MainActor private var lastInput: TimeInterval = 0
     @MainActor private var pingInterval: TimeInterval = 0
+    @MainActor private var lastTick: Int64 = 0
     /// When anything last went to the phone (µs): a ping right after is redundant.
     private var lastSentMicros: Int64 = 0
 
@@ -541,8 +548,33 @@ public final class PhoneAppSession: @unchecked Sendable {
     @MainActor private func pingTick() {
         reconsiderPinging() // input may have gone quiet: slower
         let now = monotonicMicros()
+        // Our own ticks far apart (the computer asleep, or its timers held back): the phone had
+        // no fair chance to answer, so the wait starts again.
+        if now - lastTick > Int64(pingInterval * 2_000_000) + 1_000_000 { lock.withLock { unansweredSince = nil } }
+        lastTick = now
+        checkStalled(now)
         if pingInterval < 1, now - lock.withLock({ lastSentMicros }) < 35_000 { return } // input kept it awake
         send(DisplayWire.ping(UInt64(now)))
+        lock.withLock { if unansweredSince == nil { unansweredSince = now } }
+    }
+
+    /// A ping unanswered this long while showing, with nothing else from the phone since,
+    /// means its end stopped answering though the connection stays open: the window would sit
+    /// on its last picture, taking no input. It's treated as dropped instead: "Reconnecting…",
+    /// then resumed or given up on (see `streamEnded`). Counted from the ping, and started again
+    /// when our own ticks were far apart (`pingTick`), so the computer's sleep isn't the phone's.
+    static let stalledMicros: Int64 = 8_000_000
+
+    @MainActor private func checkStalled(_ now: Int64) {
+        let stalled = lock.withLock { () -> AdbStream? in
+            guard state == .showing, !closing, let since = unansweredSince, now - since > Self.stalledMicros else { return nil }
+            unansweredSince = nil // once per stall
+            return control
+        }
+        guard let stalled else { return }
+        NSLog("Nearside: phone app \(target): nothing from the phone for \(Self.stalledMicros / 1_000_000) s; reconnecting")
+        // Closing sends a packet, which a stuck connection could hold up: not on the main thread.
+        Thread { stalled.close() }.start()
     }
 
     /// Input, or the pointer coming in or leaving (nil: unchanged): pinging may need to speed up.

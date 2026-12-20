@@ -90,7 +90,7 @@ private struct TransferRow: View {
         switch (transfer.status, transfer.direction) {
         case (.inProgress, .toPhone): "Sending to your \(phoneName)…"
         case (.inProgress, .toMac): "Receiving from your \(phoneName)…"
-        case (.done, .toPhone): "Sent · in Download/Nearside on the phone"
+        case (.done, .toPhone): "Sent to Download/Nearside on the phone"
         case (.done, .toMac): "Saved to Downloads"
         case (.failed(let message), _): message
         }

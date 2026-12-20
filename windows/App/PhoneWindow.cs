@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Input;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -77,6 +78,8 @@ public sealed class PhoneWindow : Window
     /// Opens one after Windows Hello, if asked for (see AuthGate).
     public static async Task<PhoneWindow?> OpenAsync(string? package = null, string? activity = null, string? label = null, string? notification = null)
     {
+        // The simple setup has no phone-app windows: every way in says so, with the way to get them.
+        if (!AppSettings.PhoneAppsAvailable) { LockedPrompt.Show?.Invoke("Phone apps in windows"); return null; }
         var owner = Open.Values.FirstOrDefault();
         var ownerHandle = owner != null ? owner.hwnd : 0;
         if (!await AuthGate.AuthenticateAsync(ownerHandle, opening: true)) return null;
@@ -98,6 +101,7 @@ public sealed class PhoneWindow : Window
             return null;
         }
         Open[id] = window;
+        window.SendLayout();
         window.shownWidthDp = reply.Value.GetProperty("shownWidthDp").GetDouble();
         window.shownHeightDp = reply.Value.GetProperty("shownHeightDp").GetDouble();
         window.Place(keepTop: false);
@@ -263,6 +267,7 @@ public sealed class PhoneWindow : Window
 
         Activated += (_, e) =>
         {
+            if (e.WindowActivationState != WindowActivationState.Deactivated) StopReturn();
             if (covered && e.WindowActivationState != WindowActivationState.Deactivated) _ = UncoverAsync();
             if (!covered) Command("visibility", new { v = e.WindowActivationState == WindowActivationState.Deactivated ? 2 : 0 });
             if (e.WindowActivationState != WindowActivationState.Deactivated) FocusKeys();
@@ -271,8 +276,13 @@ public sealed class PhoneWindow : Window
         AppWindow.Changed += (_, _) =>
         {
             // Minimised: no video until it's back (activating it again says so).
-            if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized }) Command("visibility", new { v = 1 });
+            if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized })
+            {
+                Command("visibility", new { v = 1 });
+                ScheduleReturn();
+            }
         };
+        AppSettings.KeyboardLayoutChanged += SendLayout;
         // Frame rate and decode time in the log while open (no picture content).
         var statsTimer = DispatcherQueue.CreateTimer();
         statsTimer.Interval = TimeSpan.FromSeconds(5);
@@ -290,6 +300,8 @@ public sealed class PhoneWindow : Window
         NotificationsChanged(EngineHost.Current);
         Closed += (_, _) =>
         {
+            StopReturn();
+            AppSettings.KeyboardLayoutChanged -= SendLayout;
             EngineHost.Changed -= NotificationsChanged;
             unsafe { Win32.RemoveWindowSubclass(hwnd, &SizingProc, 1); }
             ByHandle.Remove(hwnd);
@@ -375,6 +387,7 @@ public sealed class PhoneWindow : Window
                     return 1;
                 }
                 if (message == Win32.WM_EXITSIZEMOVE) window.SaveZoom();
+                if (message == WM_INPUTLANGCHANGE) window.SendLayout(); // this PC's layout changed
             }
         }
         catch (Exception e)
@@ -631,6 +644,41 @@ public sealed class PhoneWindow : Window
             overlayButtons.Visibility = s.Reopen ? Visibility.Visible : Visibility.Collapsed;
         }
         secureButtons.Visibility = !covered && secure ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private const uint WM_INPUTLANGCHANGE = 0x0051;
+
+    /// The keyboard layout for what's typed here (KeyboardLayout), so the phone types the same
+    /// characters.
+    private void SendLayout()
+    {
+        var hint = KeyboardLayout.Hint();
+        if (hint.Length > 0) Command("layout", new { hint });
+    }
+
+    /// Settings → Phone apps: a window left minimised that long sends its app back to the phone.
+    private DispatcherQueueTimer? returnTimer;
+
+    private void ScheduleReturn()
+    {
+        StopReturn();
+        var minutes = AppSettings.ReturnAfterMinutes;
+        if (minutes <= 0) return;
+        returnTimer = DispatcherQueue.CreateTimer();
+        returnTimer.Interval = TimeSpan.FromMinutes(minutes);
+        returnTimer.IsRepeating = false;
+        returnTimer.Tick += (_, _) =>
+        {
+            Log.Info($"phone window {id}: minimised for {minutes} min, back to the phone");
+            Close();
+        };
+        returnTimer.Start();
+    }
+
+    private void StopReturn()
+    {
+        returnTimer?.Stop();
+        returnTimer = null;
     }
 
     private void Command(string name, object? fields = null)

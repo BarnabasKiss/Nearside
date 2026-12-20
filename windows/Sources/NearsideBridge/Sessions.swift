@@ -219,6 +219,8 @@ enum Sessions {
         case "front": session.bringToFront(task: Int32(c["task"] as? Int ?? 0))
         case "removeTask": session.remove(task: Int32(c["task"] as? Int ?? 0))
         case "text": if let text = c["text"] as? String { session.text(text) }
+        // "name\nlanguage" of this PC's keyboard layout, or a phone layout's name chosen in Settings.
+        case "layout": if let hint = c["hint"] as? String { session.setKeyboardLayout(hint) }
         case "paste": session.paste(c["text"] as? String)
         case "openNotification": if let key = c["key"] as? String { session.openNotification(key) }
         case "share":

@@ -40,7 +40,8 @@ ArchitecturesInstallIn64BitMode=arm64
 ArchitecturesAllowed=x64os
 ArchitecturesInstallIn64BitMode=x64os
 #endif
-MinVersion=10.0.22000
+; Windows 10 22H2 or later. The camera (Windows 11's virtual cameras) is left out below 22000.
+MinVersion=10.0.19045
 OutputDir={#Output}
 OutputBaseFilename=Nearside-{#Version}-{#Arch}
 SetupIconFile=..\App\Assets\Nearside.ico
@@ -60,7 +61,8 @@ SignedUninstaller=yes
 [Files]
 Source: "{#Source}\*"; DestDir: "{app}"; Excludes: "NearsideCamera.dll"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; The camera service may have the old one loaded: replaced at the next restart if so.
-Source: "{#Source}\NearsideCamera.dll"; DestDir: "{app}"; Flags: ignoreversion restartreplace uninsrestartdelete
+; Windows 11 only: the DLL needs MFCreateVirtualCamera, so it can't even load on Windows 10.
+Source: "{#Source}\NearsideCamera.dll"; DestDir: "{app}"; Flags: ignoreversion restartreplace uninsrestartdelete; MinVersion: 10.0.22000
 
 [Icons]
 Name: "{autoprograms}\Nearside"; Filename: "{app}\Nearside.exe"
@@ -75,16 +77,18 @@ Root: HKLM; Subkey: "Software\Classes\nearside\shell\open\command"; ValueType: s
 [UninstallDelete]
 ; The Start-menu shortcuts to phone apps (Settings), for whoever uninstalls.
 Type: filesandordirs; Name: "{userprograms}\Nearside Phone Apps"
+; The "Send to" entry Nearside makes at each start (SendToPhone).
+Type: files; Name: "{usersendto}\Your phone (Nearside).lnk"
 
 [Run]
-Filename: "{sys}\regsvr32.exe"; Parameters: "/s ""{app}\NearsideCamera.dll"""; Flags: runhidden waituntilterminated; StatusMsg: "Setting up Nearside Camera..."
+Filename: "{sys}\regsvr32.exe"; Parameters: "/s ""{app}\NearsideCamera.dll"""; Flags: runhidden waituntilterminated; StatusMsg: "Setting up Nearside Camera..."; MinVersion: 10.0.22000
 Filename: "{app}\Nearside.exe"; Description: "Open Nearside"; Flags: nowait postinstall skipifsilent runasoriginaluser
 ; An update (WinSparkle passes /RELAUNCH): Nearside starts again by itself.
 Filename: "{app}\Nearside.exe"; Flags: nowait runasoriginaluser; Check: Relaunching
 
 [UninstallRun]
 Filename: "{sys}\taskkill.exe"; Parameters: "/f /im Nearside.exe"; Flags: runhidden waituntilterminated; RunOnceId: "StopNearside"
-Filename: "{sys}\regsvr32.exe"; Parameters: "/u /s ""{app}\NearsideCamera.dll"""; Flags: runhidden waituntilterminated; RunOnceId: "RemoveCamera"
+Filename: "{sys}\regsvr32.exe"; Parameters: "/u /s ""{app}\NearsideCamera.dll"""; Flags: runhidden waituntilterminated; RunOnceId: "RemoveCamera"; MinVersion: 10.0.22000
 
 [Code]
 function Relaunching: Boolean;

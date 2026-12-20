@@ -195,6 +195,7 @@ enum Native {
             return nil
         }
         usbLog.notice("connected over USB")
+        rememberWirelessDebugging(adb)
         return adb
     }
 
@@ -214,31 +215,66 @@ enum Native {
     private static func connectWiFi(pinned serial: String, key: AdbKey, expected: Data) -> (AdbConnection?, ConnectProblem) {
         var problem: ConnectProblem?
         func saw(_ p: ConnectProblem) { if problem == nil || p.rank > problem!.rank { problem = p } }
-        for service in Discovery.browse(Discovery.connectType) where service.name.hasPrefix("adb-\(serial)-") {
-            guard let host = ipv4(service.host) else { saw(.unreachable); continue }
+        func attempt(_ endpoint: PhoneAddress.Endpoint, name: String, timeout: TimeInterval = 10) -> AdbConnection? {
             let adb: AdbConnection
             do {
-                adb = try AdbConnection.connect(host: host, port: service.port, key: key, expectedPeerKey: expected)
+                adb = try AdbConnection.connect(host: endpoint.host, port: endpoint.port, key: key, expectedPeerKey: expected, timeout: timeout)
             } catch AdbError.wrongPhone {
-                NSLog("Nearside: \(service.name) has a different key than the paired phone; ignoring it")
+                NSLog("Nearside: \(name) has a different key than the paired phone; ignoring it")
                 saw(.otherPhone)
-                continue
+                return nil
             } catch AdbError.keyRejected {
                 saw(.notTrusted)
-                continue
+                return nil
             } catch {
                 saw(.unreachable)
-                continue
+                return nil
             }
             // The key matched, so this is the paired phone; the serial is a sanity check.
             guard (try? adb.shell("getprop ro.serialno").output) == serial else {
                 adb.close()
                 saw(.unreachable)
-                continue
+                return nil
             }
-            return (install(adb), .notFound)
+            PhoneAddress.remember(.adb, endpoint)
+            return install(adb)
+        }
+        var tried: [PhoneAddress.Endpoint] = []
+        for service in Discovery.browse(Discovery.connectType) where service.name.hasPrefix("adb-\(serial)-") {
+            guard let host = ipv4(service.host) else { saw(.unreachable); continue }
+            let endpoint = PhoneAddress.Endpoint(host: host, port: service.port)
+            tried.append(endpoint)
+            if let adb = attempt(endpoint, name: service.name) { return (adb, .notFound) }
+        }
+        // mDNS found nothing that worked: where the phone was last, or (Wireless debugging's port
+        // stays until it's turned off) anything on this network on that port.
+        if LocalNetwork.current() != nil {
+            for endpoint in PhoneAddress.fallback(.adb, sweepPort: PhoneAddress.last(.adb)?.port, tried: tried) {
+                // Briefly: the last address may be stale, and each search waits for it.
+                if let adb = attempt(endpoint, name: endpoint.host, timeout: 3) {
+                    Log("discovery").notice("adb: reached the phone without mDNS")
+                    return (adb, .notFound)
+                }
+            }
         }
         return (nil, problem ?? (LocalNetwork.current() == nil ? .offline : .notFound))
+    }
+
+    /// Over USB: where Wireless debugging listens on the phone's Wi-Fi, if it's on, for when
+    /// the cable comes out and mDNS doesn't reach this computer.
+    private static func rememberWirelessDebugging(_ adb: AdbConnection) {
+        guard let output = try? adb.shell("getprop service.adb.tls.port; ip -4 -o addr show wlan0").output else { return }
+        if let endpoint = wirelessDebugging(output) { PhoneAddress.remember(.adb, endpoint) }
+    }
+
+    /// `getprop service.adb.tls.port` then `ip -4 -o addr show wlan0`, as the phone prints them:
+    /// "37123\n42: wlan0    inet 192.168.0.76/24 brd …". Nil while Wireless debugging is off.
+    static func wirelessDebugging(_ output: String) -> PhoneAddress.Endpoint? {
+        let lines = output.split(separator: "\n", maxSplits: 1)
+        guard lines.count == 2, let port = UInt16(lines[0].trimmingCharacters(in: .whitespaces)), port > 0,
+              let inet = lines[1].range(of: "inet ") else { return nil }
+        let host = String(lines[1][inet.upperBound...].prefix { $0 != "/" && $0 != " " })
+        return PhoneAddress.parse("\(host):\(port)")
     }
 
     enum PinResult { case pinned, conflict, notFound }

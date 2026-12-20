@@ -24,3 +24,6 @@ xcuserdata/
 # .NET (the Windows app)
 bin/
 obj/
+
+# Logs saved for a bug report (Settings, Save Logs)
+Nearside logs*.txt

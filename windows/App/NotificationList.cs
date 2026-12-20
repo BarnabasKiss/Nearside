@@ -22,6 +22,9 @@ internal sealed class NotificationList
     private readonly TextBlock emptyTitle = new() { FontSize = 13, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center };
     private readonly TextBlock emptyText = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
     private readonly Button turnOn = new() { Content = "Turn on", HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 6, 0, 0) };
+    /// Cards drawn at most, newest first; the rest are counted below them. A phone can have a
+    /// hundred or more (#4), and each card is a dozen elements to lay out.
+    private const int MaxCards = 50;
     private string shownSignature = "";
     /// The card whose reply box is open (its key, which button), kept across redraws.
     private (string Key, int Index)? replying;
@@ -50,12 +53,21 @@ internal sealed class NotificationList
         emptyTitle.Text = off ? "Phone notifications are off" : "No notifications";
         emptyText.Text = off ? "Turn them on to see your phone's notifications here." : $"New ones from {phone} show here.";
         // Redrawn when the list changes (and each minute, for the ages), not on every snapshot.
-        var signature = string.Join("\n", list.Select(n => $"{n.Key}|{n.Title}|{n.Text}|{n.Actions.Count}")) + $"|{DateTime.Now:HHmm}|{replying}";
+        var shown = list.Take(MaxCards).ToList();
+        var signature = string.Join("\n", shown.Select(n => $"{n.Key}|{n.Title}|{n.Text}|{n.Actions.Count}")) + $"|{list.Count}|{DateTime.Now:HHmm}|{replying}";
         if (signature == shownSignature) return;
         shownSignature = signature;
-        if (replying is { } r && !list.Any(n => n.Key == r.Key)) replying = null;
+        if (replying is { } r && !shown.Any(n => n.Key == r.Key)) replying = null;
         cards.Children.Clear();
-        foreach (var note in list) cards.Children.Add(Card(note));
+        foreach (var note in shown) cards.Children.Add(Card(note));
+        if (list.Count > shown.Count)
+        {
+            cards.Children.Add(new TextBlock
+            {
+                Text = $"{list.Count - shown.Count} older notifications are on {phone}.", FontSize = 12, Foreground = Blocks.Secondary,
+                TextWrapping = TextWrapping.Wrap, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 4, 0, 0),
+            });
+        }
     }
 
     private UIElement Card(PhoneNote note)
@@ -77,7 +89,7 @@ internal sealed class NotificationList
         {
             top.Children.Add(new Image { Source = new BitmapImage(new Uri(icon)), Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center });
         }
-        var meta = new TextBlock { Text = $"{note.App}  ·  {Age(note.When)}", FontSize = 11.5, Foreground = Blocks.Secondary, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+        var meta = new TextBlock { Text = $"{note.App}, {Age(note.When)}", FontSize = 11.5, Foreground = Blocks.Secondary, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
         Grid.SetColumn(meta, 1);
         top.Children.Add(meta);
         var dismiss = new Button
@@ -112,7 +124,7 @@ internal sealed class NotificationList
         if (note.Text.Length > 0) words.Children.Add(new TextBlock { Text = note.Text, FontSize = 12.5, TextWrapping = TextWrapping.Wrap, MaxLines = 4, TextTrimming = TextTrimming.CharacterEllipsis });
         words.Tapped += (_, _) =>
         {
-            var clickHere = AppSettings.NotificationClickOpensHere && note.Package.Length > 0;
+            var clickHere = AppSettings.ClickOpensHere && note.Package.Length > 0;
             if (clickHere && OpenHere != null) OpenHere(note);
             else EngineHost.Command("phoneNotifOpen", new { key = note.Key, here = clickHere });
         };
@@ -140,7 +152,7 @@ internal sealed class NotificationList
             };
             actions.Children.Add(button);
         }
-        if (note.Package.Length > 0)
+        if (note.Package.Length > 0 && AppSettings.PhoneAppsAvailable)
         {
             var here = new Button { Content = "Open on PC", FontSize = 12, Padding = new Thickness(10, 4, 10, 5) };
             here.Click += (_, _) =>

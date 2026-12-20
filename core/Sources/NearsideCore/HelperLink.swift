@@ -17,7 +17,6 @@ final class HelperLink {
     private var stream: AdbStream?
     private var connecting = false
     private let writer = DispatchQueue(label: "dev.nearside.helper-writer")
-    private var buffer = Data()
     private(set) var isConnected = false
     private var verified = false
     private var ourNonce = ""
@@ -56,8 +55,6 @@ final class HelperLink {
         self.stream = stream
         isConnected = true
         verified = false
-        buffer.removeAll()
-        scanned = 0
         // Mutual challenge-response (see helper/Main.kt `serve`). Nothing else is sent or
         // delivered until the helper has proven it knows the token.
         ourNonce = Self.randomHex()
@@ -68,8 +65,17 @@ final class HelperLink {
         // Weak, and only touched on the main queue (older compilers reject capturing self here).
         nonisolated(unsafe) weak var link = self
         let reader = Thread {
+            // Lines are split and decoded here, off the main thread (a contact list or a
+            // picture used to stall the interface); only finished messages go to it.
+            var lines = LineReader()
             while let data = try? stream.read() {
-                DispatchQueue.main.async { link?.received(data, on: stream) }
+                guard let messages = try? lines.messages(data) else {
+                    Log("helper").error("a line from the helper was too long; the link ends")
+                    stream.close()
+                    break
+                }
+                nonisolated(unsafe) let batch = messages
+                if !batch.isEmpty { DispatchQueue.main.async { link?.received(batch, on: stream) } }
             }
             DispatchQueue.main.async { link?.closed(stream) }
         }
@@ -90,13 +96,14 @@ final class HelperLink {
 
     /// Sends app messages; dropped until the helper is verified.
     func send(_ message: [String: Any]) {
-        guard verified else { return }
+        guard verified else { return MessageTrace.dropped(message, "the helper isn't verified yet") }
         sendRaw(message)
     }
 
     private func sendRaw(_ message: [String: Any]) {
-        guard isConnected, let stream,
-              var data = try? JSONSerialization.data(withJSONObject: message) else { return }
+        guard isConnected, let stream else { return MessageTrace.dropped(message, "the helper link isn't open") }
+        guard var data = try? JSONSerialization.data(withJSONObject: message) else { return MessageTrace.dropped(message, "not JSON") }
+        MessageTrace.sent("helper", message, bytes: data.count)
         data.append(0x0A)
         let line = data
         writer.async {
@@ -104,10 +111,12 @@ final class HelperLink {
         }
     }
 
-    private func received(_ data: Data, on stream: AdbStream) {
-        guard self.stream === stream else { return }
-        buffer.append(data)
-        drainLines()
+    private func received(_ messages: [LineReader.Message], on stream: AdbStream) {
+        for (object, bytes) in messages {
+            guard self.stream === stream else { return } // a failed handshake hangs up mid-batch
+            MessageTrace.received("helper", object, bytes: bytes)
+            if verified { onMessage?(object) } else { handshake(object) }
+        }
     }
 
     private func closed(_ stream: AdbStream) {
@@ -149,28 +158,40 @@ final class HelperLink {
         return data
     }
 
-    /// Where the newline search resumes: long lines (icons) arrive in many chunks, and searching
-    /// from the start each time was quadratic.
-    private var scanned = 0
-
-    private func drainLines() {
-        while let newline = buffer[(buffer.startIndex + scanned)...].firstIndex(of: 0x0A) {
-            let line = buffer[buffer.startIndex..<newline]
-            buffer.removeSubrange(buffer.startIndex...newline)
-            scanned = 0
-            guard let object = try? JSONSerialization.jsonObject(with: line) as? [String: Any] else { continue }
-            if verified { onMessage?(object) } else { handshake(object) }
-        }
-        scanned = buffer.count
-    }
-
     private func reset() {
         let wasConnected = isConnected
         isConnected = false
         verified = false
         stream = nil
-        buffer.removeAll()
-        scanned = 0
         if wasConnected { onDisconnect?() }
+    }
+}
+
+/// Newline-delimited JSON from the helper, split and decoded as bytes arrive (on the reader
+/// thread). Throws on a line over `maxLine`: the helper never sends one, so it ends the link.
+struct LineReader {
+    typealias Message = (object: [String: Any], bytes: Int)
+    static let maxLine = 32 * 1024 * 1024
+    private var buffer = Data()
+    /// Where the newline search resumes: long lines (icons) arrive in many chunks, and searching
+    /// from the start each time was quadratic.
+    private var scanned = 0
+
+    mutating func messages(_ data: Data) throws -> [Message] {
+        buffer.append(data)
+        var out: [Message] = []
+        var start = buffer.startIndex
+        while let newline = buffer[(start + scanned)...].firstIndex(of: 0x0A) {
+            let line = buffer[start..<newline]
+            if let object = try? JSONSerialization.jsonObject(with: line) as? [String: Any] { out.append((object, line.count)) }
+            start = newline + 1
+            scanned = 0
+        }
+        // Trimmed once per read, not once per line.
+        if start > buffer.startIndex { buffer.removeSubrange(buffer.startIndex..<start) }
+        scanned = buffer.count
+        if buffer.count > Self.maxLine { throw AdbError.protocolError("a line of over \(Self.maxLine) bytes") }
+        if buffer.isEmpty { buffer = Data() } // let go of the grown storage
+        return out
     }
 }

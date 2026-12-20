@@ -1,0 +1,188 @@
+{
+  "about": "Nearside's features, the one list the README and the website show. Run scripts/features.py after changing it. setup: 'both' works without Wireless debugging too, 'full' needs Wireless debugging, 'partial' works in part without it (simpleNote says how). engine: the core FeatureID cases it covers (core tests check every case is listed, and that 'both' needs nothing more than the phone app).",
+  "categories": [
+    { "id": "apps", "name": "Phone apps" },
+    { "id": "talk", "name": "Notifications, texts and calls" },
+    { "id": "share", "name": "Clipboard, photos and files" },
+    { "id": "phone", "name": "The phone" }
+  ],
+  "features": [
+    {
+      "id": "phone-apps",
+      "category": "apps",
+      "name": "Phone apps in windows",
+      "line": "Each app in its own window, in the Dock and ⌘-Tab on a Mac or the taskbar and Alt+Tab on a PC, at phone, foldable or tablet size, with its own sound.",
+      "short": "Each app in its own window, with its own sound.",
+      "setup": "full",
+      "platforms": ["mac", "windows"],
+      "icon": "windows",
+      "engine": ["phoneApps"]
+    },
+    {
+      "id": "locked",
+      "category": "apps",
+      "name": "Works with the phone locked",
+      "line": "Phone apps open while the phone stays locked in your pocket, behind Touch ID or Windows Hello on the computer.",
+      "short": "The phone stays locked; the computer asks for Touch ID or Windows Hello.",
+      "setup": "full",
+      "platforms": ["mac", "windows"],
+      "icon": "lock",
+      "engine": []
+    },
+    {
+      "id": "launcher",
+      "category": "apps",
+      "name": "A launcher",
+      "line": "Every phone app one shortcut away: ⌥⌘P on a Mac, Ctrl+Alt+N on a PC.",
+      "short": "Every phone app one shortcut away.",
+      "setup": "full",
+      "platforms": ["mac", "windows"],
+      "icon": "grid",
+      "engine": []
+    },
+    {
+      "id": "notifications",
+      "category": "talk",
+      "name": "Notifications",
+      "line": "Your phone's notifications as native ones, with their replies and buttons. Dismiss on one, gone on both. Mute any app, or all of them for a while.",
+      "short": "With their replies and buttons. Dismiss on one, gone on both.",
+      "setup": "both",
+      "platforms": ["mac", "windows"],
+      "icon": "bell",
+      "engine": ["notifications"]
+    },
+    {
+      "id": "messages",
+      "category": "talk",
+      "name": "Text messages",
+      "line": "Read and send SMS, and see picture and group messages, in a Messages window.",
+      "short": "Read and send SMS in a Messages window.",
+      "setup": "both",
+      "platforms": ["mac", "windows"],
+      "icon": "message",
+      "engine": ["messages"]
+    },
+    {
+      "id": "calls",
+      "category": "talk",
+      "name": "Incoming calls",
+      "line": "Phone calls and WhatsApp, Messenger or Signal calls ring on the computer: answer, decline, or decline with a text.",
+      "short": "Answer, decline, or decline with a text.",
+      "setup": "both",
+      "platforms": ["mac", "windows"],
+      "icon": "phone",
+      "engine": ["calls"]
+    },
+    {
+      "id": "contacts",
+      "category": "talk",
+      "name": "Contacts and recent calls",
+      "line": "Your contacts, with their pictures, and recent calls in a Calls window.",
+      "short": "With their pictures, in a Calls window.",
+      "setup": "both",
+      "platforms": ["mac", "windows"],
+      "icon": "person",
+      "engine": ["dialer"]
+    },
+    {
+      "id": "call-audio",
+      "category": "talk",
+      "name": "Calls through the computer",
+      "line": "Place a call from the Calls window, a text or a copied number, and talk through the computer's microphone and speakers.",
+      "short": "Call from the computer and talk through its microphone and speakers.",
+      "setup": "full",
+      "platforms": ["mac", "windows"],
+      "icon": "headset",
+      "engine": ["callAudio"]
+    },
+    {
+      "id": "clipboard",
+      "category": "share",
+      "name": "Clipboard",
+      "line": "Copy on one, paste on the other, with a searchable history. Items password managers mark as concealed are never kept.",
+      "short": "Copy on one, paste on the other, with a history.",
+      "setup": "partial",
+      "simpleNote": "From the computer to the phone; from the phone, share text to Nearside.",
+      "platforms": ["mac", "windows"],
+      "icon": "clipboard",
+      "engine": ["clipboard"]
+    },
+    {
+      "id": "photos",
+      "category": "share",
+      "name": "Photos and screenshots",
+      "line": "The phone's newest photos in the panel and all of them in a Photos window, to drag out or open. Screenshots can land on the other device by themselves.",
+      "short": "The newest in the panel, all of them in a window, to drag out.",
+      "setup": "both",
+      "platforms": ["mac", "windows"],
+      "icon": "photo",
+      "engine": ["recentPhotos", "photoLibrary", "screenshots"]
+    },
+    {
+      "id": "send-files",
+      "category": "share",
+      "name": "Files and links",
+      "line": "Send files both ways, by drag and drop or Android's share sheet. Share a link or some text from the phone and it's on the computer.",
+      "short": "Both ways, by drag and drop or the share sheet.",
+      "setup": "both",
+      "platforms": ["mac", "windows"],
+      "icon": "arrows",
+      "engine": ["transfers", "sharedText"]
+    },
+    {
+      "id": "phone-files",
+      "category": "share",
+      "name": "The phone's folders",
+      "line": "The phone's Download and Documents folders in a Files window, to open, drag out or drop into.",
+      "short": "Download and Documents in a Files window.",
+      "setup": "full",
+      "platforms": ["mac", "windows"],
+      "icon": "folder",
+      "engine": ["files"]
+    },
+    {
+      "id": "now-playing",
+      "category": "phone",
+      "name": "Now playing",
+      "line": "What's playing on the phone, in the panel, with play, pause and skip, and on the computer's own media keys.",
+      "short": "In the panel and on the computer's media keys.",
+      "setup": "both",
+      "platforms": ["mac", "windows"],
+      "icon": "play",
+      "engine": ["nowPlaying"]
+    },
+    {
+      "id": "status",
+      "category": "phone",
+      "name": "Phone status",
+      "line": "Battery, signal and network in the menu bar or notification area, and a note when the battery runs low.",
+      "short": "Battery, signal and network, and a low-battery note.",
+      "setup": "both",
+      "platforms": ["mac", "windows"],
+      "icon": "battery",
+      "engine": ["phoneStatus"]
+    },
+    {
+      "id": "webcam",
+      "category": "phone",
+      "name": "Webcam",
+      "line": "The phone's camera in FaceTime, Teams, Zoom or a browser.",
+      "short": "The phone's camera in any video app.",
+      "setup": "full",
+      "platforms": ["mac", "windows"],
+      "icon": "camera",
+      "engine": ["webcam"]
+    },
+    {
+      "id": "usb",
+      "category": "phone",
+      "name": "Wi-Fi or USB",
+      "line": "Plug in a cable and the computer switches to it, then back to Wi-Fi when you unplug.",
+      "short": "Plug in a cable and it switches by itself.",
+      "setup": "full",
+      "platforms": ["mac", "windows"],
+      "icon": "cable",
+      "engine": []
+    }
+  ]
+}

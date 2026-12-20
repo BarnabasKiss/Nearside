@@ -66,6 +66,14 @@ public sealed class SettingsWindow : Window
     private readonly ComboBox hello = new() { MinWidth = 220 };
     private readonly ComboBox frameRate = new() { MinWidth = 130 };
     private readonly ComboBox quality = new() { MinWidth = 130 };
+    private readonly ComboBox fileDrags = new() { MinWidth = 220 };
+    /// What may drag out of the Files window, and what each choice risks.
+    private static readonly (string Value, string Title, string Detail)[] FileDragChoices =
+    [
+        ("safe", "Pictures, music, video, text", "Other files are saved with right-click, which keeps Windows' protections for downloaded files."),
+        ("documents", "Also PDFs and Office files", "Not as safe: dragged documents open without Protected View, so a harmful one gets fewer warnings."),
+        ("all", "All files", "Not safe: dragged installers, scripts and archives lack the downloaded-file mark, so Windows won't warn before running them."),
+    ];
     /// PhoneQuality's choices, names and what each does (as the Mac says it).
     private static readonly (string Value, string Title, string Detail)[] Qualities =
     [
@@ -74,11 +82,34 @@ public sealed class SettingsWindow : Window
         ("smoother", "Smoother", "Less detail, so fewer stalls. Best on busy Wi-Fi."),
     ];
     private readonly NotificationApps notificationApps;
-    private ScrollViewer? settingsPage;
+    private FrameworkElement? settingsPage;
+    /// The tab shown, kept between openings.
+    private const string TabKey = "SettingsTab";
     private static readonly int[] FrameRates = [60, 90, 120];
     private readonly ComboBox cameraSide = new() { MinWidth = 130, Items = { "Back", "Front" } };
+    private readonly ComboBox motion = new() { MinWidth = 130, Items = { "Smooth", "Responsive" } };
+    private readonly ComboBox sound = new() { MinWidth = 150, Items = { "On this PC", "On your phone" } };
+    private readonly ComboBox keyboardLayout = new() { MinWidth = 180 };
+    private readonly ComboBox returnAfter = new() { MinWidth = 150 };
+    private static readonly int[] ReturnMinutes = [0, 5, 15, 30, 60];
+    private readonly Button launcherShortcut = new() { MinWidth = 110 };
+    private readonly Choice microphone = new()
+    {
+        Title = "Use this PC's microphone",
+        Text = "While an app in a window records, for a call or a voice message. Off: it records from your phone.",
+    };
+    private readonly Choice webcam = new()
+    {
+        Title = "Use your phone as a webcam",
+        Text = "\u201CNearside Camera\u201D in Teams, Zoom, the Camera app and browsers. The phone's camera is on only while an app uses it.",
+    };
+    private readonly Choice automaticUpdates = new()
+    {
+        Title = "Check for updates automatically",
+        Text = "A minute after Nearside starts, then once a day. You choose when to install.",
+    };
     private readonly ComboBox notificationClick = new() { MinWidth = 150, Items = { "On this PC", "On your phone" } };
-    private static readonly string[] HelloModes = ["Never", "After this PC wakes or unlocks", "Every time an app opens"];
+    private static readonly string[] HelloModes = ["Never", "After this PC wakes or unlocks", "Every time a window opens"];
     private readonly Choice startup = new()
     {
         Title = "Start at sign-in",
@@ -123,9 +154,18 @@ public sealed class SettingsWindow : Window
 
     /// The user asked to set up a phone again (after forgetting this one).
     public event Action? SetupRequested;
+    /// Moving between the setups: the setup window at "phone" (Get more features) or "simplePair".
+    public event Action<string>? SetupPageRequested;
+    /// Locked in the simple setup: shown with "Needs Wireless debugging" and their controls off.
+    private readonly LockableSection phoneAppsSection, phoneFilesSection, cameraSection;
+    private Border? simpleRow, fullRow, clickRow, clickLockedRow, simpleSharingRow;
 
     public SettingsWindow()
     {
+        phoneAppsSection = new LockableSection("Phone apps", GetMoreFeatures);
+        phoneFilesSection = new LockableSection("Files on your phone", GetMoreFeatures);
+        cameraSection = new LockableSection("Phone camera", GetMoreFeatures);
+        toast.UnlockRequested += GetMoreFeatures;
         notificationApps = new NotificationApps(open => Content = open ? notificationApps!.Page : settingsPage);
         Title = "Nearside settings";
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "Nearside.ico"));
@@ -173,10 +213,85 @@ public sealed class SettingsWindow : Window
             EngineHost.Command("set", new { key = "quality", value = Qualities[Math.Max(0, quality.SelectedIndex)].Value });
             qualityDetail.Text = QualityDetail();
         };
+        foreach (var c in FileDragChoices) fileDrags.Items.Add(c.Title);
+        fileDrags.SelectedIndex = Math.Max(0, Array.FindIndex(FileDragChoices, c => c.Value == AppSettings.FileDrags));
+        string FileDragDetail() => FileDragChoices[Math.Max(0, fileDrags.SelectedIndex)].Detail;
+        var fileDragsRow = Row("Files you can drag out", FileDragDetail(), fileDrags);
+        var fileDragsDetail = (TextBlock)((StackPanel)((Grid)fileDragsRow.Child).Children[0]).Children[1];
+        fileDrags.SelectionChanged += (_, _) =>
+        {
+            AppSettings.FileDrags = FileDragChoices[Math.Max(0, fileDrags.SelectedIndex)].Value;
+            fileDragsDetail.Text = FileDragDetail();
+        };
         notificationClick.SelectedIndex = AppSettings.NotificationClickOpensHere ? 0 : 1;
         notificationClick.SelectionChanged += (_, _) => AppSettings.NotificationClickOpensHere = notificationClick.SelectedIndex != 1;
         cameraSide.SelectedIndex = Video.CameraFeed.Front ? 1 : 0;
         cameraSide.SelectionChanged += (_, _) => Video.CameraFeed.Front = cameraSide.SelectedIndex == 1;
+        webcam.IsOn = AppSettings.Webcam;
+        webcam.Toggled += Video.CameraFeed.SetOn;
+        if (!Video.CameraFeed.Supported)
+        {
+            webcam.IsOn = false;
+            webcam.CanChange = false;
+            webcam.Text = "Needs Windows 11.";
+            cameraSide.IsEnabled = false;
+        }
+        automaticUpdates.IsOn = AppSettings.AutomaticUpdates;
+        automaticUpdates.Toggled += on => AppSettings.AutomaticUpdates = on;
+        motion.SelectedIndex = AppSettings.Smooth ? 0 : 1;
+        string MotionDetail() => motion.SelectedIndex == 1
+            ? "Less delay; some frames are skipped when Wi-Fi is uneven."
+            : "Frames shown evenly, with only as much delay as the connection needs. For windows opened from now on.";
+        var motionRow = Row("Motion", MotionDetail(), motion);
+        var motionDetail = (TextBlock)((StackPanel)((Grid)motionRow.Child).Children[0]).Children[1];
+        motion.SelectionChanged += (_, _) =>
+        {
+            AppSettings.Smooth = motion.SelectedIndex != 1;
+            motionDetail.Text = MotionDetail();
+        };
+        sound.SelectedIndex = EngineHost.Current.Settings.SoundHere ? 0 : 1;
+        sound.SelectionChanged += (_, _) =>
+        {
+            var here = sound.SelectedIndex != 1;
+            if (here != EngineHost.Current.Settings.SoundHere) EngineHost.Command("set", new { key = "soundHere", value = here });
+            microphone.CanChange = here;
+        };
+        microphone.IsOn = EngineHost.Current.Settings.Microphone;
+        microphone.CanChange = EngineHost.Current.Settings.SoundHere;
+        microphone.Toggled += on => EngineHost.Command("set", new { key = "microphone", value = on });
+        // The phone's own layouts, once it answers; the chosen one stays listed meanwhile.
+        keyboardLayout.Items.Add("Same as this PC");
+        if (AppSettings.KeyboardLayout.Length > 0) keyboardLayout.Items.Add(AppSettings.KeyboardLayout);
+        keyboardLayout.SelectedIndex = AppSettings.KeyboardLayout.Length > 0 ? 1 : 0;
+        keyboardLayout.SelectionChanged += (_, _) =>
+        {
+            if (fillingLayouts || keyboardLayout.SelectedIndex < 0) return;
+            var chosen = keyboardLayout.SelectedIndex == 0 ? "" : keyboardLayout.SelectedItem as string ?? "";
+            if (chosen != AppSettings.KeyboardLayout) AppSettings.KeyboardLayout = chosen;
+        };
+        foreach (var minutes in ReturnMinutes) returnAfter.Items.Add(minutes == 0 ? "Never" : $"After {minutes} minutes");
+        returnAfter.SelectedIndex = Math.Max(0, Array.IndexOf(ReturnMinutes, AppSettings.ReturnAfterMinutes));
+        returnAfter.SelectionChanged += (_, _) => AppSettings.ReturnAfterMinutes = ReturnMinutes[Math.Max(0, returnAfter.SelectedIndex)];
+        // The launcher's shortcut: click, then press the new one (Esc cancels).
+        launcherShortcut.Content = LauncherShortcut.Current.Title;
+        launcherShortcut.Click += (_, _) => { recording = !recording; launcherShortcut.Content = recording ? "Type a shortcut…" : LauncherShortcut.Current.Title; };
+        launcherShortcut.LostFocus += (_, _) => { recording = false; launcherShortcut.Content = LauncherShortcut.Current.Title; };
+        launcherShortcut.PreviewKeyDown += (_, e) =>
+        {
+            if (!recording) return;
+            e.Handled = true;
+            if (e.Key == Windows.System.VirtualKey.Escape) { recording = false; launcherShortcut.Content = LauncherShortcut.Current.Title; return; }
+            static bool Down(Windows.System.VirtualKey key) =>
+                Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+            if (LauncherShortcut.From(e.Key, Down(Windows.System.VirtualKey.Control), Down(Windows.System.VirtualKey.Menu),
+                    Down(Windows.System.VirtualKey.Shift)) is not { } shortcut) return; // needs Ctrl or Alt with a key
+            SetLauncherShortcut(shortcut);
+        };
+        var resetShortcut = new Button { Content = new FontIcon { Glyph = "\uE7A7", FontSize = 12 }, Padding = new Thickness(8, 6, 8, 6) };
+        ToolTipService.SetToolTip(resetShortcut, "Back to Ctrl+Alt+N");
+        resetShortcut.Click += (_, _) => SetLauncherShortcut(LauncherShortcut.Default);
+        launcherControls = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { launcherShortcut, resetShortcut } };
+        launcherDetail = new TextBlock();
         foreach (var mode in HelloModes) hello.Items.Add(mode);
         hello.SelectedIndex = (int)AuthGate.Current;
         hello.SelectionChanged += async (_, _) =>
@@ -208,8 +323,15 @@ public sealed class SettingsWindow : Window
             SetupRequested?.Invoke();
         };
 
-        var page = new StackPanel { Spacing = 8, Padding = new Thickness(28, 20, 28, 28), MaxWidth = 720 };
-        page.Children.Add(new TextBlock { Text = "Settings", FontSize = 28, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 8) });
+        // Tabs, the same as the Mac's (SettingsTab in SettingsView.swift): one short page each.
+        StackPanel Page() => new() { Spacing = 8, Padding = new Thickness(28, 8, 28, 28), MaxWidth = 720 };
+        var general = Page();
+        var notifications = Page();
+        var sharing = Page();
+        var phoneApps = Page();
+        var phone = Page();
+        var help = Page();
+        var page = general;
         page.Children.Add(Header("Features"));
         page.Children.Add(clipboard);
         page.Children.Add(mirror);
@@ -222,58 +344,196 @@ public sealed class SettingsWindow : Window
             Text = "Turned off, a feature leaves the panel and nothing of it crosses between your devices.",
             FontSize = 12, Foreground = Blocks.Secondary, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(2, 2, 0, 0),
         });
+        page = notifications;
         page.Children.Add(Header("Notifications"));
         page.Children.Add(notificationApps.Entry);
-        page.Children.Add(Row("Clicking a notification opens it", "Either way, “Open on PC” in a notification opens it in a window here.", notificationClick));
+        clickRow = Row("Clicking a notification opens it", "Either way, “Open on PC” in a notification opens it in a window here.", notificationClick);
+        page.Children.Add(clickRow);
+        var clickMore = new Button { Content = "Get More Features…" };
+        clickMore.Click += (_, _) => GetMoreFeatures();
+        clickLockedRow = Row("Clicking a notification opens it on your phone", "Opening it here, in a window, needs Wireless debugging.", clickMore);
+        page.Children.Add(clickLockedRow);
         page.Children.Add(Header("Calls"));
         page.Children.Add(ring);
         page.Children.Add(Header("Now playing"));
         page.Children.Add(mediaKeys);
+        page = sharing;
         page.Children.Add(Header("Screenshots"));
         page.Children.Add(screenshots);
         page.Children.Add(screenshotsToPhone);
-        page.Children.Add(Header("Phone apps"));
-        page.Children.Add(Row("Ask for Windows Hello", "Phone apps work while your phone is locked, so this PC asks before showing them.", hello));
-        page.Children.Add(Row("Open the launcher", "From anywhere: Ctrl+Alt+N.", new TextBlock()));
-        page.Children.Add(startMenu);
-        page.Children.Add(enterSends);
-        page.Children.Add(qualityRow);
-        page.Children.Add(Row("Frame rate", "Above 60, scrolling is smoother on a fast screen; it needs good Wi-Fi and Android 14 or later. For windows opened from now on.", frameRate));
-        page.Children.Add(Header("Phone camera"));
-        page.Children.Add(Row("Camera", "Apps on this PC can use your phone as a webcam: choose \u201CNearside Camera\u201D. The back camera is the better one; this takes effect the next time an app starts it.", cameraSide));
+        phoneAppsSection.Body.Children.Add(startMenu);
+        phoneAppsSection.Body.Children.Add(enterSends);
+        phoneAppsSection.Body.Children.Add(motionRow);
+        phoneAppsSection.Body.Children.Add(qualityRow);
+        phoneAppsSection.Body.Children.Add(Row("Frame rate", "Above 60, scrolling is smoother on a fast screen; it needs good Wi-Fi and Android 14 or later. For windows opened from now on.", frameRate));
+        phoneAppsSection.Body.Children.Add(Row("Play sound", "For windows opened from now on.", sound));
+        phoneAppsSection.Body.Children.Add(microphone);
+        phoneAppsSection.Body.Children.Add(Row("Keyboard layout", "The layout phone apps use for what you type here.", keyboardLayout));
+        phoneAppsSection.Body.Children.Add(Row("Return hidden apps to the phone", "When a window stays minimised that long, its app goes back to your phone.", returnAfter));
+        var launcherRow = Row("Open the launcher", "From anywhere. Use Ctrl or Alt with a key.", launcherControls);
+        launcherDetail = (TextBlock)((StackPanel)((Grid)launcherRow.Child).Children[0]).Children[1];
+        phoneAppsSection.Body.Children.Add(launcherRow);
+        page = general;
+        // Every setup: texts, calls, photos and files show here as phone apps do.
+        page.Children.Add(Header("Privacy"));
+        page.Children.Add(Row("Ask for Windows Hello", "Your texts, calls, photos, files and phone apps work while your phone is locked, so this PC asks before showing them.", hello));
+        page = phoneApps;
+        page.Children.Add(phoneAppsSection.Panel);
+        phoneFilesSection.Body.Children.Add(fileDragsRow);
+        page = sharing;
+        page.Children.Add(phoneFilesSection.Panel);
+        cameraSection.Body.Children.Add(webcam);
+        cameraSection.Body.Children.Add(Row("Camera", "Apps on this PC can use your phone as a webcam: choose \u201CNearside Camera\u201D. The back camera is the better one; this takes effect the next time an app starts it.", cameraSide));
+        page = phoneApps;
+        page.Children.Add(cameraSection.Panel);
+        page = sharing;
         page.Children.Add(Header("Clipboard"));
         page.Children.Add(Row("Keep in history", "Older items are removed as new ones arrive.", historyLimit));
         page.Children.Add(arrival);
         page.Children.Add(toast);
+        page = phone;
         page.Children.Add(Header("Phone"));
         page.Children.Add(Row("Paired with", null, pairedWith));
         page.Children.Add(Row("Phone app", null, appLinked));
+        var getMore = new Button { Content = "Get More Features…" };
+        getMore.Click += (_, _) => GetMoreFeatures();
+        simpleRow = Row("Without Wireless debugging", LockedFeatures.Explanation, getMore);
+        page.Children.Add(simpleRow);
+        var useSimple = new Button { Content = "Use Without Wireless Debugging…" };
+        useSimple.Click += async (_, _) =>
+        {
+            var dialog = new ContentDialog
+            {
+                XamlRoot = Content.XamlRoot,
+                Title = "Use fewer features, without Wireless debugging?",
+                Content = "Without Wireless debugging, Nearside needs no developer options, but leaves out phone apps in windows, call sound on this PC, the phone's files and the webcam."
+                    + (EngineHost.Current.HasDirectPairing ? "" : " Your phone scans a code to pair for it."),
+                PrimaryButtonText = "Switch",
+                CloseButtonText = "Cancel",
+            };
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+            if (EngineHost.Current.HasDirectPairing) { EngineHost.Command("useSimpleSetup"); return; }
+            Close();
+            SetupPageRequested?.Invoke("simplePair");
+        };
+        fullRow = Row("With Wireless debugging", "Without it, Nearside needs no developer options, but leaves out phone apps in windows, call sound on this PC, the phone's files and the webcam.", useSimple);
+        page.Children.Add(fullRow);
         page.Children.Add(battery);
         page.Children.Add(sharedPhone);
+        simpleSharingRow = Row("Several computers", "Every computer paired this way can use the phone at once.", new TextBlock());
+        page.Children.Add(simpleSharingRow);
         alsoConnectedRow = Row("Also connected", null, alsoConnected);
         page.Children.Add(alsoConnectedRow);
         page.Children.Add(Row("Use another phone, or pair again", null, forget));
+        page = help;
+        // Short guides on the website: setup on some phones, and fixing common problems.
+        page.Children.Add(Header("Guides"));
+        foreach (var guide in EngineHost.Current.Guides)
+        {
+            var open = new Button { Content = "Open" };
+            ToolTipService.SetToolTip(open, "Opens in your browser");
+            open.Click += async (_, _) => await Windows.System.Launcher.LaunchUriAsync(new Uri(guide.Url));
+            page.Children.Add(Row(guide.Title, guide.Summary, open));
+        }
+        page = general;
         page.Children.Add(Header("General"));
         page.Children.Add(startup);
         // The version, and checking for a newer one now (as the tray menu's Check for updates).
         var checkUpdates = new Button { Content = "Check for Updates", IsEnabled = Updates.Available };
         checkUpdates.Click += (_, _) => Updates.Check();
         page.Children.Add(Row($"Nearside {(Updates.Build.Length > 0 ? Updates.Version : "(development build)")}",
-            Updates.Available ? "Checked once a day; you choose when to install." : "Development builds don't update themselves.", checkUpdates));
-        settingsPage = new ScrollViewer { Content = page };
+            Updates.Available ? "Updates install with your OK." : "Development builds don't update themselves.", checkUpdates));
+        if (Updates.Available) page.Children.Add(automaticUpdates);
+        page = help;
+        page.Children.Add(Header("Bug reports"));
+        var saveLogs = new Button { Content = "Save Logs" };
+        saveLogs.Click += async (_, _) =>
+        {
+            saveLogs.IsEnabled = false;
+            saveLogs.Content = "Saving…";
+            try { await SaveLogsAsync(); }
+            finally { saveLogs.Content = "Save Logs"; saveLogs.IsEnabled = true; }
+        };
+        page.Children.Add(Row("Logs for a bug report",
+            "What Nearside did recently on this PC and the phone: connection steps, app and device names. Never your messages, notifications or clipboard. Attach the file to your GitHub issue.", saveLogs));
+        // The clipboard first, then screenshots and files, as on the Mac.
+        var shots = sharing.Children.Take(4).ToList();
+        foreach (var shot in shots) sharing.Children.Remove(shot);
+        foreach (var shot in shots) sharing.Children.Add(shot);
+        var pages = new (string Title, string Glyph, StackPanel Page)[]
+        {
+            ("General", "\uE713", general), ("Notifications", "\uEA8F", notifications), ("Sharing", "\uE8C8", sharing),
+            ("Phone apps", "\uF0E2", phoneApps), ("Phone", "\uE8EA", phone), ("Help", "\uE897", help),
+        };
+        var scroller = new ScrollViewer();
+        var tabs = new SelectorBar { Margin = new Thickness(20, 12, 20, 4) };
+        foreach (var (title, glyph, _) in pages) tabs.Items.Add(new SelectorBarItem { Text = title, Icon = new FontIcon { Glyph = glyph } });
+        tabs.SelectionChanged += (_, _) =>
+        {
+            var index = Math.Max(0, tabs.Items.IndexOf(tabs.SelectedItem));
+            scroller.Content = pages[index].Page;
+            scroller.ChangeView(null, 0, null, disableAnimation: true);
+            AppSettings.Set(TabKey, index.ToString());
+        };
+        var shown = int.TryParse(AppSettings.Get(TabKey), out var saved) && saved >= 0 && saved < pages.Length ? saved : 0;
+        tabs.SelectedItem = tabs.Items[shown];
+        scroller.Content = pages[shown].Page;
+        var root = new Grid();
+        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        root.Children.Add(tabs);
+        Grid.SetRow(scroller, 1);
+        root.Children.Add(scroller);
+        settingsPage = root;
         Content = settingsPage;
         if (EngineHost.IsDemo && Environment.GetCommandLineArgs().Contains("--apps")) notificationApps.Open(); // its screenshot
 
         EngineHost.Changed += Render;
-        Closed += (_, _) => { EngineHost.Changed -= Render; notificationApps.Detach(); };
+        EngineHost.Event += OnEvent;
+        Closed += (_, _) => { EngineHost.Changed -= Render; EngineHost.Event -= OnEvent; notificationApps.Detach(); };
         Render(EngineHost.Current);
+    }
+
+    private bool recording, layoutsAsked, fillingLayouts;
+    private readonly StackPanel launcherControls;
+    private TextBlock launcherDetail;
+
+    private void SetLauncherShortcut(LauncherShortcut shortcut)
+    {
+        var previous = LauncherShortcut.Current;
+        LauncherShortcut.Current = shortcut;
+        recording = false;
+        if (!TrayIcon.RegisterLauncherShortcut())
+        {
+            // Another app has it: keep the one that works.
+            LauncherShortcut.Current = previous;
+            TrayIcon.RegisterLauncherShortcut();
+            launcherDetail.Text = $"{shortcut.Title} is taken by another app. Try another.";
+        }
+        else launcherDetail.Text = "From anywhere. Use Ctrl or Alt with a key.";
+        launcherShortcut.Content = LauncherShortcut.Current.Title;
+    }
+
+    /// The phone's keyboard layouts arrived: the choice lists them.
+    private void OnEvent(string name, System.Text.Json.JsonElement e)
+    {
+        if (name != "keyboardLayouts" || !e.TryGetProperty("layouts", out var list)) return;
+        var layouts = list.EnumerateArray().Select(l => l.GetString() ?? "").Where(l => l.Length > 0).ToList();
+        var chosen = AppSettings.KeyboardLayout;
+        if (chosen.Length > 0 && !layouts.Contains(chosen)) layouts.Insert(0, chosen);
+        fillingLayouts = true;
+        keyboardLayout.Items.Clear();
+        keyboardLayout.Items.Add("Same as this PC");
+        foreach (var layout in layouts) keyboardLayout.Items.Add(layout);
+        keyboardLayout.SelectedIndex = chosen.Length > 0 ? keyboardLayout.Items.IndexOf(chosen) : 0;
+        fillingLayouts = false;
     }
 
     public void ShowCentered()
     {
         var hwnd = Microsoft.UI.Win32Interop.GetWindowFromWindowId(AppWindow.Id);
         var scale = Win32.GetDpiForWindow(hwnd) / 96.0;
-        AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(640 * scale), (int)(720 * scale)));
+        AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(780 * scale), (int)(740 * scale)));
         var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
         AppWindow.Move(new Windows.Graphics.PointInt32(area.X + (area.Width - AppWindow.Size.Width) / 2,
                                                          area.Y + (area.Height - AppWindow.Size.Height) / 2));
@@ -300,21 +560,112 @@ public sealed class SettingsWindow : Window
         mediaKeys.IsOn = s.Settings.MediaKeys;
         mediaKeys.CanChange = s.Settings.MediaControls;
         startup.IsOn = Startup.IsOn;
+        microphone.IsOn = s.Settings.Microphone;
+        if (s.Connected && !layoutsAsked && !s.Locked.Contains("phoneApps"))
+        {
+            layoutsAsked = true;
+            EngineHost.Command("keyboardLayouts");
+        }
         var limit = Array.IndexOf(Limits, s.Settings.HistoryLimit);
         if (limit >= 0 && historyLimit.SelectedIndex != limit) historyLimit.SelectedIndex = limit;
         // The phone's own switch: shown once the connected phone has said how it's set.
-        toast.Visibility = s.Connected && s.ClipboardToastHidden != null ? Visibility.Visible : Visibility.Collapsed;
+        var simple = s.ConnectionMode == "direct";
+        toast.Visibility = s.Connected && (s.ClipboardToastHidden != null || simple) ? Visibility.Visible : Visibility.Collapsed;
+        toast.Locked = simple;
+        clipboard.Text = simple
+            ? "Copy here, paste on your phone. From the phone, share text to Nearside; picking up what you copy there needs Wireless debugging."
+            : "Copy on one device, paste on the other, with a history in the panel.";
         toast.IsOn = s.ClipboardToastHidden ?? false;
         pairedWith.Text = s.NeedsSetup ? "Nothing yet" : s.PhoneName;
+        if (simpleRow != null) simpleRow.Visibility = !s.NeedsSetup && simple ? Visibility.Visible : Visibility.Collapsed;
+        if (fullRow != null) fullRow.Visibility = !s.NeedsSetup && !simple ? Visibility.Visible : Visibility.Collapsed;
+        phoneAppsSection.SetLocked(s.Locked.Contains("phoneApps"));
+        phoneFilesSection.SetLocked(s.Locked.Contains("files"));
+        cameraSection.SetLocked(s.Locked.Contains("webcam"));
         appLinked.Text = !s.Connected ? "Not connected" : s.AppLinked ? "Linked" : "Not linked";
         forget.IsEnabled = !s.NeedsSetup;
         // Kept on the phone: the same switch shows on every computer paired with it.
         sharedPhone.IsOn = s.SharedPhone ?? false;
         sharedPhone.CanChange = s.Connected && s.SharedPhone != null;
-        sharedPhone.Visibility = s.NeedsSetup ? Visibility.Collapsed : Visibility.Visible;
+        sharedPhone.Visibility = s.NeedsSetup || s.ConnectionMode == "direct" ? Visibility.Collapsed : Visibility.Visible;
+        if (simpleSharingRow != null) simpleSharingRow.Visibility = !s.NeedsSetup && s.ConnectionMode == "direct" ? Visibility.Visible : Visibility.Collapsed;
+        var phoneApps = !s.Locked.Contains("phoneApps");
+        if (clickRow != null) clickRow.Visibility = phoneApps ? Visibility.Visible : Visibility.Collapsed;
+        if (clickLockedRow != null) clickLockedRow.Visibility = phoneApps ? Visibility.Collapsed : Visibility.Visible;
         alsoConnected.Text = string.Join(", ", s.OtherComputers);
         if (alsoConnectedRow != null)
             alsoConnectedRow.Visibility = s.SharedPhone == true && s.OtherComputers.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// The app's log, headed by how it's set up and connected now, into a file the user picks.
+    private async Task SaveLogsAsync()
+    {
+        var picker = new Windows.Storage.Pickers.FileSavePicker { SuggestedFileName = $"Nearside logs {DateTime.Now:yyyy-MM-dd}" };
+        picker.FileTypeChoices.Add("Text", [".txt"]);
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, Microsoft.UI.Win32Interop.GetWindowFromWindowId(AppWindow.Id));
+        var file = await picker.PickSaveFileAsync();
+        if (file == null) return;
+        string header;
+        unsafe
+        {
+            var p = Native.Diagnostics($"Nearside {(Updates.Build.Length > 0 ? Updates.Version : "(development build)")} for Windows");
+            try { header = System.Runtime.InteropServices.Marshal.PtrToStringUTF8((nint)p) ?? ""; }
+            finally { Native.Free(p); }
+        }
+        var text = header + Environment.NewLine + Environment.NewLine + "== This PC ==" + Environment.NewLine + await Task.Run(Log.ReadAll);
+        await Windows.Storage.FileIO.WriteTextAsync(file, text);
+        // The phone's logs come after (up to 30 seconds): the bridge appends them, then says so.
+        var done = new TaskCompletionSource();
+        void OnEvent(string name, System.Text.Json.JsonElement e)
+        {
+            if (name == "logsSaved" && e.TryGetProperty("path", out var p) && p.GetString() == file.Path) done.TrySetResult();
+        }
+        EngineHost.Event += OnEvent;
+        try
+        {
+            EngineHost.Command("appendPhoneLogs", new { path = file.Path });
+            await Task.WhenAny(done.Task, Task.Delay(40_000));
+        }
+        finally { EngineHost.Event -= OnEvent; }
+        Log.Info("logs saved for a bug report");
+        System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{file.Path}\"");
+    }
+
+    /// To the Wireless debugging steps (the phone stays paired).
+    private void GetMoreFeatures()
+    {
+        EngineHost.Command("useWirelessDebugging");
+        Close();
+        SetupPageRequested?.Invoke("phone");
+    }
+
+    /// A section that the simple setup doesn't have: its header, a lock row while locked, and
+    /// its controls (off while locked).
+    private sealed class LockableSection
+    {
+        public readonly StackPanel Panel = new() { Spacing = 8 };
+        public readonly StackPanel Body = new() { Spacing = 8 };
+        private readonly Border lockRow;
+        private readonly ContentControl holder;
+
+        public LockableSection(string header, Action getMore)
+        {
+            var button = new Button { Content = "Get More Features…" };
+            button.Click += (_, _) => getMore();
+            lockRow = Row("Needs Wireless debugging",
+                "Needs Wireless debugging. Turning it on takes about two minutes; your phone stays paired.", button);
+            holder = new ContentControl { Content = Body, HorizontalContentAlignment = HorizontalAlignment.Stretch, HorizontalAlignment = HorizontalAlignment.Stretch };
+            Panel.Children.Add(Header(header));
+            Panel.Children.Add(lockRow);
+            Panel.Children.Add(holder);
+        }
+
+        public void SetLocked(bool locked)
+        {
+            lockRow.Visibility = locked ? Visibility.Visible : Visibility.Collapsed;
+            holder.IsEnabled = !locked;
+            holder.Opacity = locked ? 0.55 : 1;
+        }
     }
 
     private static TextBlock Header(string text) => new()
@@ -343,4 +694,17 @@ public sealed class SettingsWindow : Window
             Child = grid,
         };
     }
+}
+
+/// What the simple setup leaves out, said the same way wherever it's offered.
+internal static class LockedFeatures
+{
+    public const string Explanation = "Without Wireless debugging, Nearside connects to its phone app only. With it, Nearside also opens phone apps in windows here, plays calls through this PC, shows the phone's files and uses its camera as a webcam. Turning it on takes about two minutes, and your phone stays paired.";
+}
+
+/// A feature the simple setup doesn't have, reached from outside the panel: set by the app to
+/// open the panel and say what it needs, with the way to the full setup.
+internal static class LockedPrompt
+{
+    public static Action<string>? Show;
 }

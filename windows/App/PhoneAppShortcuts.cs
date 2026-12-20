@@ -226,16 +226,44 @@ internal static class PhoneAppShortcuts
         return side > 0 ? (pixels, side, side) : (pixels, (int)decoder.PixelWidth, (int)decoder.PixelHeight);
     }
 
-    private static void Write(string path, string package, string label, string? icon)
+    private static void Write(string path, string package, string label, string? icon) =>
+        WriteShortcut(path, Arguments(package), $"{label} on your phone, in a window (Nearside)", icon);
+
+    /// A shortcut to this Nearside with [arguments] (also the "Send to" one, SendToPhone).
+    public static void WriteShortcut(string path, string arguments, string description, string? icon = null)
     {
         var link = (IShellLinkW)new ShellLink();
         link.SetPath(Environment.ProcessPath!);
-        link.SetArguments(Arguments(package));
-        link.SetDescription($"{label} on your phone, in a window (Nearside)");
+        link.SetArguments(arguments);
+        link.SetDescription(description);
         link.SetWorkingDirectory(AppContext.BaseDirectory);
         if (icon != null) link.SetIconLocation(icon, 0);
         ((IPersistFile)link).Save(path, true);
         Marshal.ReleaseComObject(link);
+    }
+
+    /// What an existing shortcut starts, and with which arguments; null if there's none.
+    public static (string Path, string Arguments)? Target(string path)
+    {
+        if (!File.Exists(path)) return null;
+        var link = (IShellLinkW)new ShellLink();
+        try
+        {
+            ((IPersistFile)link).Load(path, 0);
+            var target = new System.Text.StringBuilder(1024);
+            link.GetPath(target, target.Capacity, 0, 0);
+            var args = new System.Text.StringBuilder(1024);
+            link.GetArguments(args, args.Capacity);
+            return (target.ToString(), args.ToString());
+        }
+        catch (COMException)
+        {
+            return null;
+        }
+        finally
+        {
+            Marshal.ReleaseComObject(link);
+        }
     }
 
     /// What an existing shortcut runs Nearside with; null if there's none (or it can't be read).

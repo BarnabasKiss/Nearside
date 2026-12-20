@@ -59,7 +59,11 @@ internal static unsafe partial class Updates
         // A minute after starting, then daily.
         var timer = uiQueue.CreateTimer();
         timer.Interval = TimeSpan.FromMinutes(1);
-        timer.Tick += (t, _) => { t.Interval = TimeSpan.FromHours(24); _ = CheckAsync(manual: false); };
+        timer.Tick += (t, _) =>
+        {
+            t.Interval = TimeSpan.FromHours(24);
+            if (AppSettings.AutomaticUpdates) _ = CheckAsync(manual: false); // Settings → General
+        };
         timer.Start();
         checkTimer = timer;
     }

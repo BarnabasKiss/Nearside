@@ -143,7 +143,7 @@ extension SyncEngine {
     }
 
     /// Icons for `apps`: from the disk cache, the rest from the phone (a dozen per request, as each
-    /// is ~30 KB of base64), cached as they come. Apps the phone couldn't draw are left out.
+    /// is ~30 KB of base64), cached as they come. Apps the phone couldn't draw come as placeholders.
     public func phoneAppIcons(for apps: [PhoneApp], onBatch: @MainActor ([String: PhoneAppIcon]) -> Void) async {
         var missing: [PhoneApp] = []
         var cached: [String: PhoneAppIcon] = [:]
@@ -151,7 +151,7 @@ extension SyncEngine {
             if let icon = PhoneIconCache.cached(app) { cached[app.id] = icon } else { missing.append(app) }
         }
         if !cached.isEmpty { onBatch(cached) }
-        // Batches of 12, three at a time (the phone draws each on a thread of its own); one that
+        // Batches of 12, three asked at a time (the phone draws them one after another); one that
         // fails or times out is skipped, not the end of the rest.
         let batches = stride(from: 0, to: missing.count, by: 12).map { Array(missing[$0..<min($0 + 12, missing.count)]) }
         for wave in stride(from: 0, to: batches.count, by: 3) {

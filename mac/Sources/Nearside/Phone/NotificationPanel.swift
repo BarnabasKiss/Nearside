@@ -105,9 +105,10 @@ struct NotificationCard: View {
                     }
                     .frame(width: 16, height: 16)
                     .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-                    Text(note.app).lineLimit(1)
-                    Text("·")
-                    Text(Self.age(note.posted))
+                    HStack(spacing: 0) {
+                        Text(note.app).lineLimit(1)
+                        Text(", \(Self.age(note.posted))")
+                    }
                     Spacer(minLength: 0)
                 }
                 .font(.system(size: 11.5))

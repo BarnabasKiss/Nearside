@@ -8,6 +8,147 @@
     <language>en</language>
     <!-- releases: newest first -->
     <item>
+      <title>Nearside 0.9.8</title>
+      <pubDate>Sat, 12 Dec 2026 16:33:38 GMT</pubDate>
+      <sparkle:version>423</sparkle:version>
+      <sparkle:shortVersionString>0.9.8</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>10.0.19045</sparkle:minimumSystemVersion>
+      <description><![CDATA[<style>:root{color-scheme:light dark}body{font:13px 'Segoe UI',sans-serif;margin:12px 16px;background:Canvas;color:CanvasText}ul{padding-left:18px;margin:0}li{margin:5px 0;line-height:1.4}</style><ul>
+<li><b>Finding your phone on more networks:</b> when the network doesn't pass on discovery (often the case for a PC wired to the router while the phone is on Wi-Fi), Nearside now tries the phone's last address, then looks for it on the PC's network. The phone app updates to 0.6.6 for this.</li>
+<li><b>No more frozen phone-app windows:</b> if the phone stops answering while a phone-app window is open, the window now says it's reconnecting, instead of staying frozen on the last picture.</li>
+</ul>]]></description>
+      <enclosure url="https://github.com/ramiejleh/Nearside/releases/download/v0.9.8/Nearside-0.9.8-arm64.exe" sparkle:os="windows-arm64" sparkle:installerArguments="/SILENT /SP- /NOCANCEL /RELAUNCH" type="application/octet-stream" sparkle:edSignature="NhPk0TIG5TUQxBwT2KbFbfDstu4wKwoHZCszgZ83klHHur9VwHXOLeoOfiW1Bm7e9BdXZC75OmDjZeyHNBLdBQ==" length="98464883"/>
+      <enclosure url="https://github.com/ramiejleh/Nearside/releases/download/v0.9.8/Nearside-0.9.8-x64.exe" sparkle:os="windows-x64" sparkle:installerArguments="/SILENT /SP- /NOCANCEL /RELAUNCH" type="application/octet-stream" sparkle:edSignature="w0vZ21N+2BaOzi2dZm6hbD37uOMES5UQUWlwbBvXDOdxAe1wAy/PwMfLQPB4NDcgzY8kasYVkQslh1mB5gCXAQ==" length="117694536"/>
+    </item>
+    <item>
+      <title>Nearside 0.9.7</title>
+      <pubDate>Thu, 10 Dec 2026 17:32:53 GMT</pubDate>
+      <sparkle:version>420</sparkle:version>
+      <sparkle:shortVersionString>0.9.7</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>10.0.19045</sparkle:minimumSystemVersion>
+      <description><![CDATA[<style>:root{color-scheme:light dark}body{font:13px 'Segoe UI',sans-serif;margin:12px 16px;background:Canvas;color:CanvasText}ul{padding-left:18px;margin:0}li{margin:5px 0;line-height:1.4}</style><ul>
+<li><b>Windows 10:</b> Nearside now also installs on Windows 10 22H2. Nothing changes on Windows 11.</li>
+<li>If you've tried Nearside with another phone, the device report form now asks which version of Nearside you used.</li>
+</ul>]]></description>
+      <enclosure url="https://github.com/ramiejleh/Nearside/releases/download/v0.9.7/Nearside-0.9.7-arm64.exe" sparkle:os="windows-arm64" sparkle:installerArguments="/SILENT /SP- /NOCANCEL /RELAUNCH" type="application/octet-stream" sparkle:edSignature="AsGMDN6K6zSXRsr8nmF6r1PRCw6oAyTf3GShPZVjPI7efN33epgLINwo+kV82GcgZ7QA3AGyoyBOoarmpYq/BA==" length="98436170"/>
+      <enclosure url="https://github.com/ramiejleh/Nearside/releases/download/v0.9.7/Nearside-0.9.7-x64.exe" sparkle:os="windows-x64" sparkle:installerArguments="/SILENT /SP- /NOCANCEL /RELAUNCH" type="application/octet-stream" sparkle:edSignature="RSK9J1Sqf9p4UNy5H21Mtc1sOqvkmTX7pDPzJ5DSn3LxJSH6+irHpAQHVpnH2Fc2Bapfw6Iz/tiSJzGfa7cPAw==" length="117670780"/>
+    </item>
+    <item>
+      <title>Nearside 0.9.6</title>
+      <pubDate>Tue, 08 Dec 2026 21:17:33 GMT</pubDate>
+      <sparkle:version>417</sparkle:version>
+      <sparkle:shortVersionString>0.9.6</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>10.0.22000</sparkle:minimumSystemVersion>
+      <description><![CDATA[<style>:root{color-scheme:light dark}body{font:13px 'Segoe UI',sans-serif;margin:12px 16px;background:Canvas;color:CanvasText}ul{padding-left:18px;margin:0}li{margin:5px 0;line-height:1.4}</style><ul>
+<li><b>Opening phone apps, more reliably:</b> Nearside now reads each app's icon as the app ships it, without the phone's icon theme, so a theme can no longer stop Nearside on the phone. If an icon still can't be drawn, that app gets a plain placeholder and the connection stays up.</li>
+</ul>]]></description>
+      <enclosure url="https://github.com/ramiejleh/Nearside/releases/download/v0.9.6/Nearside-0.9.6-arm64.exe" sparkle:os="windows-arm64" sparkle:installerArguments="/SILENT /SP- /NOCANCEL /RELAUNCH" type="application/octet-stream" sparkle:edSignature="uT8pN2ttqQvCFukg0ek/Jf4q6y5vc/7xcUAEJapUSFMmcroiWyCGC2sMtHQxlIr+MJ/Sf+lMKiWLXHxaeZKmCg==" length="98434294"/>
+      <enclosure url="https://github.com/ramiejleh/Nearside/releases/download/v0.9.6/Nearside-0.9.6-x64.exe" sparkle:os="windows-x64" sparkle:installerArguments="/SILENT /SP- /NOCANCEL /RELAUNCH" type="application/octet-stream" sparkle:edSignature="EXBcGzizmvWTCcpLyDbk1D4ImDBLAYVUY0j6q68treWKuAGFtEHO64mJO0/YuRC2ddWKEmmvLvMyfZuFTNxXAQ==" length="117675325"/>
+    </item>
+    <item>
+      <title>Nearside 0.9.5</title>
+      <pubDate>Tue, 08 Dec 2026 20:50:37 GMT</pubDate>
+      <sparkle:version>415</sparkle:version>
+      <sparkle:shortVersionString>0.9.5</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>10.0.22000</sparkle:minimumSystemVersion>
+      <description><![CDATA[<style>:root{color-scheme:light dark}body{font:13px 'Segoe UI',sans-serif;margin:12px 16px;background:Canvas;color:CanvasText}ul{padding-left:18px;margin:0}li{margin:5px 0;line-height:1.4}</style><ul>
+<li><b>Opening phone apps:</b> on some phones, mostly Samsung phones with a theme, one app's icon stopped Nearside on the phone, so the connection dropped every time you opened your phone's apps. That app now gets a plain placeholder icon, and everything else works as before.</li>
+</ul>]]></description>
+      <enclosure url="https://github.com/ramiejleh/Nearside/releases/download/v0.9.5/Nearside-0.9.5-arm64.exe" sparkle:os="windows-arm64" sparkle:installerArguments="/SILENT /SP- /NOCANCEL /RELAUNCH" type="application/octet-stream" sparkle:edSignature="wKrhIcvTOZmkJTy6/9BSCxncNfuuGNIVk5R9wqLG4G2qCm2oL5tSlXXtUxV3zaZMkbKFBerPJ3LLQald+4hhDg==" length="98438420"/>
+      <enclosure url="https://github.com/ramiejleh/Nearside/releases/download/v0.9.5/Nearside-0.9.5-x64.exe" sparkle:os="windows-x64" sparkle:installerArguments="/SILENT /SP- /NOCANCEL /RELAUNCH" type="application/octet-stream" sparkle:edSignature="YTnI85wPfaz2Kpduz/YZewoodrMxXEZH7M4uWBuVVVGoNmbW3UzScxGl+rWma9eXuzq6mydqRL9qKSpSoHeHBA==" length="117666977"/>
+    </item>
+    <item>
+      <title>Nearside 0.9.4</title>
+      <pubDate>Tue, 08 Dec 2026 17:48:08 GMT</pubDate>
+      <sparkle:version>413</sparkle:version>
+      <sparkle:shortVersionString>0.9.4</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>10.0.22000</sparkle:minimumSystemVersion>
+      <description><![CDATA[<style>:root{color-scheme:light dark}body{font:13px 'Segoe UI',sans-serif;margin:12px 16px;background:Canvas;color:CanvasText}ul{padding-left:18px;margin:0}li{margin:5px 0;line-height:1.4}</style><ul>
+<li><b>Phones with many notifications:</b> Nearside no longer closes a few seconds after connecting to a phone with a long list of notifications. The panel shows the newest 50, and says how many more are on the phone.</li>
+</ul>]]></description>
+      <enclosure url="https://github.com/ramiejleh/Nearside/releases/download/v0.9.4/Nearside-0.9.4-arm64.exe" sparkle:os="windows-arm64" sparkle:installerArguments="/SILENT /SP- /NOCANCEL /RELAUNCH" type="application/octet-stream" sparkle:edSignature="ocMZu7Nqz8B77VwGdgEarna63HLaAHXwRMYCmie1V4pixQ6cn16uU3zbTqV6Ea6FbFOaPw4l/e+pheHxc0u/AQ==" length="98428743"/>
+      <enclosure url="https://github.com/ramiejleh/Nearside/releases/download/v0.9.4/Nearside-0.9.4-x64.exe" sparkle:os="windows-x64" sparkle:installerArguments="/SILENT /SP- /NOCANCEL /RELAUNCH" type="application/octet-stream" sparkle:edSignature="PfJCeijig0rwjIRPIrps7u74OGwFCJcw9vsxPWx3XR77vq/BGrkpdllMBwaUa1oi0mbl9YjsdxyauIY3DafiCg==" length="117668276"/>
+    </item>
+    <item>
+      <title>Nearside 0.9.3</title>
+      <pubDate>Sun, 06 Dec 2026 21:47:35 GMT</pubDate>
+      <sparkle:version>411</sparkle:version>
+      <sparkle:shortVersionString>0.9.3</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>10.0.22000</sparkle:minimumSystemVersion>
+      <description><![CDATA[<style>:root{color-scheme:light dark}body{font:13px 'Segoe UI',sans-serif;margin:12px 16px;background:Canvas;color:CanvasText}ul{padding-left:18px;margin:0}li{margin:5px 0;line-height:1.4}</style><ul>
+<li><b>A clearer choice in setup:</b> the recommended setup comes first, with what it adds, and the setup without developer options sits below it, with what it leaves out. What both include is said once, above them.</li>
+</ul>]]></description>
+      <enclosure url="https://github.com/ramiejleh/Nearside/releases/download/v0.9.3/Nearside-0.9.3-arm64.exe" sparkle:os="windows-arm64" sparkle:installerArguments="/SILENT /SP- /NOCANCEL /RELAUNCH" type="application/octet-stream" sparkle:edSignature="1UlswnK1bQM4Fw/lVtSkHOUaL3pJDdcTBOh1D6mNiJCe4erKU3/o2vt4FfGHbulAunj8m1lJG6lDnVihCxakDA==" length="98431602"/>
+      <enclosure url="https://github.com/ramiejleh/Nearside/releases/download/v0.9.3/Nearside-0.9.3-x64.exe" sparkle:os="windows-x64" sparkle:installerArguments="/SILENT /SP- /NOCANCEL /RELAUNCH" type="application/octet-stream" sparkle:edSignature="1ktbfdlB4G4z2fPWpoQV2D+WDHxqMP4m5MlLRZwN+mXtrsIwP7UKu6Rh82erb36orXbEMWNc8BgEzhYWhWlDBw==" length="117659225"/>
+    </item>
+    <item>
+      <title>Nearside 0.9.2</title>
+      <pubDate>Sat, 05 Dec 2026 21:00:06 GMT</pubDate>
+      <sparkle:version>407</sparkle:version>
+      <sparkle:shortVersionString>0.9.2</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>10.0.22000</sparkle:minimumSystemVersion>
+      <description><![CDATA[<style>:root{color-scheme:light dark}body{font:13px 'Segoe UI',sans-serif;margin:12px 16px;background:Canvas;color:CanvasText}ul{padding-left:18px;margin:0}li{margin:5px 0;line-height:1.4}</style><ul>
+<li>The apps launcher no longer flashes empty and redraws itself the first times you open it.</li>
+</ul>]]></description>
+      <enclosure url="https://github.com/ramiejleh/Nearside/releases/download/v0.9.2/Nearside-0.9.2-arm64.exe" sparkle:os="windows-arm64" sparkle:installerArguments="/SILENT /SP- /NOCANCEL /RELAUNCH" type="application/octet-stream" sparkle:edSignature="qaL14MbEOPeRvZO/zVwzmJE9/V8lRLsV3ygt+4uhLET6nNXN+0fLLX16tBPpmj4oT5QeZikxs6eILeYnff3ZBA==" length="98425157"/>
+      <enclosure url="https://github.com/ramiejleh/Nearside/releases/download/v0.9.2/Nearside-0.9.2-x64.exe" sparkle:os="windows-x64" sparkle:installerArguments="/SILENT /SP- /NOCANCEL /RELAUNCH" type="application/octet-stream" sparkle:edSignature="66CaIsIdkpPHqOX1o7hMcPWpWsaa/VAtczB+PJHmytY8RVr/B3Usn/lNb4Tl+LfKRh4l2tDUXjxke8kwaemEBg==" length="117653685"/>
+    </item>
+    <item>
+      <title>Nearside 0.9.1</title>
+      <pubDate>Sat, 05 Dec 2026 20:35:12 GMT</pubDate>
+      <sparkle:version>405</sparkle:version>
+      <sparkle:shortVersionString>0.9.1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>10.0.22000</sparkle:minimumSystemVersion>
+      <description><![CDATA[<style>:root{color-scheme:light dark}body{font:13px 'Segoe UI',sans-serif;margin:12px 16px;background:Canvas;color:CanvasText}ul{padding-left:18px;margin:0}li{margin:5px 0;line-height:1.4}</style><ul>
+<li><b>Smooth motion:</b> phone-app windows now even out Wi-Fi hiccups, with only as much delay as the connection needs. Settings, Phone apps, Motion has Responsive if you'd rather see each frame the moment it arrives.</li>
+<li><b>Your keyboard layout:</b> phone apps type with this PC's keyboard layout, so letters like æ, ü or é come out right. Settings can pick another layout.</li>
+<li><b>More phone-app settings:</b> play sound on this PC or the phone, use this PC's microphone or not, and send a window's app back to the phone after it's been minimised a while.</li>
+<li><b>Your own launcher shortcut:</b> Settings, Phone apps changes Ctrl+Alt+N.</li>
+<li>Settings has switches for the phone camera as a webcam and for checking for updates automatically.</li>
+<li>The two ways to use Nearside are now named for what they are: <b>with Wireless debugging</b> and <b>without Wireless debugging</b>, in setup and Settings.</li>
+</ul>]]></description>
+      <enclosure url="https://github.com/ramiejleh/Nearside/releases/download/v0.9.1/Nearside-0.9.1-arm64.exe" sparkle:os="windows-arm64" sparkle:installerArguments="/SILENT /SP- /NOCANCEL /RELAUNCH" type="application/octet-stream" sparkle:edSignature="sSAIM7OVHmiZtopYRE854lz1xKE1CCYPeWxfsDDxYscY26hlIjBa+xNJitnR36bBfMPhZx0uSY5okzBN82EGCA==" length="98430061"/>
+      <enclosure url="https://github.com/ramiejleh/Nearside/releases/download/v0.9.1/Nearside-0.9.1-x64.exe" sparkle:os="windows-x64" sparkle:installerArguments="/SILENT /SP- /NOCANCEL /RELAUNCH" type="application/octet-stream" sparkle:edSignature="jm9GNnbQw675eeixcUx8rAQThwI3fZ8ayvMF3jvptjRZusEaCBJN++R1PCgV0Xj0yFKobuCM9JCj8KySXGUcCQ==" length="117667037"/>
+    </item>
+    <item>
+      <title>Nearside 0.9.0</title>
+      <pubDate>Sat, 05 Dec 2026 17:55:28 GMT</pubDate>
+      <sparkle:version>398</sparkle:version>
+      <sparkle:shortVersionString>0.9.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>10.0.22000</sparkle:minimumSystemVersion>
+      <description><![CDATA[<style>:root{color-scheme:light dark}body{font:13px 'Segoe UI',sans-serif;margin:12px 16px;background:Canvas;color:CanvasText}ul{padding-left:18px;margin:0}li{margin:5px 0;line-height:1.4}</style><ul>
+<li><b>Set up without developer options:</b> Nearside now works without Wireless debugging. Scan a code with the phone's camera, install the Nearside app from the page that opens, and it pairs. It has notifications, texts, calls, now playing, photos, files and the clipboard to the phone. Phone apps in windows, call sound on the PC, the phone's folders, the webcam and USB need Wireless debugging. Turn it on any time with Get More Features, without pairing again.</li>
+<li><b>Calls window:</b> Calls in the panel shows your contacts with their pictures, your recent calls and a keypad. With Wireless debugging, click Call to call through this PC; it says Calling… straight away.</li>
+<li><b>Windows Hello for texts, calls, photos and files:</b> the Messages, Calls, Photos and Files windows ask first, as phone apps do. One unlock covers them all. Without Windows Hello, Nearside asks for your Windows password.</li>
+<li><b>Settings in tabs:</b> General, Notifications, Sharing, Phone apps, Phone and Help.</li>
+<li><b>Guides:</b> Settings, Help links to short guides, such as setting up Xiaomi, Redmi and POCO phones and what to do when the PC can't find the phone. The phone app lists them too.</li>
+<li><b>Save Logs:</b> in Settings, Help, one file with what Nearside did on this PC and the phone, to attach to a bug report. It never holds your messages, notifications or clipboard.</li>
+<li>The panel's buttons are icons, with their names when you point at them.</li>
+<li>On Xiaomi, Redmi and POCO phones, setup says which developer switch is missing.</li>
+<li>Opening setup again starts from the beginning, instead of showing "You're all set".</li>
+</ul>]]></description>
+      <enclosure url="https://github.com/ramiejleh/Nearside/releases/download/v0.9.0/Nearside-0.9.0-arm64.exe" sparkle:os="windows-arm64" sparkle:installerArguments="/SILENT /SP- /NOCANCEL /RELAUNCH" type="application/octet-stream" sparkle:edSignature="MRBURIoEyMpumLcJ+O09Fh/OG/BOWi9A2m5KAmZvVAWk+uwhf0iJ6vj0qETnoxNCs2PAUYRjt7vYLAYf31qdDQ==" length="98411258"/>
+      <enclosure url="https://github.com/ramiejleh/Nearside/releases/download/v0.9.0/Nearside-0.9.0-x64.exe" sparkle:os="windows-x64" sparkle:installerArguments="/SILENT /SP- /NOCANCEL /RELAUNCH" type="application/octet-stream" sparkle:edSignature="DDEaUjb1Oa0+CxqcUQLfDRMWZ1xXg/TUe9opxUiT5rrsdXoSNmllWsWrFevseshq7T20l2yKFpP3PE6fja7dCA==" length="117657614"/>
+    </item>
+    <item>
+      <title>Nearside 0.8.0</title>
+      <pubDate>Fri, 04 Dec 2026 21:26:38 GMT</pubDate>
+      <sparkle:version>350</sparkle:version>
+      <sparkle:shortVersionString>0.8.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>10.0.22000</sparkle:minimumSystemVersion>
+      <description><![CDATA[<style>:root{color-scheme:light dark}body{font:13px 'Segoe UI',sans-serif;margin:12px 16px;background:Canvas;color:CanvasText}ul{padding-left:18px;margin:0}li{margin:5px 0;line-height:1.4}</style><ul>
+<li><b>All your photos:</b> See all in the panel's photo strip opens every photo on the phone in a window, newest first by month. Click one to open it, drag it out, or right-click to save it.</li>
+<li><b>Files on the phone:</b> Files in the panel opens the phone's Download and Documents folders. Open a file, drag it out, or right-click to save it. Drop files from this PC on the window to copy them into the folder it shows.</li>
+<li><b>Send files from this PC:</b> right-click files in File Explorer and choose Send to, then Your phone (Nearside).</li>
+<li><b>Picture and group messages:</b> pictures in text messages show in the conversation; click one to save it to Downloads. Group conversations show who sent each message.</li>
+<li>Photos dragged out of the panel land reliably, with Windows' own copy progress. Settings choose which kinds of files drag out of the Files window.</li>
+<li>The Apps window shows your apps at once instead of asking the phone each time Nearside starts.</li>
+<li>When two computers share a phone and both update its app at once, neither reports the update as failed.</li>
+</ul>]]></description>
+      <enclosure url="https://github.com/ramiejleh/Nearside/releases/download/v0.8.0/Nearside-0.8.0-arm64.exe" sparkle:os="windows-arm64" sparkle:installerArguments="/SILENT /SP- /NOCANCEL /RELAUNCH" type="application/octet-stream" sparkle:edSignature="ZAzUT/gklGXMLrRzgzN12QTuRSJZ6yyVYjHrEulRou8E9remAoNSjNCmdA/ZEtlIWUM7dhogL812GIqyf4TQAQ==" length="98169743"/>
+      <enclosure url="https://github.com/ramiejleh/Nearside/releases/download/v0.8.0/Nearside-0.8.0-x64.exe" sparkle:os="windows-x64" sparkle:installerArguments="/SILENT /SP- /NOCANCEL /RELAUNCH" type="application/octet-stream" sparkle:edSignature="NHmO+yU9X8lJb6ohQF/71KHgCjlBOrnbOqSHNRgyTN+V6P+dcMjqXW8fRTt0ETR84PPnV7zBxrhmxqo43j8zDg==" length="117390278"/>
+    </item>
+    <item>
       <title>Nearside 0.7.0</title>
       <pubDate>Fri, 04 Dec 2026 05:56:01 GMT</pubDate>
       <sparkle:version>322</sparkle:version>

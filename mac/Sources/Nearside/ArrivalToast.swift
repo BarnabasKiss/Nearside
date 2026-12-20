@@ -74,10 +74,10 @@ private struct ToastView: View {
                 .scaleEffect(1.15)
                 .padding(.top, 1)
             VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 4) {
+                HStack(spacing: 0) {
                     Text("From \(phoneName)")
                         .font(.system(size: 12, weight: .semibold))
-                    Text("· copied to your Mac")
+                    Text(", copied to your Mac")
                         .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
                 }

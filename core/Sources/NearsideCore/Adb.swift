@@ -120,6 +120,13 @@ public enum Adb {
         let r = shell(serial, "mkdir -p \(dir) && chmod 700 \(dir) && umask 077 && "
             + "{ [ \"$(cat \(file) 2>/dev/null)\" = \(Token.value) ] || printf %s \(Token.value) > \(file); }; "
             + "getprop ro.product.model; ps -A -o USER,NAME")
+        // No answer at all (-1: our own "couldn't ask"): the connection only looked alive, as
+        // when the phone left the Wi-Fi without closing it. Dropped, so the next try connects
+        // afresh; reusing it failed every minute until Nearside was restarted.
+        guard r.code != -1 else {
+            Native.disconnect()
+            return .failure(.notFound)
+        }
         // When the command fails, `out` is the error ("timed out"), which became the phone's name.
         let out = r.ok ? r.out : ""
         let model = out.split(separator: "\n", omittingEmptySubsequences: false).first.map(String.init)
@@ -191,7 +198,15 @@ public enum Adb {
         guard let installed = installedAppVersion(serial), installed < version else { return .upToDate }
         let r = install(apk)
         guard r.ok else {
-            return r.out.contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE") ? .otherSignature : .failed(r.out)
+            if r.out.contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE") { return .otherSignature }
+            // Another computer sharing the phone is installing the same update right now (the
+            // phone takes one at a time): wait for it to land rather than call it a failure.
+            let othersInstall = r.out.contains("INSTALL_FAILED_DUPLICATE_PACKAGE") || r.out.contains("pending install")
+            for _ in 0..<(othersInstall ? 30 : 1) {
+                if let now = installedAppVersion(serial), now >= version { return .upToDate }
+                if othersInstall { Thread.sleep(forTimeInterval: 2) }
+            }
+            return .failed(r.out)
         }
         stopHelper(serial)
         return .updated
@@ -208,12 +223,22 @@ public enum Adb {
         return r
     }
 
-    /// What setup grants so the app works in the background.
-    static func grantBackground(_ serial: String) {
-        _ = shell(serial, "pm grant \(appPackage) android.permission.WRITE_SECURE_SETTINGS")
+    /// What setup grants so the app works in the background. False when the phone refused the
+    /// app the right to turn Wireless debugging back on (Xiaomi's phones do, unless "USB
+    /// debugging (Security settings)" is on).
+    @discardableResult
+    static func grantBackground(_ serial: String) -> Bool {
+        let secure = shell(serial, "pm grant \(appPackage) android.permission.WRITE_SECURE_SETTINGS")
         _ = shell(serial, "cmd deviceidle whitelist +\(appPackage)")
         // Launching once takes the app out of the "stopped" state so it gets BOOT_COMPLETED.
         _ = shell(serial, "am start -n \(appPackage)/dev.nearside.MainActivity")
+        return secure.ok && !secure.out.contains("Exception")
+    }
+
+    /// A Xiaomi, Redmi or POCO phone (MIUI or HyperOS), whose extra developer switches setup names.
+    static func isXiaomi(_ serial: String) -> Bool {
+        let r = shell(serial, "getprop ro.product.manufacturer; getprop ro.product.brand")
+        return r.ok && ["xiaomi", "redmi", "poco"].contains { r.out.lowercased().contains($0) }
     }
 
     /// Grants or revokes the app's notification access (no settings screen needed).
@@ -228,9 +253,12 @@ public enum Adb {
         shell(serial, "pm grant \(appPackage) android.permission.POST_NOTIFICATIONS").ok
     }
 
-    /// Lets the phone app read the network type (5G, LTE) for the Mac's phone status.
+    /// Lets the phone app read the network type (5G, LTE) for the Mac's phone status, and
+    /// contacts and recent calls for the Calls window.
     static func grantPhoneStatus(_ serial: String) -> Bool {
-        shell(serial, "pm grant \(appPackage) android.permission.READ_PHONE_STATE").ok
+        ["READ_PHONE_STATE", "READ_CONTACTS", "READ_CALL_LOG"]
+            .map { "pm grant \(appPackage) android.permission.\($0)" }
+            .allSatisfy { shell(serial, $0).ok }
     }
 
     /// Grants or revokes the phone app's access to photos (for the panel's recent photos).
@@ -238,10 +266,11 @@ public enum Adb {
         shell(serial, "pm \(allowed ? "grant" : "revoke") \(appPackage) android.permission.READ_MEDIA_IMAGES").ok
     }
 
-    /// Grants or revokes reading/sending SMS and reading contacts (for names in Messages).
+    /// Grants or revokes reading/sending SMS. Contacts (names in Messages) stay: the Calls window
+    /// needs them too (grantPhoneStatus).
     static func setSmsAccess(_ serial: String, allowed: Bool) -> Bool {
         let verb = allowed ? "grant" : "revoke"
-        var commands = ["READ_SMS", "SEND_SMS", "READ_CONTACTS"].map { "pm \(verb) \(appPackage) android.permission.\($0)" }
+        var commands = ["READ_SMS", "SEND_SMS"].map { "pm \(verb) \(appPackage) android.permission.\($0)" }
         // Without this app-op Android silently ignores our writes (marking texts read).
         commands.append("appops set \(appPackage) WRITE_SMS \(allowed ? "allow" : "default")")
         return shell(serial, commands.joined(separator: "; ")).ok
@@ -303,6 +332,12 @@ public enum Adb {
     static func pull(_ serial: String, remote: String, to local: URL) -> Bool {
         guard let adb = Native.current() else { return false }
         return (try? adb.pull(remote, to: local)) != nil
+    }
+
+    /// A folder's entries on the phone, or nil when it couldn't be read.
+    static func list(_ remote: String) -> [AdbConnection.Entry]? {
+        guard let adb = Native.current() else { return nil }
+        return try? adb.list(remote)
     }
 
     /// Android revokes an ADB host after 7 days without a fresh connection; reconnecting renews it.

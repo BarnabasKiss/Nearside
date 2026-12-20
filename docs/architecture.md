@@ -12,7 +12,7 @@ design see [security.md](security.md); for the phone-app stream format see
 ## The three pieces
 
 ```
-Mac or PC app ──(adb over TLS, wireless debugging)──> helper (shell user) <──(Binder)──> phone app
+Mac or PC app ──(adb over TLS, Wireless debugging)──> helper (shell user) <──(Binder)──> phone app
 ```
 
 - **Computer app**: the computer's (`mac/`, Swift, a menu-bar app) or Windows' (`windows/`, a
@@ -46,12 +46,19 @@ than depending on either.
 
 ### Staying connected
 
-- **Pairing** is wireless debugging's QR code (or its pairing code), handled natively by the
+- **Pairing** is Wireless debugging's QR code (or its pairing code), handled natively by the
   computer (TLS 1.3, SPAKE2, AES-GCM, as in AOSP's adb).
-- After a reboot or Wi-Fi change Android turns wireless debugging back on by itself (on a
+- After a reboot or Wi-Fi change Android turns Wireless debugging back on by itself (on a
   trusted network); the computer finds the phone over mDNS (`_adb-tls-connect._tcp`) and restarts
   the helper if needed. It reconnects every 6 h so Android's 7-day adb authorisation never
   lapses.
+- **Without mDNS:** some computers never see the phone's mDNS (a PC on a cable, behind a router
+  that keeps its Wi-Fi's multicast to the Wi-Fi), and phones don't answer mDNS queries sent to
+  them directly. Then the computer tries the phone's last address, and at most every 30 s every
+  address of its /24 on the expected port: Wireless debugging's last one (learned on Wi-Fi, or
+  over USB with `getprop service.adb.tls.port`), or 47414, where the phone app listens unless
+  something else has it (`PhoneAddress`, `Neighbours`). Whatever answers still has to prove the
+  pinned key, or the pairing secret.
 - **USB:** plugging the paired phone in moves the connection to the cable (native IOUSBHost,
   adb's USB protocol with RSA auth; see security.md for how the phone is proven), and open
   windows resume on it; unplugging falls back to Wi-Fi. The cable is exclusive: if stock adb or
@@ -108,6 +115,45 @@ each new computer joins the others.
 - **Turning it off** with several connected keeps the computer that turned it off; the others are
   taken over.
 
+## Connections and feature modules
+
+Two connections carry the same newline or framed JSON messages, behind one protocol
+(`PhoneChannel` in `core/Sources/NearsideCore/Features/Feature.swift`):
+
+- **The helper link** (`HelperLink`, Wireless debugging): adb over TLS to the shell helper, which
+  relays to the phone app. Capabilities `app` and `shell`.
+- **The direct link** (`DirectChannel`, without Wireless debugging): TLS 1.3 straight to the phone app's
+  own listener (`direct/DirectServer.kt`), framed as a 4-byte length, a kind byte (0: JSON, 1: a
+  file piece on a stream) and the bytes. Capability `app` only.
+
+Each connection decodes messages on its reader thread; only finished messages reach the main
+thread.
+
+**Features** are modules on both sides, with the same ids (`FeatureID` on the computer, the
+`id`s in `feature/Features.kt` on the phone):
+
+- `FeatureID` says what each one **requires** (`app`, or `app` and `shell`). Whatever a connection
+  can't do shows locked in the interface (`isAvailable`), with the way to turn on Wireless debugging.
+- On the computer, a `Feature` owns its message types, and hears when the phone app links and
+  when the connection goes. `FeatureRegistry` routes each incoming message to its feature, but
+  only if the connection supports it, the phone app has it and the user has it on. Otherwise the
+  message is dropped, and the trace says why. Notifications (`PhoneNotificationsFeature`) and the
+  clipboard (`ClipboardFeature`) are features of their own; shared text, transfers and phone-app
+  requests still reach `SyncEngine` through `EngineFeature` until they move out too.
+- On the phone, a `PhoneFeature` owns its types the same way (`Features.dispatch`), whichever
+  link the message came over. A slow feature works on its own bounded executor (`background`).
+- **Negotiation:** the phone's `hello` carries its protocol version and feature list
+  (`Protocol.features`, or `Protocol.direct` over the direct link). A computer turns off any
+  feature an older phone app lacks, instead of sending messages nothing answers. A newer phone
+  sending a type an older computer doesn't know is dropped with a trace line, so either side can
+  be ahead.
+- **Settings:** existing ones keep their names. A new feature's settings are named
+  `<featureID>.<setting>`, so they can't collide.
+- **Windows:** the bridge's snapshot is in slices, one per feature area (`Snapshot.slices`), each
+  rebuilt and re-read only when what it reads changes.
+
+To add a feature end to end, see [Adding a feature](adding-a-platform.md#adding-a-feature).
+
 ## Features
 
 ### Clipboard
@@ -142,7 +188,13 @@ until it's back; a shorter drop doesn't count.
 
 ### SMS
 `SmsBridge` reads the Telephony provider and sends with `SmsManager`; the computer grants the
-permissions over adb. RCS chats live in Google Messages' private store and stay with
+permissions over adb. MMS is read only: conversations and messages combine `content://sms` and
+`content://mms`, a group's people come from `mms-sms/conversations?simple=true` and the
+canonical addresses (everyone but you), and a message's pictures are its `image/*` parts. The
+computer asks for a picture's preview (`sms-image`, at most 640 px, one per message for the
+Binder's limit) and saves the full one with `sms-save`, which goes out as a received file.
+Sending MMS isn't supported: Android has no public way for an app that isn't the default SMS app
+to compose one. RCS chats live in Google Messages' private store and stay with
 notification replies. Google Messages ignores the provider's read flag, so marking a
 conversation read also presses that conversation notification's "Mark as read" action.
 
@@ -161,6 +213,14 @@ conversation read also presses that conversation notification's "Mark as read" a
 - **On the phone:** `PhotoFeed` in the phone app lists the 12 newest images from MediaStore, only while the computer asks (`photos-watch`). The computer asks while the panel is open, or while phone screenshots go to the computer.
   - A ContentObserver sends the list again when it changes.
   - Thumbnails go one per message, and only for ids the computer doesn't have (Binder messages are limited to about 1 MB).
+- **The Photos window ("See all"):** the whole library a page at a time (`library-page`, 120 newest first, before a `{date,id}` cursor the phone hands back), only to the computer that asked.
+  - Each page's thumbnails follow (`library-thumbs`), made on their own thread so the next page never waits behind them; closing the window drops those still queued (`library-close`).
+  - Nothing is kept: the list and thumbnails live in memory while the window is open. Windows makes tiles only for the rows on screen.
+
+### Files on the phone
+- **The Files window** reads `/sdcard/Download` and `/sdcard/Documents` with adb sync's `LIST`, one folder at a time while it's open, so the phone app needs no storage permission. Names arrive as they are, with no shell in between.
+- Only those two folders and what's under them can be listed (`PhoneFiles.allowed`: no `.` or `..`); hidden entries and anything that isn't a plain file or folder are left out.
+- A file is pulled like a photo (quarantined, into the cache emptied at launch) only when it's opened, saved or dropped. Only documents, pictures, sound and video open in their app; anything else is shown in its folder.
 - **Phone → computer:** the computer pulls a full photo with adb sync from its `/sdcard/…` path, only when the user drags or opens it, into a cache folder that's emptied at launch.
   - It only accepts plain paths under `/sdcard/`.
   - New screenshots, when that setting is on, are pulled into Downloads, quarantined.
@@ -182,6 +242,13 @@ conversation read also presses that conversation notification's "Mark as read" a
 - **On the Mac:** `PhoneCalls` keeps the calls; `CallPanel` shows a ringing card at the top right
   and, during a call, a card pinned under the menu-bar icon, unless the call's app is open in a
   computer window.
+- **The Calls window** (`PhoneBook` in core, `CallsWindow` on each computer) shows the phone's
+  contacts and recent calls and has a keypad. While it's open the computer asks the app
+  (`PhoneBook.kt`) for `phonebook-contacts` and `phonebook-calls` (`READ_CONTACTS`,
+  `READ_CALL_LOG`), then for contacts' thumbnails 20 at a time (`phonebook-photos`); the app
+  says `phonebook-changed` when either list changes. Calls are placed with `call-place`, by the
+  helper, so only with Wireless debugging (the call's sound comes to the computer); the simple
+  setup shows the lists, with a note over the keypad on getting calling.
 - **Missed calls** are the Phone app's own notification, mirrored with its buttons.
 - **A phone call's sound on the computer** (`CallAudio` in the helper, `CallAudioSession` on the
   computer): a "call" stream on the display socket (role 4, same tickets and proofs). The helper
@@ -256,7 +323,9 @@ The phone and the protocol are the same; a PC is another paired desktop (it says
 - **Notifications:** Windows app notifications, with buttons, a reply box and "Open on PC".
 - **Webcam:** `NearsideCamera.dll`, a Media Foundation media source registered machine-wide,
   which Windows' camera service (Frame Server) loads. The app feeds it NV12 frames over a named
-  pipe; the DLL only accepts `Nearside.exe` from its own folder.
+  pipe; the DLL only accepts `Nearside.exe` from its own folder. Windows 11 only: the DLL links
+  `MFCreateVirtualCamera` (build 22000), so the installer leaves it out on Windows 10 and the app
+  doesn't start the camera there (`CameraFeed.Supported`).
 - **Phone apps:** windows with their own taskbar buttons, Start-menu shortcuts (`nearside:`
   links), a launcher (Ctrl+Alt+N), and Windows Hello before they show.
 - **Updates:** WinSparkle reads `site/appcast-windows.xml`; installers are Inno Setup, per machine.
@@ -309,7 +378,9 @@ its task moved there) and the display is encoded and streamed to the computer.
   dock.
 - **Locked phone:** displays are always-unlocked and keep a wake lock of their own, so apps work
   with the phone locked in a pocket; the computer asks for Touch ID, Windows Hello or your password
-  first.
+  first. The same gate (`AuthGate`, one unlock for all) covers the Messages, Calls, Photos and
+  Files windows, which also work with the phone locked; open windows cover themselves when the
+  computer locks or sleeps.
 
 ### The computer's microphone
 Each window's virtual audio device also injects sound: what apps on that display record comes from

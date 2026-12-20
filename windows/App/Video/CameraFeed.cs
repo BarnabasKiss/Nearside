@@ -52,11 +52,32 @@ public sealed unsafe partial class CameraFeed : IDisposable
     {
         this.ui = ui;
         EngineHost.Event += OnEvent;
+        Instance = this;
     }
+
+    /// The app's camera, for Settings' switch.
+    public static CameraFeed? Instance { get; private set; }
+
+    /// Settings' switch: the camera appears to this PC's apps, or goes (stopping it if in use).
+    public static void SetOn(bool on)
+    {
+        AppSettings.Webcam = on;
+        if (Instance is not { } feed) return;
+        if (on && feed.camera == 0) feed.Start();
+        else if (!on) feed.Stop();
+    }
+
+    /// Virtual cameras (MFCreateVirtualCamera) came with Windows 11: on Windows 10 the DLL can't load.
+    public static bool Supported => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000);
 
     /// Makes the camera appear to this user's apps (if the installer put the DLL in place).
     public void Start()
     {
+        if (!Supported)
+        {
+            Log.Info("camera: needs Windows 11");
+            return;
+        }
         if (!File.Exists(Path.Combine(AppContext.BaseDirectory, "NearsideCamera.dll")))
         {
             Log.Info("camera: not installed");
@@ -196,6 +217,14 @@ public sealed unsafe partial class CameraFeed : IDisposable
 
     public void Dispose()
     {
+        Stop();
+        EngineHost.Event -= OnEvent;
+        if (Instance == this) Instance = null;
+    }
+
+    /// The camera goes from this PC's apps (an app using it loses it).
+    private void Stop()
+    {
         running = false;
         try
         {
@@ -206,6 +235,7 @@ public sealed unsafe partial class CameraFeed : IDisposable
         }
         if (camera != 0) NearsideCameraRemove(camera);
         camera = 0;
+        Log.Info("camera: removed");
     }
 
     /// Writes a frame to the camera service (any thread; one at a time).

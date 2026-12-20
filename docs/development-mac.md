@@ -103,7 +103,7 @@ Notes:
   captures; blur anything personal before using them. The "How it works" picture is
   [`assets/src/architecture.html`](assets/src/architecture.html), rendered to PNG with a
   headless browser (the command is in the file).
-- Phone apps ask for Touch ID by default; for unattended tests set
+- Phone apps and the Messages, Calls, Photos and Files windows ask for Touch ID by default; for unattended tests set
   `defaults write dev.nearside.mac PhoneApps.authentication never` and delete it afterwards.
 
 ## Code map

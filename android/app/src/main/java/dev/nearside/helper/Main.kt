@@ -256,7 +256,8 @@ object Main {
             Computers.all.size == 1
         }
         Log.d("Mac connected (\"$macName\"${if (first) "" else ", alongside ${Computers.all.size - 1} other computer(s)"})")
-        Computers.sendTo(computer, JSONObject().put("t", "hello").put("sdk", android.os.Build.VERSION.SDK_INT).put("shared", Computers.shared))
+        Computers.sendTo(computer, JSONObject().put("t", "hello").put("sdk", android.os.Build.VERSION.SDK_INT).put("shared", Computers.shared)
+            .put("proto", dev.nearside.feature.Protocol.VERSION).put("features", org.json.JSONArray(dev.nearside.feature.Protocol.features)))
         Computers.sendTo(computer, JSONObject().put("t", "app").put("linked", AppLink.isLinked))
         Computers.tellWhoIsConnected()
         if (first) {
@@ -420,7 +421,7 @@ object Main {
     }
 
     @SuppressLint("PrivateApi", "DiscouragedPrivateApi")
-    private fun setProcessName(name: String) {
+    internal fun setProcessName(name: String) {
         // Makes the helper findable with `ps -A | grep nearside-helper`.
         runCatching {
             android.os.Process::class.java.getDeclaredMethod("setArgV0", String::class.java).invoke(null, name)

@@ -15,5 +15,9 @@ class BootReceiver : BroadcastReceiver() {
         // Both are protected broadcasts only the system can send; ignore anything else.
         if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         AdbWifi.ensureEnabled(context)
+        // The setup without Wireless debugging: back to waiting for its computers.
+        if (dev.nearside.direct.DirectKeys.isOn(context) && dev.nearside.direct.DirectKeys.paired(context).isNotEmpty()) {
+            dev.nearside.direct.DirectServer.start(context)
+        }
     }
 }

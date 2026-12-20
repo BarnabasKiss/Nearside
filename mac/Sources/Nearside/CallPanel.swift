@@ -155,7 +155,7 @@ struct RingingCard: View {
                     CallerPhoto(call: call, size: 42)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(call.title).font(.system(size: 13.5, weight: .semibold)).lineLimit(1)
-                        Text(call.state == .screening ? "\(call.kind) · screening" : call.kind)
+                        Text(call.state == .screening ? "\(call.kind), screening" : call.kind)
                             .font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Spacer(minLength: 6)
@@ -239,7 +239,7 @@ struct InCallCard: View {
                             ? (engine.calls.audioOnMac ? "On this Mac" : "On your \(engine.phoneName)") : call.kind
                         if let since = call.since {
                             TimelineView(.periodic(from: .now, by: 1)) { context in
-                                Text("\(place) · \(Self.duration(context.date.timeIntervalSince(since)))").monospacedDigit()
+                                Text("\(place), \(Self.duration(context.date.timeIntervalSince(since)))").monospacedDigit()
                             }
                         } else {
                             Text(place)
@@ -248,7 +248,10 @@ struct InCallCard: View {
                     .font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 6)
-                if engine.calls.isPhoneCall(call) {
+                // The call's sound here and the phone's mute need Wireless debugging.
+                if !engine.isAvailable(.callAudio) {
+                    EmptyView()
+                } else if engine.calls.isPhoneCall(call) {
                     let here = engine.calls.audioOnMac
                     RoundButton(symbol: here ? "iphone" : "laptopcomputer", color: .gray,
                                 help: here ? "Talk on your \(engine.phoneName)" : "Talk on this Mac", size: 28) {
@@ -261,10 +264,12 @@ struct InCallCard: View {
                         engine.onOpenNotificationOnMac?(call.key, call.package, call.app)
                     }
                 }
-                let muted = engine.calls.muted
-                RoundButton(symbol: muted ? "mic.slash.fill" : "mic.fill", color: muted ? .orange : .gray,
-                            help: muted ? "Unmute your phone's microphone" : "Mute your phone's microphone", size: 28) {
-                    engine.calls.setMuted(!muted)
+                if engine.isAvailable(.callAudio) {
+                    let muted = engine.calls.muted
+                    RoundButton(symbol: muted ? "mic.slash.fill" : "mic.fill", color: muted ? .orange : .gray,
+                                help: muted ? "Unmute your phone's microphone" : "Mute your phone's microphone", size: 28) {
+                        engine.calls.setMuted(!muted)
+                    }
                 }
                 if call.can.contains(.hangup) {
                     RoundButton(symbol: "phone.down.fill", color: .red, help: "End call", size: 28) { engine.calls.act(.hangup, on: call) }

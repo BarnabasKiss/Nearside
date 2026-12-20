@@ -24,21 +24,20 @@ menu bar or the notification area, Touch ID or Windows Hello, ⌘ or Ctrl). A ne
 the same rule. When something can't be done on one system, the docs say why, and the other
 doesn't drop it.
 
-In practice:
+What that means:
 
 - Shared behaviour goes in the engine (`core/`), so both get it; each app only draws it.
 - A pull request that adds or changes a feature on one app does the other too, or explains in
   its description why it can't yet and adds it to the list below.
-- The README's support matrix has a column per platform, and stays honest about each.
+- The tested-features table in [getting-started.md](getting-started.md#whats-tested-and-where)
+  has a column per platform, and stays honest about each.
+- A new feature gets an entry in [features.json](features.json); `python3 scripts/features.py`
+  then writes it into the README and the website, and CI fails if they're out of date.
 
 Gaps still to close (Windows is missing these from the Mac):
 
-- Settings: what clicking a notification opens, Motion, where sound plays, using the
-  PC's microphone, the keyboard layout, returning hidden apps to the phone, changing the
-  launcher's shortcut, turning the webcam on and off, automatic update checks.
 - The phone window's keyboard shortcuts (Home, Recents, Notifications, sizes, full screen,
   statistics) and the drop shelf for files.
-- The clipboard history's All / Phone / PC filter.
 
 ## The phone app
 

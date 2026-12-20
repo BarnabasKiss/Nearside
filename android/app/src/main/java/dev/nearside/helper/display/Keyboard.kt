@@ -121,7 +121,7 @@ class Keyboard(private val displayId: Int, sessionId: String, private val phone:
         Log.d("keyboard: device didn't appear; typing with the virtual keyboard")
     }
 
-    /** "name\nlanguage" of the Mac's keyboard layout, e.g. "Danish\nda", "U.S.\nen". */
+    /** "name\nlanguage" of the computer's keyboard layout, e.g. "Danish\nda", "U.S.\nen", "US\nen". */
     fun setLayout(hint: String) {
         layoutHint = hint
         Thread({ applyLayout() }, "keyboard-layout").start()
@@ -144,7 +144,10 @@ class Keyboard(private val displayId: Int, sessionId: String, private val phone:
         val (macName, language) = (hint ?: "").split('\n').let { it.getOrElse(0) { "" } to it.getOrElse(1) { "" } }
         val alias = mapOf("U.S." to "English (US)", "ABC" to "English (US)", "US Extended" to "English (US)",
             "ABC – Extended" to "English (US)", "British" to "English (UK)", "British – PC" to "English (UK)",
-            "Canadian English" to "English (Canada)", "Canadian French - CSA" to "French (Canada)")
+            "Canadian English" to "English (Canada)", "Canadian French - CSA" to "French (Canada)",
+            // Windows' names ("Layout Text"); most others match Android's, or by language.
+            "US" to "English (US)", "United States-International" to "English (US)",
+            "United Kingdom" to "English (UK)", "Canadian Multilingual Standard" to "English (Canada)")
         val wanted = alias[macName] ?: macName.removeSuffix(" – PC")
         return layouts.firstOrNull { it.label.equals(wanted, ignoreCase = true) }
             ?: layouts.firstOrNull { language.isNotEmpty() && it.languages.firstOrNull() == language && "style" !in it.label }

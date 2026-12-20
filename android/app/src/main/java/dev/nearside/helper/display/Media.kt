@@ -1,7 +1,9 @@
-// The phone's media sessions (what's playing), as the shell sees them.
+// The phone's media sessions (what's playing), as the shell sees them; the phone app uses the
+// same code over the direct link, with its own sessions ([sessionsFrom]).
 package dev.nearside.helper.display
 
 import android.annotation.SuppressLint
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.media.MediaMetadata
 import android.media.session.MediaController
@@ -19,6 +21,10 @@ import java.io.ByteArrayOutputStream
 
 @SuppressLint("PrivateApi", "DiscouragedPrivateApi")
 object Media {
+    /** Where the sessions come from: the shell's way by default; the phone app sets its own. */
+    var sessionsFrom: () -> List<MediaController> = ::sessions
+    var packages: () -> PackageManager = { FakeContext.instance.packageManager }
+
     /**
      * The active sessions, straight from the media_session service: MediaSessionManager can't be
      * made in app_process (its service registry is only set up in app processes). The shell may
@@ -95,7 +101,7 @@ object Media {
      * one playing, else the most recent with something loaded.
      */
     private fun recheck() {
-        val all = runCatching { sessions() }.getOrDefault(emptyList())
+        val all = runCatching { sessionsFrom() }.getOrDefault(emptyList())
         fun playing(c: MediaController) = c.playbackState?.state == PlaybackState.STATE_PLAYING
         fun loaded(c: MediaController) = !c.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE).isNullOrBlank()
         val same = current?.let { now -> all.firstOrNull { it.sessionToken == now.sessionToken } }
@@ -182,7 +188,7 @@ object Media {
     private val names = HashMap<String, String>()
     private fun appName(pkg: String): String = names.getOrPut(pkg) {
         runCatching {
-            val pm = FakeContext.instance.packageManager
+            val pm = packages()
             pm.getApplicationInfo(pkg, 0).loadLabel(pm).toString()
         }.getOrDefault(pkg)
     }
@@ -204,7 +210,7 @@ object Media {
     /** Pauses anything [packages] are playing; true if something was paused. */
     fun pause(packages: Set<String>): Boolean = runCatching {
         if (packages.isEmpty()) return false
-        val playing = sessions().filter { it.packageName in packages && it.playbackState?.state == PlaybackState.STATE_PLAYING }
+        val playing = sessionsFrom().filter { it.packageName in packages && it.playbackState?.state == PlaybackState.STATE_PLAYING }
         playing.forEach { it.transportControls.pause() }
         if (playing.isNotEmpty()) Log.d("paused ${playing.joinToString { it.packageName }} before stopping its sound")
         playing.isNotEmpty()

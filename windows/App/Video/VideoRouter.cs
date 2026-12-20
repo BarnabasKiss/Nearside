@@ -21,6 +21,8 @@ public sealed unsafe class PhoneStream : IVideoSink
     private readonly long id;
     private readonly VideoView view;
     private readonly Decoder decoder = new();
+    /// Settings → Phone apps → Motion: smooth (paced by arrival times) or responsive (at once).
+    private readonly Smoother? smoother;
 
     public PhoneStream(long id, VideoView view)
     {
@@ -28,6 +30,7 @@ public sealed unsafe class PhoneStream : IVideoSink
         this.view = view;
         decoder.SharedDevice = view.DevicePointer;
         decoder.KeepOnCard = decoder.SharedDevice != 0;
+        if (AppSettings.Smooth) smoother = new Smoother((data, gen, pts, received) => DecodeNow(data, gen, pts, received));
     }
     private readonly object counts = new();
     private int frames;
@@ -49,6 +52,12 @@ public sealed unsafe class PhoneStream : IVideoSink
     public bool Configure(int codec, ReadOnlySpan<byte> parameterSets, uint gen) => decoder.Configure(codec, parameterSets, gen);
 
     public void Decode(ReadOnlySpan<byte> annexB, uint gen, long pts, long received)
+    {
+        if (smoother != null) smoother.Add(annexB, gen, pts, received);
+        else DecodeNow(annexB, gen, pts, received);
+    }
+
+    private void DecodeNow(ReadOnlySpan<byte> annexB, uint gen, long pts, long received)
     {
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         long drawing = 0;
@@ -96,7 +105,11 @@ public sealed unsafe class PhoneStream : IVideoSink
 
     public void Invalidate() => decoder.Invalidate();
 
-    public void Dispose() => decoder.Dispose();
+    public void Dispose()
+    {
+        smoother?.Dispose();
+        decoder.Dispose();
+    }
 }
 
 /// Hands each session's video (from the engine's reading threads) to its window's stream.

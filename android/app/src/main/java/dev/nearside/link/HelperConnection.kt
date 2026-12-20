@@ -3,13 +3,11 @@ package dev.nearside.link
 import android.content.Context
 import android.os.Binder
 import android.os.RemoteException
-import dev.nearside.FileNotifications
 import dev.nearside.NotificationMirror
 import dev.nearside.PhoneStatus
-import dev.nearside.PhotoFeed
-import dev.nearside.SmsBridge
 import dev.nearside.Status
-import dev.nearside.phone.InUseNotification
+import dev.nearside.feature.AppFeatures
+import dev.nearside.feature.Features
 import org.json.JSONObject
 
 /**
@@ -21,30 +19,31 @@ object HelperConnection {
 
     @Volatile var helper: IHelper? = null
         private set
-    @Volatile var macConnected = false
-        private set
+    /** A computer is connected: through the helper, or directly (DirectServer). */
+    val macConnected get() = helperMacConnected || dev.nearside.direct.DirectServer.hasComputers
+    @Volatile private var helperMacConnected = false
     @Volatile private var context: Context? = null
 
     internal val callback = object : IAppCallback.Stub() {
         override fun onMessage(json: String) {
             if (Binder.getCallingUid() != SHELL_UID) return
             val msg = runCatching { JSONObject(json) }.getOrNull() ?: return
+            dev.nearside.Trace.received("helper", msg, json.length)
             handle(msg)
         }
 
         override fun onMacConnectionChanged(connected: Boolean) {
             if (Binder.getCallingUid() != SHELL_UID) return
-            macConnected = connected
+            helperMacConnected = connected
             val name = context?.let { dev.nearside.Desktop.name(it) } ?: "computer"
             Status.lastEvent = if (connected) "$name connected" else "$name disconnected"
-            if (connected) NotificationMirror.macConnected()
-            context?.let { PhoneStatus.macConnectionChanged(it, connected) }
-            if (!connected) context?.let { PhotoFeed.macDisconnected(it) }
+            context?.let { registered; Features.computersChanged(it, connected) }
         }
     }
 
     internal fun attached(h: IHelper, appContext: Context) {
         context = appContext
+        dev.nearside.Trace.start(appContext)
         helper = h
         dev.nearside.phone.DroppedFiles.prepare(appContext)
         Status.lastEvent = "linked to helper"
@@ -52,13 +51,13 @@ object HelperConnection {
             h.asBinder().linkToDeath({
                 if (helper === h) {
                     helper = null
-                    macConnected = false
+                    helperMacConnected = false
                     PhoneStatus.macConnectionChanged(appContext, false)
                     Status.lastEvent = "helper stopped"
                 }
             }, 0)
         }.onFailure { helper = null } // already dead
-        macConnected = runCatching { h.isMacConnected }.getOrDefault(false)
+        helperMacConnected = runCatching { h.isMacConnected }.getOrDefault(false)
         PhoneStatus.macConnectionChanged(appContext, macConnected)
     }
 
@@ -71,40 +70,28 @@ object HelperConnection {
         return send(msg)
     }
 
-    /** True when the message reached a connected Mac. */
-    fun send(msg: JSONObject): Boolean = try {
-        helper?.sendToMac(msg.toString()) == true
-    } catch (_: RemoteException) {
-        false
+    /** True when the message reached a connected computer: through the helper, or directly. */
+    fun send(msg: JSONObject): Boolean {
+        val text = msg.toString()
+        val viaHelper = try {
+            helper?.sendToMac(text) == true
+        } catch (_: RemoteException) {
+            false
+        }
+        if (viaHelper) dev.nearside.Trace.sent("helper", msg, text.length)
+        // Both: computers on Wireless debugging and on the simple setup can share a phone. A reply
+        // ("to") names one computer; the other side finds no such computer and drops it.
+        val direct = dev.nearside.direct.DirectServer.send(JSONObject(text))
+        if (!viaHelper && !direct) dev.nearside.Trace.dropped(msg, "no computer to send it to")
+        return viaHelper || direct
     }
 
     private fun handle(msg: JSONObject) {
-        android.util.Log.i("Nearside", "from Mac: ${msg.optString("t")} (mirror ${if (NotificationMirror.instance != null) "on" else "off"})")
-        when (msg.optString("t")) {
-            // Health check for the whole Mac → helper → app → helper → Mac path.
-            // Which kind of computer is connected (the helper says on each connection), for the wording.
-            "desktop" -> context?.let { dev.nearside.Desktop.set(it, msg.optString("kind")) }
-            "ping" -> reply(msg, JSONObject().put("t", "pong").put("id", msg.opt("id")))
-            "notif-dismiss" -> NotificationMirror.instance?.dismiss(msg.optString("key"))
-            "notif-filter" -> NotificationMirror.setMuted(
-                msg.optJSONArray("muted")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotEmpty() }.toSet() }.orEmpty())
-            "file-received" -> context?.let { FileNotifications.received(it, msg.optString("name")) }
-            "screenshot-received" -> context?.let { FileNotifications.screenshotReceived(it, msg.optString("name")) }
-            "screenshot-sent" -> context?.let { FileNotifications.screenshotSent(it, msg.optString("name")) }
-            "sms-threads", "sms-thread", "sms-send", "sms-read" -> context?.let { SmsBridge.handle(it, msg) }
-            "notif-open" -> NotificationMirror.instance?.open(msg.optString("key"), msg.optInt("display", -1))
-            "share-into" -> context?.let { c ->
-                val names = msg.optJSONArray("names")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
-                Thread { dev.nearside.phone.DroppedFiles.share(c, names, msg.optString("pkg"), msg.optInt("display", -1)) }.start()
-            }
-            "photos-watch", "photos-thumbs" -> context?.let { PhotoFeed.handle(it, msg) }
-            "call-action" -> NotificationMirror.instance?.callAction(msg.optString("key"), msg.optString("do"))
-            "display-state" -> context?.let { InUseNotification.update(it, msg.optInt("open"), msg.optBoolean("camera")) }
-            "notif-action" -> NotificationMirror.instance?.runAction(
-                msg.optString("key"),
-                msg.optInt("i", -1),
-                if (msg.has("text")) msg.optString("text") else null,
-            )
-        }
+        val context = context ?: return dev.nearside.Trace.dropped(msg, "the app isn't linked yet")
+        registered
+        if (!Features.dispatch(context, msg)) dev.nearside.Trace.dropped(msg, "no feature takes it")
     }
+
+    /** The app's features, registered on first use (the app has no Application class). */
+    private val registered by lazy { AppFeatures.registerAll() }
 }

@@ -216,7 +216,7 @@ if (-not $NoFeed) {
       <pubDate>$([DateTime]::UtcNow.ToString('ddd, dd MMM yyyy HH:mm:ss +0000', [Globalization.CultureInfo]::InvariantCulture))</pubDate>
       <sparkle:version>$Build</sparkle:version>
       <sparkle:shortVersionString>$Version</sparkle:shortVersionString>
-      <sparkle:minimumSystemVersion>10.0.22000</sparkle:minimumSystemVersion>
+      <sparkle:minimumSystemVersion>10.0.19045</sparkle:minimumSystemVersion>
       <description><![CDATA[<style>:root{color-scheme:light dark}body{font:13px 'Segoe UI',sans-serif;margin:12px 16px;background:Canvas;color:CanvasText}ul{padding-left:18px;margin:0}li{margin:5px 0;line-height:1.4}</style><ul>
 $($notes -join "`n")
 </ul>]]></description>
@@ -256,7 +256,7 @@ $common
 InstallerType: inno
 Scope: machine
 ElevationRequirement: elevatesSelf
-MinimumOSVersion: 10.0.22000.0
+MinimumOSVersion: 10.0.19045.0
 UpgradeBehavior: install
 ProductCode: '{799C5799-6D48-4290-8D27-D73DEC50C003}_is1'
 Installers:

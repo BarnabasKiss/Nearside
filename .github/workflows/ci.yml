@@ -22,6 +22,7 @@ jobs:
       mac: ${{ steps.filter.outputs.mac }}
       windows: ${{ steps.filter.outputs.windows }}
       android: ${{ steps.filter.outputs.android }}
+      features: ${{ steps.filter.outputs.features }}
     steps:
       - uses: actions/checkout@v5
       - uses: dorny/paths-filter@v4
@@ -44,6 +45,22 @@ jobs:
             android:
               - *ci
               - android/**
+            features:
+              - *ci
+              - docs/features.json
+              - scripts/features.py
+              - README.md
+              - site/index.html
+
+  features:
+    # The README's and the website's feature lists are written from docs/features.json.
+    name: Feature lists up to date
+    needs: changes
+    if: needs.changes.outputs.features == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 scripts/features.py --check
 
   mac:
     name: Mac app (swift test)

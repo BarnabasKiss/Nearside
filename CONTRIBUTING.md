@@ -1,6 +1,6 @@
 # Contributing to Nearside
 
-Thanks for helping! Bug reports, device reports and pull requests are all welcome.
+Thanks for helping. Bug reports, device reports and pull requests are all welcome.
 
 ## Reporting a bug
 

@@ -33,6 +33,21 @@ internal static class SingleInstance
         return true;
     }
 
+    /// Hands files from Explorer's Send to to the running Nearside (one path per line), as
+    /// SendLink does. False if it isn't there.
+    public static unsafe bool SendFiles(string[] paths)
+    {
+        var window = Win32.FindWindowW("NearsideTray", null);
+        if (window == 0) return false;
+        var text = string.Join('\n', paths);
+        fixed (char* chars = text)
+        {
+            var data = new Win32.COPYDATASTRUCT { dwData = Win32.FilesMessage, cbData = (uint)(text.Length * 2), lpData = (nint)chars };
+            Win32.SendMessageW(window, Win32.WM_COPYDATA, 0, (nint)(&data));
+        }
+        return true;
+    }
+
     /// Calls `requested` (on a pool thread) each time another start asks for the panel.
     public static void OnShowRequested(Action requested)
     {

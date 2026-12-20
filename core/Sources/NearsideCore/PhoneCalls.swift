@@ -72,6 +72,10 @@ public final class PhoneCalls {
     private var wantOnMac: Set<String> = []
     /// A call placed from here, until then: the next outgoing call talks here.
     private var placedUntil = Date.distantPast
+    /// The number just called from here, until the phone shows the call (or 20 s pass): the
+    /// computer says it's calling at once, though the phone takes a moment to start the call.
+    public private(set) var placing: String?
+    @ObservationIgnored private var placingTimeout: Task<Void, Never>?
     /// Calls seen ringing in: never taken as the one placed from here.
     private var seenIncoming: Set<String> = []
     /// Calls moved to the phone from here: they stay there even with the Phone app open here.
@@ -126,7 +130,7 @@ public final class PhoneCalls {
             if call.photo == nil { call.photo = old?.photo }
             calls.removeAll { $0.key == call.key }
             calls.append(call)
-            if call.state != .ongoing { seenIncoming.insert(call.key) }
+            if call.state != .ongoing { seenIncoming.insert(call.key) } else { donePlacing() }
             routeAudio()
         case "call-ended":
             guard let key = message["key"] as? String else { return }
@@ -172,13 +176,26 @@ public final class PhoneCalls {
         send(["t": "call-mute", "on": on])
     }
 
-    /// Calls `number` from the phone.
+    /// Calls `number` from the phone. Clicking again while that call is starting does nothing.
     @discardableResult
     public func place(_ number: String) -> Bool {
         guard let dialable = Self.dialable(number) else { return false }
+        if placing == dialable { return true }
+        placing = dialable
+        placingTimeout?.cancel()
+        placingTimeout = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(20))
+            if !Task.isCancelled { self?.donePlacing() }
+        }
         placedUntil = Date().addingTimeInterval(60) // the call it starts talks here
         send(["t": "call-place", "number": dialable])
         return true
+    }
+
+    private func donePlacing() {
+        placing = nil
+        placingTimeout?.cancel()
+        placingTimeout = nil
     }
 
     /// The phone's call notifications still showing (after a catch-up): any other call has ended.
@@ -189,6 +206,7 @@ public final class PhoneCalls {
     /// The link went: the phone sends its calls again when it's back.
     public func connectionLost() {
         calls = []
+        donePlacing()
         setAudio(false) // the call stream goes with the link
         wantOnMac = []; movedToPhone = []; seenIncoming = []; placedUntil = .distantPast
         // The mute stays (fail closed): phone-app windows can outlive a brief drop, and the phone

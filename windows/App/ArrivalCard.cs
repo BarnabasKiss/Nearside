@@ -50,7 +50,7 @@ public sealed class ArrivalCard
     internal void Show(Clip clip, string phoneName)
     {
         window ??= Make();
-        title.Text = $"From {(phoneName.Length > 0 ? phoneName : "your phone")}  ·  copied to this PC";
+        title.Text = $"From {(phoneName.Length > 0 ? phoneName : "your phone")}, copied to this PC";
         text.Text = clip.Text.Trim();
         Place(window);
         window.AppWindow.Show(activateWindow: false);

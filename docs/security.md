@@ -19,7 +19,7 @@ phone.
 
 ## Transport: adb over TLS, pinned
 
-- The computer app's own adb client speaks wireless debugging's TLS 1.3. Stock adb accepts any phone
+- The computer app's own adb client speaks Wireless debugging's TLS 1.3. Stock adb accepts any phone
   certificate; Nearside **pins the phone's TLS key**. It's learned seconds after the
   code-checked pairing, only from the address the pairing reached and only if exactly one key
   answers there (several stop setup with a warning). Any other key is refused before adb data.
@@ -42,6 +42,43 @@ phone.
   their own computer and a device in your computer's USB port could relay one challenge and get adb
   on your phone over their cable. The signature can't be reused on Wi-Fi (TLS 1.3 signs
   differently), and nothing of yours is sent to their device.
+
+## Without Wireless debugging: the phone app's own listener
+
+Without Wireless debugging, the phone app itself is what the computer connects to
+(`direct/DirectServer.kt`, the computer's side in `DirectChannel.swift`).
+
+- **Only while that setup is in use.** The listener runs in a foreground service, with a
+  notification saying which computers are connected. It starts when you tap Pair or when a paired
+  computer uses this setup. It stops when you move to Wireless debugging, or when a pairing link
+  expires with nothing paired. The app has the internet permission for the local network only:
+  it never contacts anything outside it.
+- **TLS 1.3, both keys pinned.** The phone's key is made in the Android Keystore and never leaves
+  its secure hardware. The computer's is its adb key. Each side shows its certificate, and each
+  pins the other's key at pairing. A computer whose key isn't paired is disconnected right after
+  the handshake, before a single message is read.
+- **Pairing.** The computer's code links to Nearside's website with a 128-bit one-time secret,
+  the computer's key fingerprint and its name, all in the URL's fragment, which browsers never
+  send to the server.
+  - The phone app opens from the link and asks first, every time. It waits ten minutes for that
+    one computer only.
+  - The computer proves it knows the secret with an HMAC bound to both keys, and the phone
+    answers with its own. Proofs are compared in constant time. The secret works once.
+  - A device posing as the phone gets a proof tied to its own key, which is useless anywhere
+    else.
+- **Limits before a computer proves itself:** at most four such connections at once, and ten
+  seconds each to finish the handshake. More are refused, so a device on the network can't wear
+  the app down.
+- **What a paired computer can reach** is what the Nearside app itself may: notifications, texts,
+  contacts, recent calls, photos, and shared storage outside `Android/` (where apps keep their own
+  files). It can't reach anything that needs the shell. Files it sends land in `Download/Nearside`
+  or `Pictures/Nearside`.
+- **Phone app updates** a computer offers are installed only after you confirm. Android accepts
+  an update only if it's signed with the same key as the installed app.
+- Residual risk, stated plainly: any web page or app can open the pairing link with a name of its
+  choosing. The phone asks before pairing, and the computer would have to be on your Wi-Fi, so
+  only tap Pair right after scanning your own computer's code. The Pair button ignores taps when
+  another app draws over it.
 
 ## Phone-app launchers (optional)
 
@@ -92,9 +129,10 @@ phone.
   the authenticated control link, and every stream starts with an HMAC proof in both
   directions. The display socket only accepts the shell uid, and no tickets are issued if
   another process holds the socket name.
-- Phone apps work while the phone is locked, so the computer asks for **Touch ID or your
-  password** (Windows Hello on a PC; by default after the computer wakes or unlocks;
-  configurable) and covers open windows when the computer sleeps or locks.
+- Phone apps, and the Messages, Calls, Photos and Files windows, work while the phone is locked,
+  so the computer asks for **Touch ID or your password** (Windows Hello or the Windows password on
+  a PC; by default after the computer wakes or unlocks; configurable) and covers open windows when
+  the computer sleeps or locks.
 - The phone always shows a notification while apps are open on a computer, with a **Stop** button.
 - Apps that block screen capture (FLAG_SECURE) stay black; the window says so.
 - Files dropped into a window are shared with that one app through a non-exported provider with
@@ -129,7 +167,15 @@ phone.
   `file://`, never our own files). File names are sanitised on both sides.
 - Photos: the phone app holds `READ_MEDIA_IMAGES` only while "Show the phone's recent photos" or
   "New phone screenshots go to this computer" is on (the computer revokes it otherwise). It
-  lists photos only while the computer asks: the panel is open, or the screenshot hand-off is on.
+  lists photos only while the computer asks: the panel or the Photos window is open, or the
+  screenshot hand-off is on.
+- Files: the Files window lists only the phone's Download and Documents folders (and folders in
+  them), over adb, while it's open. Pulled files are quarantined or get the Mark of the Web like
+  any download; only documents, pictures, sound and video open directly, anything else (an APK,
+  a script, an archive) is only shown in its folder.
+  On Windows a file dragged out is a copy without the Mark of the Web, so by default only
+  pictures, sound, video and plain text drag out; Settings can allow documents or every file,
+  saying what each loses. Saving from the menu keeps the mark.
   The computer keeps
   thumbnails in memory only. Full files are pulled when the user takes one, into a cache emptied
   at launch, and only from plain paths under `/sdcard/`.
@@ -167,8 +213,11 @@ The phone side and the link are the same as with a Mac. What's specific to the P
 
 - **Secrets and history** live in your Windows profile's application data, which only your
   account (and administrators) can read.
-- **Windows Hello** (or your PIN) before phone apps show, as Touch ID on the Mac; windows are
-  covered while the PC is locked.
+- **Windows Hello** (or your PIN) before phone apps, texts, calls, photos and files show, as Touch
+  ID on the Mac; windows are covered while the PC is locked. Without Hello set up, Windows' own
+  sign-in dialog asks for the account's password, as the Mac asks for its password without Touch
+  ID; it's checked against this account only. Only an account with no password at all lets you
+  in.
 - **Received files** get the Mark of the Web, so Windows treats them as downloaded (SmartScreen,
   Office's Protected View), and are always announced with a notification.
 - **The camera** (`NearsideCamera.dll`) is installed only in `C:\Program Files\Nearside`, which

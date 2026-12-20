@@ -40,6 +40,8 @@ enum NearsideMain {
             item("About \(Flavor.appName)", #selector(NSApplication.orderFrontStandardAboutPanel(_:))),
         ] + (Updates.available ? [item("Check for Updates…", #selector(AppDelegate.checkForUpdates(_:)))] : []) + [
             .separator(),
+            item("Settings…", #selector(AppDelegate.showSettings(_:)), ","),
+            .separator(),
             item("Hide \(Flavor.appName)", #selector(NSApplication.hide(_:)), "h"),
             item("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
             item("Show All", #selector(NSApplication.unhideAllApplications(_:))),
@@ -114,6 +116,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         snapshotLauncherForTesting(engine)
         snapshotSetupForTesting(engine)
         snapshotViewForTesting(engine)
+        if let path = ProcessInfo.processInfo.environment["NEARSIDE_TEST_LOGS"] {
+            // Test hook: the bug-report logs into this file once the phone is connected.
+            Task { @MainActor in
+                while engine.state != .connected { try? await Task.sleep(for: .milliseconds(300)) }
+                try? await Task.sleep(for: .seconds(3))
+                await LogExport.save(engine: engine, to: URL(fileURLWithPath: path))
+            }
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) { DevHandoff.handBack() }
@@ -123,6 +133,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func showPhoneWindow(_ sender: Any?) { statusItem?.phoneApps.openPhoneWindow() }
 
     @objc func checkForUpdates(_ sender: Any?) { Updates.checkNow() }
+
+    @objc func showSettings(_ sender: Any?) { statusItem?.showSettings() }
 
     /// View → Show Statistics: the readout over every phone window (a menu checkmark when on).
     @objc func toggleStatistics(_ sender: Any?) {
@@ -159,6 +171,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let page: SetupWizard.Page = switch env["NEARSIDE_TEST_SETUP_PAGE"] {
         case "welcome": .welcome
         case "phone": .phone
+        case "path": .path
         default: .permissions
         }
         let dark = env["NEARSIDE_TEST_DARK"] == "1"
@@ -166,6 +179,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.contentView = view
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         window.backgroundColor = dark ? NSColor(white: 0.16, alpha: 1) : .white
+        // The view's own background, so the saved picture isn't transparent (white text on white).
+        view.wantsLayer = true
+        view.layer?.backgroundColor = window.backgroundColor.cgColor
         window.orderFrontRegardless()
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(Double(env["NEARSIDE_TEST_WAIT"] ?? "") ?? 3))
@@ -183,8 +199,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let env = ProcessInfo.processInfo.environment
         guard let which = env["NEARSIDE_TEST_VIEW"], let path = env["NEARSIDE_TEST_OVERLAY"] else { return }
         let (root, size): (AnyView, NSSize) = switch which {
-        case "settings": (AnyView(SettingsView(engine: engine, onDone: {}, openSetup: {})), NSSize(width: 380, height: 540))
+        case "settings": (AnyView(SettingsView(engine: engine, onDone: {}, openSetup: {})), NSSize(width: 640, height: 700))
         case "messages": (AnyView(MessagesView(engine: engine)), NSSize(width: 820, height: 560))
+        case "calls": (AnyView(CallsView(engine: engine)), NSSize(width: 640, height: 500))
         case "call": (AnyView(VStack(spacing: 20) {
             RingingCard(engine: engine, key: "demo", onResize: {})
             InCallCard(engine: engine, key: "demo2")
@@ -192,6 +209,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         default: (AnyView(PanelView(engine: engine, openMessages: {}, openSetup: {}, openApps: {}, openApp: { _ in })),NSSize(width: 380, height: 540))
         }
         let dark = env["NEARSIDE_TEST_DARK"] == "1"
+        // NEARSIDE_TEST_SETTINGS_TAB=general|notifications|sharing|phoneApps|phone|help: Settings' tab.
+        if let tab = env["NEARSIDE_TEST_SETTINGS_TAB"] { UserDefaults.standard.set(tab, forKey: "Settings.tab") }
         // NEARSIDE_TEST_DEMO=1: sample notifications, clips and photos (nothing of yours), and
         // NEARSIDE_TEST_TAB=notifications|clipboard picks the panel's tab.
         if env["NEARSIDE_TEST_DEMO"] == "1" {
@@ -328,10 +347,30 @@ final class StatusItemController: NSObject {
     private let popover = NSPopover()
     private var shelf: DropShelfController?
     private lazy var messagesWindow = MessagesWindowController(engine: engine)
+    private lazy var callsWindow = CallsWindowController(engine: engine)
+    private lazy var settingsWindow: SettingsWindowController = {
+        let controller = SettingsWindowController(engine: engine)
+        controller.openSetup = { [weak self] in self?.setupWindow.show() }
+        controller.getMoreFeatures = { [weak self] in
+            self?.engine.useWirelessDebugging()
+            self?.setupWindow.show(from: .phone)
+        }
+        controller.pairSimple = { [weak self] in self?.setupWindow.show(from: .simplePair) }
+        return controller
+    }()
+
+    /// Settings, in its own window (the panel's gear, ⌘, and the app menu).
+    func showSettings() {
+        popover.performClose(nil)
+        settingsWindow.show()
+    }
+    private lazy var photosWindow = PhotosWindowController(engine: engine)
+    private lazy var filesWindow = FilesWindowController(engine: engine)
     private lazy var setupWindow = SetupWindowController(engine: engine)
     private(set) lazy var phoneApps = PhoneWindowManager(engine: engine)
     private var callPanel: CallPanelController?
     private var nowPlaying: MacNowPlaying?
+    private var sendService: SendToPhoneService?
 
     init(engine: SyncEngine) {
         self.engine = engine
@@ -351,6 +390,24 @@ final class StatusItemController: NSObject {
         }, openApp: { [weak self] package in
             self?.popover.performClose(nil)
             self?.phoneApps.open(package: package)
+        }, openPhotos: { [weak self] in
+            self?.popover.performClose(nil)
+            self?.photosWindow.show()
+        }, openFiles: { [weak self] in
+            self?.popover.performClose(nil)
+            self?.filesWindow.show()
+        }, openCalls: { [weak self] in
+            self?.popover.performClose(nil)
+            self?.callsWindow.show()
+        }, openSettings: { [weak self] in
+            self?.showSettings()
+        }, getMoreFeatures: { [weak self] in
+            self?.popover.performClose(nil)
+            self?.engine.useWirelessDebugging()
+            self?.setupWindow.show(from: .phone)
+        }, pairSimple: { [weak self] in
+            self?.popover.performClose(nil)
+            self?.setupWindow.show(from: .simplePair)
         }).tint(Theme.accent))
         popover.contentSize = NSSize(width: 380, height: 540)
 
@@ -383,11 +440,21 @@ final class StatusItemController: NSObject {
             Webcam.shared?.phoneStopped()
         }
         engine.onShareFailed = { [weak self] pkg, accepts in self?.phoneApps.shareFailed(package: pkg, accepts: accepts) }
+        // What the simple setup can't do: no "Open on Mac" on notifications, and every locked
+        // feature's way to the full setup.
+        PhoneNotifications.openOnMacAvailable = engine.connectionMode != .direct
+        engine.onConnectionModeChanged = { PhoneNotifications.openOnMacAvailable = $0 != .direct }
+        LockedPrompt.getMoreFeatures = { [weak self] in
+            self?.popover.performClose(nil)
+            self?.engine.useWirelessDebugging()
+            self?.setupWindow.show(from: .phone)
+        }
         engine.onOpenNotificationOnMac = { [weak self] key, pkg, app in
             self?.phoneApps.openNotification(key: key, package: pkg, label: app)
         }
         callPanel = CallPanelController(engine: engine, anchor: { [weak button] in button?.window?.frame })
         nowPlaying = MacNowPlaying(engine: engine)
+        sendService = SendToPhoneService(engine: engine) { [weak self] in self?.show() }
         if Webcam.available { Webcam.start(engine: engine) }
         _ = phoneApps // its hot key (⌥⌘P) works from launch
 

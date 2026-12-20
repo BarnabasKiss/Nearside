@@ -208,3 +208,18 @@ import Testing
         #expect(!calls.audioOnMac)
     }
 }
+
+@MainActor
+@Suite struct PlacingCallTests {
+    @Test func callingShowsAtOnceUntilThePhonesCallAppears() {
+        let calls = PhoneCalls()
+        var sent = 0
+        calls.send = { if $0["t"] as? String == "call-place" { sent += 1 } }
+        calls.place("+1 555 0123")
+        #expect(calls.placing == "+15550123")
+        calls.place("+1 555 0123") // a second click while it starts
+        #expect(sent == 1)
+        calls.handle(["t": "call", "key": "k", "state": "ongoing", "name": "Sam"])
+        #expect(calls.placing == nil)
+    }
+}

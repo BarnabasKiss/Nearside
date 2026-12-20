@@ -124,6 +124,10 @@ ditto -c -k --keepParent "$APP" "$ZIP"
 # The same zip under a name that never changes: the website's download button links to
 # releases/latest/download/Nearside-mac.zip.
 cp "$ZIP" "$OUT/Nearside-mac.zip"
+# The phone app on its own, for the setup without Wireless debugging: the pairing page links
+# to releases/latest/download/Nearside-phone.apk.
+cp "$APK" "$OUT/Nearside-phone.apk"
+(cd "$OUT" && shasum -a 256 Nearside-phone.apk > Nearside-phone.apk.sha256)
 SHA="$(cut -d' ' -f1 "$ZIP.sha256")"
 URL="https://github.com/ramiejleh/Nearside/releases/download/v$VERSION/$(basename "$ZIP")"
 
@@ -189,7 +193,8 @@ cat <<NEXT
 Next:
   1. Try the zip: unzip it somewhere, open it, check it connects.
   2. git tag v$VERSION && git push --tags
-  3. Make a GitHub release for v$VERSION with the zip, its .sha256 and Nearside-mac.zip (the website's download button).
+  3. Make a GitHub release for v$VERSION with the zip, its .sha256, Nearside-mac.zip (the website's download button),
+     and Nearside-phone.apk with its .sha256 (the pairing page's download).
   4. Commit and push site/appcast.xml (Pages serves it; Macs then see the update).
   5. Copy $OUT/nearside.rb to Casks/ in ramiejleh/homebrew-tap and push.
 NEXT

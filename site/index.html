@@ -29,7 +29,7 @@
     Nearside
   </a>
   <nav aria-label="Sections">
-    <a href="#apps">Features</a>
+    <a href="#features">Features</a>
     <a href="#faq">FAQ</a>
     <a href="#download">Download</a>
     <a class="pill" href="https://github.com/ramiejleh/Nearside">GitHub</a>
@@ -47,7 +47,7 @@
         <a class="button primary" data-os="mac" href="https://github.com/ramiejleh/Nearside/releases/latest/download/Nearside-mac.zip">Download for Mac</a>
         <a class="button" data-os="windows" href="https://github.com/ramiejleh/Nearside/releases/latest/download/Nearside-windows-x64.exe">Download for Windows</a>
       </div>
-      <p class="fine">Free and open source. macOS 14+, Windows 11, Android 11+.</p>
+      <p class="fine">Free and open source. macOS 14+, Windows 11 (or 10 22H2), Android 11+.</p>
     </div>
 
     <div class="stage" role="img" aria-label="A clip and a phone app travel from an Android phone to a Mac, then a message arrives on both at once">
@@ -113,26 +113,77 @@
 
   <section id="everyday" class="everyday">
     <div class="wrap">
-      <div class="pair">
-        <img src="images/window-panel.png" alt="Nearside's menu-bar panel with clipboard history from the phone and the Mac (sample clips)" loading="lazy">
-        <div>
-          <h3>One clipboard</h3>
-          <p>Copy on one, paste on the other. Earlier clips stay in the menu bar.</p>
+      <div id="features" class="board" data-show="full">
+        <div class="board-head">
+          <h2>What it does</h2>
+          <div class="setup-switch" role="group" aria-label="Show what each setup includes">
+            <button type="button" aria-pressed="true" data-show="full">With Wireless debugging</button>
+            <button type="button" aria-pressed="false" data-show="simple">Without</button>
+          </div>
+          <div class="setup-abouts">
+            <p class="setup-about" data-for="full">Uses Android's Wireless debugging, which needs developer options. Everything works, and your computer installs the phone app.</p>
+            <p class="setup-about" data-for="simple">The Nearside app on its own, without developer options. You can turn on Wireless debugging later without pairing again.</p>
+          </div>
+        </div>
+      <!-- features:start -->
+      <svg class="sprite" aria-hidden="true"><defs>
+        <symbol id="i-arrows" viewBox="0 0 24 24"><path d="M4 8h14l-3.5-3.5M20 16H6l3.5 3.5"/></symbol>
+        <symbol id="i-battery" viewBox="0 0 24 24"><rect x="3" y="8" width="16" height="8" rx="2"/><path d="M21 11v2"/><path d="M6 11v2M9 11v2"/></symbol>
+        <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></symbol>
+        <symbol id="i-cable" viewBox="0 0 24 24"><path d="M9 3v4M15 3v4"/><rect x="7" y="7" width="10" height="6" rx="1.5"/><path d="M12 13v3a4 4 0 0 1-4 4H6"/></symbol>
+        <symbol id="i-camera" viewBox="0 0 24 24"><rect x="3" y="7" width="13" height="10" rx="2"/><path d="M16 11l5-3v8l-5-3z"/></symbol>
+        <symbol id="i-clipboard" viewBox="0 0 24 24"><rect x="5" y="4.5" width="14" height="16" rx="2.5"/><rect x="9" y="3" width="6" height="3.5" rx="1.2"/></symbol>
+        <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></symbol>
+        <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/></symbol>
+        <symbol id="i-headset" viewBox="0 0 24 24"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3.5" y="14" width="4" height="6" rx="1.5"/><rect x="16.5" y="14" width="4" height="6" rx="1.5"/></symbol>
+        <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+        <symbol id="i-message" viewBox="0 0 24 24"><path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H10l-4 3.5V17H6a2 2 0 0 1-2-2z"/></symbol>
+        <symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></symbol>
+        <symbol id="i-phone" viewBox="0 0 24 24"><path d="M6.5 3.5h3l1.5 4-2 1.3a10 10 0 0 0 6.2 6.2l1.3-2 4 1.5v3a2 2 0 0 1-2.2 2A16 16 0 0 1 4.5 5.7a2 2 0 0 1 2-2.2z"/></symbol>
+        <symbol id="i-photo" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="M4 17l5-4.5 4 3.5 3-2.5 4 3.5"/></symbol>
+        <symbol id="i-play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M10.5 8.8v6.4l5-3.2z"/></symbol>
+        <symbol id="i-windows" viewBox="0 0 24 24"><rect x="3" y="5" width="12" height="10" rx="2"/><rect x="9" y="9" width="12" height="10" rx="2"/></symbol>
+      </defs></svg>
+      <div class="groups">
+        <div class="group">
+          <h3>Phone apps</h3>
+          <ul>
+            <li data-setup="full"><svg><use href="#i-windows"/></svg><div><b>Phone apps in windows</b><span class="line">Each app in its own window, with its own sound.</span><span class="needs"> (Needs Wireless debugging)</span></div></li>
+            <li data-setup="full"><svg><use href="#i-lock"/></svg><div><b>Works with the phone locked</b><span class="line">The phone stays locked; the computer asks for Touch ID or Windows Hello.</span><span class="needs"> (Needs Wireless debugging)</span></div></li>
+            <li data-setup="full"><svg><use href="#i-grid"/></svg><div><b>A launcher</b><span class="line">Every phone app one shortcut away.</span><span class="needs"> (Needs Wireless debugging)</span></div></li>
+          </ul>
+        </div>
+        <div class="group">
+          <h3>Notifications, texts and calls</h3>
+          <ul>
+            <li data-setup="both"><svg><use href="#i-bell"/></svg><div><b>Notifications</b><span class="line">With their replies and buttons. Dismiss on one, gone on both.</span></div></li>
+            <li data-setup="both"><svg><use href="#i-message"/></svg><div><b>Text messages</b><span class="line">Read and send SMS in a Messages window.</span></div></li>
+            <li data-setup="both"><svg><use href="#i-phone"/></svg><div><b>Incoming calls</b><span class="line">Answer, decline, or decline with a text.</span></div></li>
+            <li data-setup="both"><svg><use href="#i-person"/></svg><div><b>Contacts and recent calls</b><span class="line">With their pictures, in a Calls window.</span></div></li>
+            <li data-setup="full"><svg><use href="#i-headset"/></svg><div><b>Calls through the computer</b><span class="line">Call from the computer and talk through its microphone and speakers.</span><span class="needs"> (Needs Wireless debugging)</span></div></li>
+          </ul>
+        </div>
+        <div class="group">
+          <h3>Clipboard, photos and files</h3>
+          <ul>
+            <li data-setup="partial"><svg><use href="#i-clipboard"/></svg><div><b>Clipboard</b><span class="line">Copy on one, paste on the other, with a history.</span><span class="line simple">From the computer to the phone; from the phone, share text to Nearside.</span></div></li>
+            <li data-setup="both"><svg><use href="#i-photo"/></svg><div><b>Photos and screenshots</b><span class="line">The newest in the panel, all of them in a window, to drag out.</span></div></li>
+            <li data-setup="both"><svg><use href="#i-arrows"/></svg><div><b>Files and links</b><span class="line">Both ways, by drag and drop or the share sheet.</span></div></li>
+            <li data-setup="full"><svg><use href="#i-folder"/></svg><div><b>The phone&#x27;s folders</b><span class="line">Download and Documents in a Files window.</span><span class="needs"> (Needs Wireless debugging)</span></div></li>
+          </ul>
+        </div>
+        <div class="group">
+          <h3>The phone</h3>
+          <ul>
+            <li data-setup="both"><svg><use href="#i-play"/></svg><div><b>Now playing</b><span class="line">In the panel and on the computer&#x27;s media keys.</span></div></li>
+            <li data-setup="both"><svg><use href="#i-battery"/></svg><div><b>Phone status</b><span class="line">Battery, signal and network, and a low-battery note.</span></div></li>
+            <li data-setup="full"><svg><use href="#i-camera"/></svg><div><b>Webcam</b><span class="line">The phone&#x27;s camera in any video app.</span><span class="needs"> (Needs Wireless debugging)</span></div></li>
+            <li data-setup="full"><svg><use href="#i-cable"/></svg><div><b>Wi-Fi or USB</b><span class="line">Plug in a cable and it switches by itself.</span><span class="needs"> (Needs Wireless debugging)</span></div></li>
+          </ul>
         </div>
       </div>
-      <div class="pair flip">
-        <img src="images/window-panel-notifications.png" alt="Nearside's panel: the phone's recent photos and its notifications, with their buttons (sample content)" loading="lazy">
-        <div>
-          <h3>Notifications</h3>
-          <p>Reply from your computer. Dismiss on one, gone on both.</p>
-        </div>
+      <!-- features:end -->
       </div>
-      <dl class="more">
-        <div><dt>Calls</dt><dd>Answer on your computer.</dd></div>
-        <div><dt>Texts</dt><dd>Read and send SMS.</dd></div>
-        <div><dt>Webcam</dt><dd>Your phone's camera in any video app.</dd></div>
-        <div><dt>Photos and files</dt><dd>Drag them either way.</dd></div>
-      </dl>
     </div>
   </section>
 
@@ -148,17 +199,19 @@
       <h2>Questions</h2>
       <div class="qa">
         <details><summary>Does my phone need root?</summary>
-          <p>No. Nearside uses Android's wireless debugging, like scrcpy. You pair once with a QR code.</p></details>
-        <details><summary>Is wireless debugging safe?</summary>
-          <p>Nearside only talks to the phone you paired, and both sides prove who they are first. Phone apps open only after Touch ID or Windows Hello. <a href="https://github.com/ramiejleh/Nearside/blob/main/docs/security.md">Security design</a></p></details>
+          <p>No. Nearside uses Android's Wireless debugging, like scrcpy, or without it, only its own phone app. Either way, you pair once with a QR code.</p></details>
+        <details><summary>Do I have to turn on developer options?</summary>
+          <p>No. Without them, Nearside covers notifications, texts, calls, photos and files. Phone apps in windows, the webcam and USB need Wireless debugging. <a href="guides/#setups">With or without it</a></p></details>
+        <details><summary>Is Wireless debugging safe?</summary>
+          <p>Nearside only talks to the phone you paired, and both sides prove who they are first. Phone apps, texts, calls, photos and files open only after Touch ID or Windows Hello. <a href="https://github.com/ramiejleh/Nearside/blob/main/docs/security.md">Security design</a></p></details>
         <details><summary>How is it different from scrcpy?</summary>
           <p>scrcpy mirrors your phone when you need it. Nearside runs in the background and adds notifications, texts, calls, a clipboard history, and apps as real windows.</p></details>
         <details><summary>What about Phone Link or KDE Connect?</summary>
           <p>Phone Link is Windows only. KDE Connect doesn't open phone apps in windows on a Mac. Nearside does both computers.</p></details>
         <details><summary>Does it work on Samsung, OnePlus or Xiaomi?</summary>
-          <p>It should on Android 11 or later, but so far it's only tested on a Pixel. <a href="https://github.com/ramiejleh/Nearside/issues/new?template=device_report.yml">Send a device report</a>, working or not.</p></details>
+          <p>It should on Android 11 or later, but so far it's only tested on a Pixel. Xiaomi phones need <a href="guides/#xiaomi">two extra switches</a>. <a href="https://github.com/ramiejleh/Nearside/issues/new?template=device_report.yml">Send a device report</a>, working or not.</p></details>
         <details><summary>Why isn't the phone app on Google Play?</summary>
-          <p>It needs SMS and notification access that Google restricts. Your computer installs and updates it.</p></details>
+          <p>It needs SMS and notification access that Google restricts. With Wireless debugging your computer installs and updates it; without it, the pairing page offers it.</p></details>
         <details><summary>Why does Windows warn about the installer?</summary>
           <p>It isn't code-signed yet, as a certificate costs money every year. Choose More info, then Run anyway. Each release lists its checksums.</p></details>
         <details><summary>Why do some apps show black?</summary>
@@ -176,14 +229,28 @@
         <a class="button primary" data-os="mac" href="https://github.com/ramiejleh/Nearside/releases/latest/download/Nearside-mac.zip">Download for Mac</a>
         <a class="button" data-os="windows" href="https://github.com/ramiejleh/Nearside/releases/latest/download/Nearside-windows-x64.exe">Download for Windows</a>
       </div>
-      <p class="setup">Open it, then scan the QR code from your phone's Wireless debugging settings. That's the setup.</p>
-      <p class="fine">macOS 14+, Windows 11 (<a href="https://github.com/ramiejleh/Nearside/releases/latest/download/Nearside-windows-arm64.exe">Arm</a>), Android 11+. <a href="https://github.com/ramiejleh/Nearside/blob/main/docs/getting-started.md">Setup in detail</a></p>
+      <p class="setup">Open it, choose a setup, and scan the QR code it shows with your phone.</p>
+      <p class="fine">macOS 14+, Windows 11 or 10 22H2 (<a href="https://github.com/ramiejleh/Nearside/releases/latest/download/Nearside-windows-arm64.exe">Arm</a>), Android 11+. <a href="https://github.com/ramiejleh/Nearside/blob/main/docs/getting-started.md">Setup in detail</a>, <a href="guides/">guides</a></p>
     </div>
   </section>
 
 </main>
 
 <script>
+  // The feature board's switch: which features each setup includes.
+  (function () {
+    var board = document.getElementById('features');
+    var buttons = board.querySelectorAll('.setup-switch button');
+    board.classList.add('js');
+    buttons.forEach(function (button) {
+      button.addEventListener('click', function () {
+        var show = button.dataset.show;
+        board.dataset.show = show;
+        buttons.forEach(function (b) { b.setAttribute('aria-pressed', String(b === button)); });
+      });
+    });
+  })();
+
   // On Windows, the Windows download comes first.
   if (/Windows/.test(navigator.userAgent)) {
     for (const row of document.querySelectorAll('.actions')) {
@@ -197,7 +264,7 @@
 
 <footer class="foot">
   <div class="wrap">
-    <p>Nearside is free, with no ads or paid tier. <a href="https://github.com/sponsors/ramiejleh">Sponsor it on GitHub</a> or <a href="https://ko-fi.com/ramiejleh">Ko-fi</a>.</p>
+    <p>Nearside is free, with no ads or paid tier. <a href="https://ko-fi.com/ramiejleh">Support it on Ko-fi</a>.</p>
     <p>Built on <a href="https://github.com/Genymobile/scrcpy">scrcpy</a>, <a href="https://source.android.com/">AOSP</a>, <a href="https://github.com/RikkaApps/Shizuku">Shizuku</a>, <a href="https://github.com/apple/swift-nio-ssl">SwiftNIO SSL</a>, <a href="https://ffmpeg.org/">FFmpeg</a> and <a href="https://winsparkle.org/">WinSparkle</a>, with thanks to <a href="https://kdeconnect.kde.org/">KDE Connect</a> for showing the way. AGPL-3.0.</p>
     <p>Android, Mac and Windows are trademarks of Google, Apple and Microsoft. Nearside isn't affiliated with them.</p>
   </div>

@@ -243,20 +243,50 @@ p { margin: 0; max-width: 62ch; }
 /* Everyday */
 .everyday, .download { padding: var(--space-section) 0; }
 .download { background: var(--surface); }
-.everyday .pair:first-child { margin-top: 0; }
 .pair { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: var(--space-columns); align-items: center; margin-top: var(--space-block); }
 .pair img { width: min(100%, 345px); max-height: 78vh; object-fit: contain; justify-self: center; }
 .pair p { margin-top: 10px; color: var(--soft); font-size: 19px; }
-.pair.flip > img { order: 2; }
 .pair.launcher { grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); }
 .pair.launcher img { width: 100%; }
-@media (max-width: 800px) { .pair, .pair.launcher { grid-template-columns: 1fr; } .pair.flip > img { order: 0; } }
+@media (max-width: 800px) { .pair, .pair.launcher { grid-template-columns: 1fr; } }
 
-.more { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px var(--space-columns); margin: var(--space-block) 0 0; padding-top: var(--space-block); border-top: 1.5px solid var(--line); }
-.more dt { font-weight: 700; font-size: 20px; }
-.more dd { margin: 6px 0 0; color: var(--soft); }
-@media (max-width: 900px) { .more { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 500px) { .more { grid-template-columns: 1fr; } }
+/* The feature board (generated from docs/features.json): every feature, and a switch showing
+   which ones the simple setup includes. Switching never moves anything: features the simple
+   setup leaves out are struck through, and texts that change are stacked in one grid cell, so
+   each takes the height of its longest version. Rows, not cards; the switch is graphite. */
+.board { scroll-margin-top: 80px; }
+.board-head { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 12px var(--space-columns); }
+.board-head h2 { margin: 0; }
+.setup-switch { display: none; padding: 3px; border: 1.5px solid var(--line); border-radius: 999px; }
+.board.js .setup-switch { display: inline-flex; }
+.setup-switch button { font: inherit; font-size: 16px; font-weight: 600; color: var(--soft); background: none; border: 0; border-radius: 999px; padding: 7px 16px; cursor: pointer; }
+.setup-switch button[aria-pressed="true"] { background: var(--ink); color: var(--desk); }
+.setup-switch button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.setup-abouts { display: grid; max-width: 46ch; }
+.setup-about { grid-area: 1 / 1; margin: 0; color: var(--soft); font-size: 16px; }
+.board:not(.js) .setup-abouts { display: none; }
+.groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-block) var(--space-columns); margin-top: var(--space-block); }
+.group h3 { font-size: 20px; margin: 0 0 6px; }
+.group ul { list-style: none; margin: 0; padding: 0; }
+.group li { display: grid; grid-template-columns: 22px 1fr; gap: 14px; padding: 9px 0; }
+.group li svg { width: 22px; height: 22px; margin-top: 2px; fill: none; stroke: var(--soft); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.group li > div { display: grid; position: relative; }
+.group li b { font-weight: 650; text-decoration: line-through transparent 2px; transition: text-decoration-color .15s, color .15s; }
+.group .line { grid-area: 2 / 1; color: var(--soft); font-size: 16.5px; }
+.group .needs { display: none; }
+.sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+/* Which version of a changing text shows; the other keeps its space. */
+.board[data-show="full"] .setup-about[data-for="simple"],
+.board[data-show="simple"] .setup-about[data-for="full"],
+.group .line.simple,
+.board[data-show="simple"] li[data-setup="partial"] .line:not(.simple) { visibility: hidden; }
+.board[data-show="simple"] li[data-setup="partial"] .line.simple { visibility: visible; }
+/* Simple setup: what it leaves out is struck through, in the soft colour. */
+.board[data-show="simple"] li[data-setup="full"] b { color: var(--soft); text-decoration-color: currentColor; }
+.board[data-show="simple"] li[data-setup="full"] .needs { display: block; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .group li b { transition: none; } }
+@media (max-width: 900px) { .board-head { grid-template-columns: auto 1fr; } .setup-abouts { grid-column: 1 / -1; } }
+@media (max-width: 700px) { .groups { grid-template-columns: 1fr; } .board-head { grid-template-columns: 1fr; justify-items: start; } }
 
 /* Private: one plain line. */
 .private { background: var(--surface); padding: var(--space-section) 0; text-align: center; }

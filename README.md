@@ -35,23 +35,27 @@ directly, with no account and no server in between. It's free and open source.
 
 <img src="docs/images/panel.png" width="330" align="right" alt="Nearside's menu-bar panel showing clipboard history from the phone and the Mac (sample clips)">
 
-- **Phone apps in windows.** Each app in its own window: in the Dock, ⌘-Tab and Spotlight on a
-  Mac, on the taskbar, Alt+Tab and the Start menu on a PC. Phone, foldable or tablet size, with
-  sound per window. Close the window and the app is back on your phone.
-- **Works with the phone locked**, behind Touch ID or Windows Hello.
-- **A launcher** for every phone app: ⌥⌘P on a Mac, Ctrl+Alt+N on a PC.
-- **Clipboard** both ways, with a searchable history. Items password managers mark as concealed
-  are never kept.
-- **Notifications** as native ones, with their replies and buttons. Dismiss on one, gone on
-  both. Mute any app, or all of them for a while.
-- **Calls** ring on the computer and talk through its microphone and speakers: phone calls and
-  WhatsApp, Messenger or Signal.
-- **Text messages** in a Messages window.
-- **Photos and screenshots**: the newest in the panel, to drag out or open.
-- **Files** both ways, by drag and drop or Android's share sheet.
-- **Webcam**: the phone's camera in FaceTime, Teams, Zoom or a browser.
-- **Phone status**: battery, signal and network.
-- **Wi-Fi or USB**, switching by itself.
+<!-- features:start -->
+- **Phone apps in windows.** Each app in its own window, in the Dock and ⌘-Tab on a Mac or the taskbar and Alt+Tab on a PC, at phone, foldable or tablet size, with its own sound. *(Needs Wireless debugging)*
+- **Works with the phone locked.** Phone apps open while the phone stays locked in your pocket, behind Touch ID or Windows Hello on the computer. *(Needs Wireless debugging)*
+- **A launcher.** Every phone app one shortcut away: ⌥⌘P on a Mac, Ctrl+Alt+N on a PC. *(Needs Wireless debugging)*
+- **Notifications.** Your phone's notifications as native ones, with their replies and buttons. Dismiss on one, gone on both. Mute any app, or all of them for a while.
+- **Text messages.** Read and send SMS, and see picture and group messages, in a Messages window.
+- **Incoming calls.** Phone calls and WhatsApp, Messenger or Signal calls ring on the computer: answer, decline, or decline with a text.
+- **Contacts and recent calls.** Your contacts, with their pictures, and recent calls in a Calls window.
+- **Calls through the computer.** Place a call from the Calls window, a text or a copied number, and talk through the computer's microphone and speakers. *(Needs Wireless debugging)*
+- **Clipboard.** Copy on one, paste on the other, with a searchable history. Items password managers mark as concealed are never kept. *(Without Wireless debugging: from the computer to the phone; from the phone, share text to Nearside.)*
+- **Photos and screenshots.** The phone's newest photos in the panel and all of them in a Photos window, to drag out or open. Screenshots can land on the other device by themselves.
+- **Files and links.** Send files both ways, by drag and drop or Android's share sheet. Share a link or some text from the phone and it's on the computer.
+- **The phone's folders.** The phone's Download and Documents folders in a Files window, to open, drag out or drop into. *(Needs Wireless debugging)*
+- **Now playing.** What's playing on the phone, in the panel, with play, pause and skip, and on the computer's own media keys.
+- **Phone status.** Battery, signal and network in the menu bar or notification area, and a note when the battery runs low.
+- **Webcam.** The phone's camera in FaceTime, Teams, Zoom or a browser. *(Needs Wireless debugging)*
+- **Wi-Fi or USB.** Plug in a cable and the computer switches to it, then back to Wi-Fi when you unplug. *(Needs Wireless debugging)*
+
+Nearside works with or without Android's Wireless debugging. Without it, Nearside needs only its
+phone app, and you can turn it on later without pairing again: see [Getting started](docs/getting-started.md#two-ways-to-set-up).
+<!-- features:end -->
 
 <br clear="right">
 
@@ -63,7 +67,8 @@ Every feature, the keyboard shortcuts and what differs on Windows: [docs/feature
 
 ## Install
 
-You need macOS 14 or later, or Windows 11, and a phone with Android 11 or later on the same Wi-Fi.
+You need macOS 14 or later, or Windows 11 (Windows 10 22H2 also works, untested and without the
+webcam: see [Windows 10](docs/getting-started.md#windows-10)), and a phone with Android 11 or later on the same Wi-Fi.
 
 1. **Download** Nearside [for Mac](https://github.com/ramiejleh/Nearside/releases/latest/download/Nearside-mac.zip)
    (open the zip, drag Nearside to Applications) or
@@ -76,12 +81,17 @@ You need macOS 14 or later, or Windows 11, and a phone with Android 11 or later 
    brew install --cask ramiejleh/tap/nearside
    ```
 
-2. **Open it.** It shows a QR code.
-3. **On the phone**, go to **Developer options → Wireless debugging → Pair device with QR code**
-   and scan it. No Developer options? Tap **Build number** seven times in **Settings → About
-   phone**.
+2. **Open it** and choose a setup. Both pair with a QR code the computer shows.
+   - **With Wireless debugging** (recommended): on the phone, go to **Developer options → Wireless debugging →
+     Pair device with QR code** and scan it. The computer installs the phone app and keeps it up
+     to date. No Developer options? Tap **Build number** seven times in **Settings →
+     About phone**.
+   - **Without Wireless debugging**, with no developer options: scan the code with the phone's camera. The page
+     it opens has the Nearside app to install, then pairs it. Allow what the app asks for, for
+     the features you want. The computer offers each update, and the phone asks before
+     installing it.
 
-The computer installs the phone app. Both update themselves.
+You can switch setups later in Settings, without pairing again.
 
 > [!NOTE]
 > The Windows installer isn't code-signed yet, as a certificate costs money every year. Windows
@@ -89,17 +99,20 @@ The computer installs the phone app. Both update themselves.
 > SHA-256 checksums. The Mac app is signed and notarised by Apple.
 
 Nearside is tested daily on a Pixel 9 Pro with a Mac and a Windows PC. Other phones are listed in
-the [device matrix](docs/devices.md) as people report them.
+the [device matrix](docs/devices.md) as people report them. Setting up a Xiaomi, Redmi or POCO
+phone, or something not working? See the [guides](https://ramiejleh.github.io/Nearside/guides/).
 
 ## Documentation
 
-- [Getting started](docs/getting-started.md): requirements, install, building from source,
-  project status
+- [Getting started](docs/getting-started.md): requirements, install, the two setups, building
+  from source, project status
+- [Guides](https://ramiejleh.github.io/Nearside/guides/): some phones' settings, and fixing common
+  problems
 - [Features](docs/features.md): everything Nearside does, with shortcuts
 - [FAQ](docs/faq.md)
 - [Tested phones](docs/devices.md)
-- [Architecture](docs/architecture.md): how the computer app, the helper and the phone app fit
-  together
+- [Architecture](docs/architecture.md): how the computer app, the phone app and its helper fit
+  together, over Wireless debugging or the direct link
 - [Security design](docs/security.md) and the [security policy](SECURITY.md)
 - [Phone-app stream protocol](docs/display-protocol.md)
 - [Development](docs/development.md), on the [Mac](docs/development-mac.md) and on
@@ -119,7 +132,9 @@ from a phone other than a Pixel is as useful as code.
 Nearside is free, with no ads and no paid tier. Sponsorship pays for the Windows code-signing
 certificate first.
 
+<!-- Back once GitHub Sponsors approves the account:
 [![Sponsor on GitHub](https://img.shields.io/badge/Sponsor_on-GitHub-ea4aaa?logo=githubsponsors&logoColor=white&style=for-the-badge)](https://github.com/sponsors/ramiejleh)
+-->
 [![Support on Ko-fi](https://img.shields.io/badge/Support_on-Ko--fi-FF5E5B?logo=kofi&logoColor=white&style=for-the-badge)](https://ko-fi.com/ramiejleh)
 
 ## Acknowledgements

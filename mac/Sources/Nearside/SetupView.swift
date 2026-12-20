@@ -120,7 +120,7 @@ struct PairingView: View {
 }
 
 /// Crisp, black-on-white QR code rendered with Core Image.
-private struct QRCodeImage: View {
+struct QRCodeImage: View {
     let payload: String
 
     var body: some View {
