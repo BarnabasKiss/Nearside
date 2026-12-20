@@ -30,6 +30,9 @@ internal static class GlobalShortcut
     /// Calls `pressed` (on D-Bus's thread) each time the shortcut is pressed.
     public static async Task RegisterAsync(Action pressed)
     {
+        // Linux: registered once; a change goes through ChangeAsync, so a second call would only
+        // add a second listener.
+        if (bus != null) return;
         var step = "connect";
         try
         {

@@ -10,12 +10,18 @@ namespace Nearside;
 /// is named as Android names its layouts ("German", "Danish", "English (US)").
 internal static class KeyboardLayout
 {
+    private static (string Layout, string Variant) cached;
+    private static long readAt = long.MinValue / 2;
+
     /// What to send the phone now.
     public static string Hint()
     {
         var chosen = AppSettings.KeyboardLayout;
         if (chosen.Length > 0) return chosen + "\n";
-        var (layout, variant) = Current();
+        // Linux: phone windows ask on every activation (no WM_INPUTLANGCHANGE), and reading the
+        // layout starts a process: keep the answer for a few seconds.
+        if (Environment.TickCount64 - readAt > 5000) { cached = Current(); readAt = Environment.TickCount64; }
+        var (layout, variant) = cached;
         if (layout.Length == 0) return "";
         var (name, code) = Name(layout, variant);
         return $"{name}\n{code}";
