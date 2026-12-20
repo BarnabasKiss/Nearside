@@ -18,9 +18,14 @@ public sealed partial class PanelWindow : Window
     private const int WidthDips = 400, HeightDips = 560;
 
     public event Action? SetupRequested;
+    /// Moving to Wireless debugging from a locked feature: the setup window at "phone".
+    public event Action<string>? SetupPageRequested;
     public event Action? SettingsRequested;
     public event Action? PhoneRequested;
     public event Action? MessagesRequested;
+    public event Action? CallsRequested;
+    public event Action? PhotosRequested;
+    public event Action? FilesRequested;
     public bool IsShown { get; private set; }
 
     private readonly ObservableCollection<ClipRow> clips = [];
@@ -61,6 +66,10 @@ public sealed partial class PanelWindow : Window
         };
         Deactivated += (_, _) =>
         {
+            // TODO(phase: panel polish): Windows stays open when the press outside picks up a file
+            // to drop here (it waits for the button's release, and stays if that's over the panel).
+            // Under XWayland the mouse button's state over other apps' (Wayland) windows can't be
+            // read, so a press outside closes the panel as before; drop files on it while it's open.
             if (!keepOpen) HidePanel();
         };
         // ListView's ItemClick: a click on a clipboard row.
@@ -75,8 +84,9 @@ public sealed partial class PanelWindow : Window
         EngineHost.Changed += Render;
         EngineHost.Event += (name, e) =>
         {
-            if (name == "photoFetched") PhotoFetched(e);
+            if (name == "photoFetched") PhotoTiles.Fetched(e);
         };
+        PhotoTiles.Opening += HidePanel; // out of the way of the window that's about to open
         Render(EngineHost.Current);
     }
 
@@ -110,12 +120,12 @@ public sealed partial class PanelWindow : Window
         var started = System.Diagnostics.Stopwatch.StartNew();
         highlighted = [.. EngineHost.Current.Unseen];
         EngineHost.Command("markAllSeen");
+        IsShown = true; // before drawing: the notification cards are drawn only while it's shown
         Render(EngineHost.Current);
         var rendered = started.ElapsedMilliseconds;
         EngineHost.Command("panelOpen", new { open = true }); // the phone's recent photos, while it's open
         Show();
         Activate();
-        IsShown = true;
         clock.Start();
         Log.Info($"panel shown in {started.ElapsedMilliseconds} ms (drawing its contents: {rendered} ms)");
     }
@@ -176,14 +186,29 @@ public sealed partial class PanelWindow : Window
         StatusText.Text = text;
         ShowPhoneStatus(s.Connected ? s.PhoneStatus : null, s.OverUSB, phone);
         if (s.Connected && s.PhoneStatus != null) StatusText.Text = phone; // the icons say USB
-        // Not connected: only Settings (full width) of the four.
-        SendFilesButton.IsVisible = PhoneButton.IsVisible = s.Connected;
-        // Messages only while text messages are on (Settings → Features): Send takes its place.
+        // Not connected: only Settings (full width). Messages only while text messages are on
+        // (Settings → Features). The buttons shown share the row equally.
+        SendFilesButton.IsVisible = PhoneButton.IsVisible = FilesButton.IsVisible = CallsButton.IsVisible = s.Connected;
         MessagesButton.IsVisible = s.Connected && s.Settings.TextMessages;
-        Grid.SetColumnSpan(SendFilesButton, s.Settings.TextMessages ? 1 : 2);
-        Grid.SetColumn(SendFilesButton, s.Settings.TextMessages ? 2 : 1);
-        Grid.SetColumn(SettingsButton, s.Connected ? 3 : 0);
-        Grid.SetColumnSpan(SettingsButton, s.Connected ? 1 : 4);
+        // Not in the simple setup: a lock, and a click says why.
+        // Locked looks disabled, but a click still says what it needs and how to get it.
+        PhoneButton.Opacity = s.Locked.Contains("phoneApps") ? 0.45 : 1;
+        FilesButton.Opacity = s.Locked.Contains("files") ? 0.45 : 1;
+        Blocks.Describe(PhoneButton, "Open a phone app on this PC" + (s.Locked.Contains("phoneApps") ? " (needs Wireless debugging)" : ""));
+        Blocks.Describe(FilesButton, "Your phone's Download and Documents folders" + (s.Locked.Contains("files") ? " (needs Wireless debugging)" : ""));
+        // Connected, every button is only its icon (as on the Mac); the ones shown share the row
+        // equally. Not connected, Settings is alone, with its name.
+        var alone = !s.Connected;
+        SettingsLabel.IsVisible = alone;
+        Blocks.Describe(SettingsButton, "Settings");
+        var row = new Control[] { PhoneButton, MessagesButton, CallsButton, FilesButton, SendFilesButton, SettingsButton }
+            .Where(b => b.IsVisible).ToList();
+        if (ButtonRow.ColumnDefinitions.Count != row.Count)
+        {
+            ButtonRow.ColumnDefinitions.Clear();
+            foreach (var _ in row) ButtonRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        }
+        for (var i = 0; i < row.Count; i++) Grid.SetColumn(row[i], i);
 
         SetupPrompt.IsVisible = s.NeedsSetup;
         Main.IsVisible = !s.NeedsSetup;
@@ -246,6 +271,8 @@ public sealed partial class PanelWindow : Window
         var onClipboard = clipsOn && (!notesOn || tab == "clipboard");
         NotificationsHost.IsVisible = notesOn && !onClipboard;
         SearchRow.IsVisible = HistoryList.IsVisible = HistoryFooter.IsVisible = onClipboard;
+        var simple = s.ConnectionMode == "direct";
+        ClipLockNote.IsVisible = simple;
         if (!notesOn && !clipsOn)
         {
             EmptyHistory.IsVisible = true;
@@ -254,7 +281,9 @@ public sealed partial class PanelWindow : Window
             return;
         }
         if (!onClipboard) EmptyHistory.IsVisible = false;
-        notificationList.Render(s);
+        // Cards only while the panel is shown: a phone can send a hundred notifications on
+        // connecting (#4), and the hidden panel needn't lay them out.
+        if (IsShown) notificationList.Render(s);
         if (!onClipboard) return;
 
         var query = (SearchBox.Text ?? "").Trim();
@@ -272,9 +301,10 @@ public sealed partial class PanelWindow : Window
         EmptyHistory.IsVisible = shown.Count == 0;
         EmptyTitle.Text = filtering ? "Nothing matches" : "Nothing copied yet";
         EmptyText.Text = filtering ? "Try other words, or show everything."
+            : simple ? $"Copy text on this PC and it shows up here, and on your {phone}'s clipboard."
             : $"Copy text on this PC or on your {phone} and it shows up here, ready on both.";
         var count = s.History.Count;
-        FooterText.Text = count == 0 ? "" : $"{Items(count)}  ·  Click to copy to both devices";
+        FooterText.Text = count == 0 ? "" : $"{Items(count)}. Click to copy to both devices.";
         ClearButton.IsEnabled = count > 0;
         ClearQuestion.Text = $"Delete all {Items(count)}?";
     }
@@ -318,7 +348,6 @@ public sealed partial class PanelWindow : Window
 
     private readonly Dictionary<long, Bitmap> thumbnails = [];
     private List<long> shownPhotos = [];
-    private static readonly HashSet<string> ImageTypes = [".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic", ".heif", ".bmp", ".avif", ".tif", ".tiff"];
 
     /// The phone's recent photos and screenshots (newest first): click one to open it here.
     private void RenderPhotos(Snapshot s)
@@ -333,6 +362,7 @@ public sealed partial class PanelWindow : Window
         shownPhotos = ids;
         PhotoStrip.Children.Clear();
         foreach (var photo in items) PhotoStrip.Children.Add(PhotoTile(photo));
+        PhotoStrip.Children.Add(SeeAllTile());
     }
 
     private unsafe void LoadThumbnail(long id)
@@ -368,7 +398,6 @@ public sealed partial class PanelWindow : Window
 
     private Control PhotoTile(PhonePhoto photo)
     {
-        // Hover dims the picture slightly.
         var picture = new Border
         {
             Width = 64, Height = 64, CornerRadius = new CornerRadius(8),
@@ -376,86 +405,34 @@ public sealed partial class PanelWindow : Window
                 ? new ImageBrush(image) { Stretch = Stretch.UniformToFill }
                 : Blocks.Subtle,
         };
-        // Not a Button: a button keeps the pointer, so it can't be dragged out.
-        var tile = new ContentControl { Width = 64, Height = 64, Content = picture, Focusable = true, Cursor = new Cursor(StandardCursorType.Hand) };
-        tile.PointerEntered += (_, _) => picture.Opacity = 0.85;
-        tile.PointerExited += (_, _) => picture.Opacity = 1;
-        var description = $"{(photo.IsScreenshot ? "Screenshot" : "Photo")}, {DateTimeOffset.FromUnixTimeMilliseconds(photo.Date).LocalDateTime:g}";
-        Blocks.Describe(tile, description);
-        void Open() => EngineHost.Command("photoFetch", new { id = photo.Id, @for = "open" });
-        tile.Tapped += (_, _) => Open();
-        tile.KeyDown += (_, e) =>
-        {
-            if (e.Key is not (Key.Enter or Key.Space)) return;
-            Open();
-            e.Handled = true;
-        };
-        // TODO(phase: panel polish): dragging a photo out to a folder or a chat (Windows promises
-        // the file through a data provider, pulled with photoFetch for "drag"; FetchForDrag below
-        // is ready for it). Avalonia's DragDrop.DoDragDropAsync needs the file up front.
-        MenuItem Item(string text, string glyph, string purpose)
-        {
-            var item = new MenuItem { Header = text, Icon = new FontIcon { Glyph = glyph, FontSize = 14 } };
-            item.Click += (_, _) => EngineHost.Command("photoFetch", new { id = photo.Id, @for = purpose });
-            return item;
-        }
-        var menu = new MenuFlyout();
-        menu.Items.Add(Item("Open", "", "open"));
-        menu.Items.Add(Item("Save to Desktop", "", "desktop"));
-        menu.Items.Add(Item("Save to Downloads", "", "save"));
-        tile.ContextFlyout = menu;
-        return tile;
+        return PhotoTiles.Tile(photo, picture, () => thumbnails.GetValueOrDefault(photo.Id));
     }
 
-    /// Photos being pulled for a drag (or pulled: the file stays in the cache until Nearside quits).
-    private readonly Dictionary<long, TaskCompletionSource<string?>> dragFetches = [];
-
-    private Task<string?> FetchForDrag(long id)
+    /// The last tile in the strip: all of the phone's photos, in their own window.
+    private Control SeeAllTile()
     {
-        if (dragFetches.TryGetValue(id, out var running) && (!running.Task.IsCompleted || running.Task.Result is { } done && File.Exists(done)))
+        var content = new StackPanel
         {
-            return running.Task;
-        }
-        var fetch = new TaskCompletionSource<string?>();
-        dragFetches[id] = fetch;
-        EngineHost.Command("photoFetch", new { id, @for = "drag" });
-        return fetch.Task;
-    }
-
-    /// A photo pulled from the phone (marked as downloaded): opened in its app, kept in Downloads,
-    /// or handed to a drag.
-    private void PhotoFetched(System.Text.Json.JsonElement e)
-    {
-        string? fetched = e.TryGetProperty("path", out var given) && given.GetString() is { } file && File.Exists(file) ? file : null;
-        if (e.GetProperty("for").GetString() == "drag")
-        {
-            if (dragFetches.TryGetValue(e.GetProperty("id").GetInt64(), out var waiting)) waiting.TrySetResult(fetched);
-            return;
-        }
-        if (fetched is not { } path) return;
-        HidePanel(); // out of the way of the window that's about to open
-        var purpose = e.GetProperty("for").GetString();
-        if (purpose is "save" or "desktop")
-        {
-            var folder = Desktop.Folder(purpose == "desktop" ? "DESKTOP" : "DOWNLOAD");
-            Directory.CreateDirectory(folder);
-            var target = Path.Combine(folder, Path.GetFileName(path));
-            for (var n = 2; File.Exists(target); n++)
+            Spacing = 2, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center,
+            Children =
             {
-                target = Path.Combine(folder, $"{Path.GetFileNameWithoutExtension(path)} ({n}){Path.GetExtension(path)}");
-            }
-            File.Copy(path, target);
-            if (purpose == "save") Desktop.Reveal(target); // the desktop shows it already
-        }
-        else if (ImageTypes.Contains(Path.GetExtension(path).ToLowerInvariant()))
+                new FontIcon { Glyph = "\uE8B9", FontSize = 16 },
+                new TextBlock { Text = "See all", FontSize = 11, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center },
+            },
+        };
+        var button = new Button
         {
-            // Only pictures open directly (the name comes from the phone): anything else is shown in its folder.
-            Desktop.Open(path);
-        }
-        else
+            Width = 64, Height = 64, Padding = new Thickness(0), CornerRadius = new CornerRadius(8), Content = content,
+            HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Center, VerticalContentAlignment = Avalonia.Layout.VerticalAlignment.Center,
+        };
+        button.Classes.Add("subtle");
+        Blocks.Describe(button, "Browse all the photos on your phone");
+        button.Click += (_, _) =>
         {
-            Desktop.Reveal(path);
-        }
+            HidePanel();
+            PhotosRequested?.Invoke();
+        };
+        return button;
     }
 
     private static string Items(int count) => count == 1 ? "1 item" : $"{count} items";
@@ -556,10 +533,64 @@ public sealed partial class PanelWindow : Window
         MessagesRequested?.Invoke();
     }
 
-    private void OnPhone(object? sender, RoutedEventArgs e)
+    private void OnCalls(object? sender, RoutedEventArgs e)
     {
         HidePanel();
+        CallsRequested?.Invoke();
+    }
+
+    private async void OnFiles(object? sender, RoutedEventArgs e)
+    {
+        if (EngineHost.Current.Locked.Contains("files")) { await ExplainLocked("Browsing the phone's files"); return; }
+        HidePanel();
+        FilesRequested?.Invoke();
+    }
+
+    private async void OnPhone(object? sender, RoutedEventArgs e)
+    {
+        if (EngineHost.Current.Locked.Contains("phoneApps")) { await ExplainLocked("Phone apps in windows"); return; }
+        HidePanel();
         PhoneRequested?.Invoke();
+    }
+
+    /// The clipboard's one-line note: the full explanation, with the way to the full setup.
+    private async void OnClipGetMore(object? sender, RoutedEventArgs e) =>
+        await ExplainLocked("Picking up what you copy on the phone");
+
+    /// From outside the panel (a shortcut, a link, a notification): the panel opens to say it.
+    internal async void ShowLocked(string feature, TrayIcon tray)
+    {
+        ShowNearTray(tray);
+        await Task.Delay(150); // shown before its dialog
+        await ExplainLocked(feature);
+    }
+
+    /// A feature the simple setup doesn't have: what it needs, and the way to get it.
+    private async Task ExplainLocked(string feature)
+    {
+        var dialog = new ContentDialog
+        {
+            Owner = this,
+            Title = $"{feature} needs Wireless debugging",
+            Content = LockedFeatures.Explanation,
+            PrimaryButtonText = "Get More Features…",
+            CloseButtonText = "Not Now",
+        };
+        // Linux: the dialog is its own window; the panel stays while it's up (as for Reinstall).
+        keepOpen = true;
+        ContentDialogResult answer;
+        try
+        {
+            answer = await dialog.ShowAsync();
+        }
+        finally
+        {
+            keepOpen = false;
+        }
+        if (answer != ContentDialogResult.Primary) return;
+        EngineHost.Command("useWirelessDebugging");
+        HidePanel();
+        SetupPageRequested?.Invoke("phone");
     }
 
     private async void OnReinstall(object? sender, RoutedEventArgs e)
@@ -587,7 +618,11 @@ public sealed partial class PanelWindow : Window
     {
         var id = (string)((Control)sender!).Tag!;
         var path = EngineHost.Current.Transfers.FirstOrDefault(t => t.Id == id)?.Path;
-        if (path != null && File.Exists(path)) Desktop.Reveal(path);
+        if (path == null) return;
+        // Linux: the engine's "/" paths are this system's already (Windows turns them into "\" for
+        // Explorer's /select); made absolute for the file manager.
+        path = Path.GetFullPath(path);
+        if (File.Exists(path)) Desktop.Reveal(path);
     }
 
     private void OnDismissTransfer(object? sender, RoutedEventArgs e) =>
@@ -610,7 +645,7 @@ public sealed partial class PanelWindow : Window
 
     private void OnDragOver(object? sender, DragEventArgs e)
     {
-        if (!e.DataTransfer.Contains(DataFormat.File)) return;
+        if (!e.DataTransfer.Contains(DataFormat.File) || PhotoTiles.IsOurs(e.DataTransfer)) return; // a phone photo isn't sent back
         var connected = EngineHost.Current.Connected;
         e.DragEffects = connected ? DragDropEffects.Copy : DragDropEffects.None;
         var phone = EngineHost.Current.PhoneName;
@@ -639,7 +674,7 @@ public sealed record ClipRow(string Id, string Preview, string Meta, string Glyp
     public ClipRow(Clip clip, string phone, bool isNew) : this(
         clip.Id,
         clip.Text.Length > 400 ? clip.Text[..400] : clip.Text,
-        $"{(clip.FromPhone ? phone : "This PC")}  ·  {Relative(clip.When)}",
+        $"{(clip.FromPhone ? phone : "This PC")}, {Relative(clip.When)}",
         clip.FromPhone ? "" : "",
         isNew)
     { }
@@ -664,7 +699,7 @@ public sealed record TransferRow(string Id, string Name, string Status, string G
         {
             ("inProgress", true) => $"Sending to your {phone}…",
             ("inProgress", false) => $"Receiving from your {phone}…",
-            ("done", true) => "Sent  ·  in Download/Nearside on the phone",
+            ("done", true) => "Sent to Download/Nearside on the phone",
             ("done", false) => "Saved to Downloads",
             _ => t.Message ?? "Failed",
         },

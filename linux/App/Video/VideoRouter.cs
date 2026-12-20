@@ -21,6 +21,8 @@ public sealed unsafe class PhoneStream : IVideoSink
     private readonly long id;
     private readonly VideoView view;
     private readonly Decoder decoder = new();
+    /// Settings → Phone apps → Motion: smooth (paced by arrival times) or responsive (at once).
+    private readonly Smoother? smoother;
 
     /// Linux: `report` false for --video-test (no session to report frames to).
     public PhoneStream(long id, VideoView view, bool report = true)
@@ -28,6 +30,8 @@ public sealed unsafe class PhoneStream : IVideoSink
         this.id = id;
         this.view = view;
         this.report = report;
+        // Linux: --video-test (no report) measures decoding as fed, unpaced.
+        if (AppSettings.Smooth && report) smoother = new Smoother((data, gen, pts, received) => DecodeNow(data, gen, pts, received));
     }
     private readonly bool report;
     private readonly object counts = new();
@@ -52,6 +56,12 @@ public sealed unsafe class PhoneStream : IVideoSink
     public bool Configure(int codec, ReadOnlySpan<byte> parameterSets, uint gen) => decoder.Configure(codec, parameterSets, gen);
 
     public void Decode(ReadOnlySpan<byte> annexB, uint gen, long pts, long received)
+    {
+        if (smoother != null) smoother.Add(annexB, gen, pts, received);
+        else DecodeNow(annexB, gen, pts, received);
+    }
+
+    private void DecodeNow(ReadOnlySpan<byte> annexB, uint gen, long pts, long received)
     {
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         long drawing = 0;
@@ -85,7 +95,11 @@ public sealed unsafe class PhoneStream : IVideoSink
 
     public void Invalidate() => decoder.Invalidate();
 
-    public void Dispose() => decoder.Dispose();
+    public void Dispose()
+    {
+        smoother?.Dispose();
+        decoder.Dispose();
+    }
 }
 
 /// Hands each session's video (from the engine's reading threads) to its window's stream.

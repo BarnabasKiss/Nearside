@@ -117,7 +117,7 @@ internal sealed class Notifications
             if (call.Photo != null && SaveIcon("call-" + call.Key, call.Photo) is { } photo) hints["image-path"] = new Uri(photo).AbsoluteUri;
             if (calls.RingHere && call.State == "incoming") hints["sound-name"] = "phone-incoming-call";
             else hints["suppress-sound"] = true;
-            var body = call.State == "screening" ? $"{call.Kind} · screening" : call.Kind;
+            var body = call.State == "screening" ? $"{call.Kind}, screening" : call.Kind;
             var id = await NotifyAsync(Clean(call.Title, 100), body, "", actions, hints, timeout: 0);
             if (id == 0) return;
             if (ringShown != now) // the call changed while it was being shown
@@ -229,7 +229,7 @@ internal sealed class Notifications
                 index++;
             }
             // "Open on PC": the app in a window here, at this notification (room permitting: 5 buttons).
-            if (index < 5 && package.Length > 0) actions.AddRange(["here", "Open on PC"]);
+            if (index < 5 && package.Length > 0 && AppSettings.PhoneAppsAvailable) actions.AddRange(["here", "Open on PC"]);
             // TODO(phase: notifications): "Mute notifications from {app}" (Windows: the notification's
             // right-click menu). Freedesktop notifications have no menu; the panel's card offers it.
             var id = await NotifyAsync(title.Length > 0 ? title : app, text, file != null ? new Uri(file).AbsoluteUri : "", actions, hints, timeout: -1);
@@ -402,7 +402,7 @@ internal sealed class Notifications
         {
             EngineHost.Command("notifAction", new { key, i = index, text = (string?)null });
         }
-        else if (AppSettings.NotificationClickOpensHere && entry.Package.Length > 0)
+        else if (AppSettings.ClickOpensHere && entry.Package.Length > 0)
         {
             EngineHost.Command("notifOpenHere", new { key, package = entry.Package, app = entry.App });
         }

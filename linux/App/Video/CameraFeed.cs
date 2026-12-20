@@ -52,7 +52,25 @@ public sealed unsafe partial class CameraFeed : IDisposable
     {
         this.ui = ui;
         EngineHost.Event += OnEvent;
+        Instance = this;
     }
+
+    /// The app's camera, for Settings' switch.
+    public static CameraFeed? Instance { get; private set; }
+
+    /// Settings' switch: the camera appears to this PC's apps, or goes (stopping it if in use).
+    /// Linux: with no producer, v4l2loopback's exclusive_caps device stops offering a picture.
+    public static void SetOn(bool on)
+    {
+        AppSettings.Webcam = on;
+        if (Instance is not { } feed) return;
+        if (on && feed.device < 0) feed.Start();
+        else if (!on) feed.Stop();
+    }
+
+    /// Linux: v4l2loopback works wherever it's installed (Windows needs Windows 11's virtual
+    /// cameras); a missing device is logged by Start, as a missing camera DLL is on Windows.
+    public static bool Supported => true;
 
     /// Makes the camera appear to this user's apps (if v4l2loopback's "Nearside Camera" is there).
     public void Start()
@@ -239,13 +257,24 @@ public sealed unsafe partial class CameraFeed : IDisposable
 
     public void Dispose()
     {
+        Stop();
+        EngineHost.Event -= OnEvent;
+        if (Instance == this) Instance = null;
+    }
+
+    /// The camera goes from this PC's apps (an app using it loses it).
+    private void Stop()
+    {
         running = false;
         server?.Join(1000);
+        server = null;
         lock (writing)
         {
-            if (device >= 0) Close(device);
+            if (device < 0) return;
+            Close(device);
             device = -1;
         }
+        Log.Info("camera: removed");
     }
 
     /// Writes a frame to the camera (any thread; one at a time).

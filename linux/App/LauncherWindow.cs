@@ -18,8 +18,59 @@ public sealed class LauncherWindow : Window
 {
     public sealed record AppEntry(string Id, string? Package, string? Activity, string Label, long LastUsed);
 
-    /// A section of the grid: its heading (none for search results) and apps.
-    private sealed record Section(string Title, List<AppEntry> Apps);
+    /// A section of the grid: its heading (none for search results) and apps. Kept in step with
+    /// a fresh list from the phone, so it changes only the tiles that differ instead of redrawing
+    /// them all.
+    /// Linux: it holds its heading and tiles itself, in a wrap panel (WinUI's grouped GridView draws
+    /// an ObservableCollection's items).
+    private sealed class Section(string title, Func<AppEntry, Button> tile)
+    {
+        public string Title { get; } = title;
+        public List<AppEntry> Apps { get; } = [];
+        public TextBlock? Heading { get; } = title.Length == 0 ? null : new TextBlock
+        {
+            Text = title, FontSize = 13, FontWeight = FontWeight.SemiBold, Foreground = SoftText,
+            Margin = new Thickness(12, 10, 0, 4),
+        };
+        public WrapPanel Panel { get; } = new();
+
+        /// Makes it hold `wanted`, in order, with the fewest moves, inserts and removals.
+        public void Sync(IReadOnlyList<AppEntry> wanted)
+        {
+            var tiles = Panel.Children;
+            for (var i = 0; i < wanted.Count; i++)
+            {
+                var app = wanted[i];
+                if (i < Apps.Count && Apps[i].Id == app.Id)
+                {
+                    // The same app: replaced only if what its tile shows changed (not its last use).
+                    if (Apps[i].Label != app.Label || Apps[i].Package != app.Package) { Apps[i] = app; tiles[i] = tile(app); }
+                    continue;
+                }
+                var at = -1;
+                for (var j = i + 1; j < Apps.Count; j++) if (Apps[j].Id == app.Id) { at = j; break; }
+                if (at >= 0)
+                {
+                    var moved = Apps[at];
+                    Apps.RemoveAt(at);
+                    Apps.Insert(i, moved);
+                    tiles.Move(at, i);
+                }
+                else
+                {
+                    Apps.Insert(i, app);
+                    tiles.Insert(i, tile(app));
+                }
+            }
+            while (Apps.Count > wanted.Count)
+            {
+                Apps.RemoveAt(Apps.Count - 1);
+                tiles.RemoveAt(tiles.Count - 1);
+            }
+            // Linux: an empty section shows no heading (the grouped GridView shows none for it).
+            if (Heading != null) Heading.IsVisible = Apps.Count > 0;
+        }
+    }
 
     private const int Columns = 6;
     private static readonly List<AppEntry> Apps = [];
@@ -29,17 +80,21 @@ public sealed class LauncherWindow : Window
     private static bool listed;
 
     private readonly TextBox search = new() { PlaceholderText = "Search your phone's apps", FontSize = 15 };
-    private readonly StackPanel sections = new() { Margin = new Thickness(8, 4, 8, 12) };
+    /// Linux: the grid, a heading and wrap panel per section.
+    private readonly StackPanel grid = new() { Margin = new Thickness(8, 4, 8, 12) };
     private readonly ScrollViewer scroller;
-    private readonly TextBlock status = new() { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 40, 0, 0), Foreground = SoftText };
+    private readonly TextBlock status = new() { HorizontalAlignment = HorizontalAlignment.Center, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, FontSize = 14, Foreground = SoftText };
+    /// Only the very first time (nothing kept from before): a spinner over the message, centred.
+    private readonly ProgressRing loading = new() { IsActive = true, Width = 28, Height = 28, HorizontalAlignment = HorizontalAlignment.Center };
+    private readonly StackPanel statusPanel = new() { Spacing = 14, MaxWidth = 360, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 0, 40) };
     /// Secondary text on the graphite background.
     private static readonly IBrush SoftText = new SolidColorBrush(Color.FromRgb(0x9E, 0x9E, 0xA6));
     private static readonly IBrush TileFill = new SolidColorBrush(Color.FromArgb(0x15, 0xFF, 0xFF, 0xFF));
-    /// The icon square of each shown tile, by app id: filled in when its icon arrives.
-    private readonly Dictionary<string, Border> tiles = [];
-    private readonly List<WrapPanel> panels = [];
     private List<AppEntry> shown = [];
-    private string shownKey = "";
+    /// The sections shown: Recents and All apps, or search results. Built again only when that
+    /// changes (typing a search, or clearing it); otherwise kept in step tile by tile.
+    private List<Section>? sections;
+    private bool searching;
 
     public LauncherWindow()
     {
@@ -52,7 +107,7 @@ public sealed class LauncherWindow : Window
         var graphite = new SolidColorBrush(Color.FromRgb(0x1C, 0x1C, 0x1F));
         Background = graphite;
 
-        scroller = new ScrollViewer { Content = sections, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
+        scroller = new ScrollViewer { Content = grid, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
         scroller.SizeChanged += (_, _) => FitColumns();
         search.TextChanged += (_, _) => Filter();
         search.KeyDown += OnSearchKey;
@@ -60,9 +115,11 @@ public sealed class LauncherWindow : Window
         var body = new Grid { Margin = new Thickness(16, 16, 16, 0), RowDefinitions = new RowDefinitions("Auto,*") };
         body.Children.Add(search);
         Grid.SetRow(scroller, 1);
-        Grid.SetRow(status, 1);
+        statusPanel.Children.Add(loading);
+        statusPanel.Children.Add(status);
+        Grid.SetRow(statusPanel, 1);
         body.Children.Add(scroller);
-        body.Children.Add(status);
+        body.Children.Add(statusPanel);
         Content = new Border { Background = graphite, Child = body };
         KeyDown += (_, e) =>
         {
@@ -73,7 +130,7 @@ public sealed class LauncherWindow : Window
         Closed += (_, _) => EngineHost.Event -= OnEvent;
 
         Filter();
-        if (!listed) status.Text = "Asking your phone for its apps…";
+        if (!listed) ShowStatus($"Getting the apps on your {EngineHost.Current.PhoneName}…", spinning: true);
         EngineHost.Command("listApps"); // fresh each time (apps come and go); the shown list stays meanwhile
     }
 
@@ -103,7 +160,7 @@ public sealed class LauncherWindow : Window
         {
             if (e.TryGetProperty("failed", out _))
             {
-                if (!listed) status.Text = "Your phone didn't answer. Try again in a moment.";
+                if (!listed) ShowStatus($"Your {EngineHost.Current.PhoneName} didn't answer. Open this again in a moment.", spinning: false);
                 return;
             }
             var fresh = new List<AppEntry>();
@@ -128,9 +185,13 @@ public sealed class LauncherWindow : Window
             }
             Log.Info($"launcher: {Icons.Count} icons");
             // The shown tiles that just got theirs (Fill leaves the others as they are).
-            foreach (var app in shown)
+            // Linux: every tile, as an app can be in Recents and in All apps.
+            foreach (var section in sections ?? [])
             {
-                if (tiles.TryGetValue(app.Id, out var border)) Fill(border, app);
+                for (var i = 0; i < section.Apps.Count; i++)
+                {
+                    if (section.Panel.Children[i] is Button { Tag: Border border }) Fill(border, section.Apps[i]);
+                }
             }
         }
     }
@@ -138,62 +199,61 @@ public sealed class LauncherWindow : Window
     private void Filter()
     {
         var query = (search.Text ?? "").Trim();
-        List<Section> list;
+        List<IReadOnlyList<AppEntry>> wanted;
         if (query.Length == 0)
         {
             // One row of Recents: the phone screen, then the apps used last. Then every app.
             var phone = new AppEntry("phone", null, null, "Phone screen", long.MaxValue);
             var recents = Apps.Where(a => a.LastUsed > 0).OrderByDescending(a => a.LastUsed).Take(Columns - 1);
-            list = [new Section("Recents", recents.Prepend(phone).ToList()), new Section("All apps", [.. Apps])];
+            wanted = [recents.Prepend(phone).ToList(), Apps.ToList()];
         }
         else
         {
-            list = [new Section("", Apps.Where(a => a.Label.Contains(query, StringComparison.CurrentCultureIgnoreCase))
-                .OrderBy(a => !a.Label.StartsWith(query, StringComparison.CurrentCultureIgnoreCase)).ToList())];
+            wanted = [Apps.Where(a => a.Label.Contains(query, StringComparison.CurrentCultureIgnoreCase))
+                .OrderBy(a => !a.Label.StartsWith(query, StringComparison.CurrentCultureIgnoreCase)).ToList()];
         }
-        // Only when something changed: rebuilding every tile is what made it flicker.
-        var key = query + "\n" + string.Join("\n", list.Select(s => s.Title + ":" + string.Join(",", s.Apps.Select(a => a.Id))));
-        shown = list.SelectMany(s => s.Apps).ToList();
-        if (listed) status.Text = shown.Count == 0 ? $"No app called “{query}”" : "";
-        if (key == shownKey) return;
-        shownKey = key;
-
-        sections.Children.Clear();
-        panels.Clear();
-        tiles.Clear();
-        foreach (var section in list.Where(s => s.Apps.Count > 0))
+        if (sections == null || searching != query.Length > 0)
         {
-            if (section.Title.Length > 0)
+            searching = query.Length > 0;
+            sections = searching ? [new Section("", Tile)] : [new Section("Recents", Tile), new Section("All apps", Tile)];
+            for (var i = 0; i < sections.Count; i++) sections[i].Sync(wanted[i]);
+            // Linux: the sections' headings and panels go in the grid (the GridView's ItemsSource).
+            grid.Children.Clear();
+            foreach (var section in sections)
             {
-                sections.Children.Add(new TextBlock
-                {
-                    Text = section.Title, FontSize = 13, FontWeight = FontWeight.SemiBold, Foreground = SoftText,
-                    Margin = new Thickness(12, 10, 0, 4),
-                });
+                if (section.Heading != null) grid.Children.Add(section.Heading);
+                grid.Children.Add(section.Panel);
             }
-            var panel = new WrapPanel();
-            foreach (var app in section.Apps) panel.Children.Add(Tile(app));
-            panels.Add(panel);
-            sections.Children.Add(panel);
+            scroller.Offset = default;
+            FitColumns();
         }
-        scroller.Offset = default;
-        FitColumns();
+        else
+        {
+            for (var i = 0; i < sections.Count; i++) sections[i].Sync(wanted[i]);
+        }
+        shown = wanted.SelectMany(s => s).ToList();
+        if (listed) ShowStatus(shown.Count == 0 ? $"No app called “{query}”" : "", spinning: false);
+    }
+
+    private void ShowStatus(string text, bool spinning)
+    {
+        status.Text = text;
+        loading.IsVisible = spinning;
+        loading.IsActive = spinning; // Linux: the stand-in ProgressRing ticks only while active
+        statusPanel.IsVisible = text.Length > 0;
     }
 
     /// Columns that fill the width: no empty strip on the right.
     private void FitColumns()
     {
-        var width = scroller.Bounds.Width - sections.Margin.Left - sections.Margin.Right;
+        var width = scroller.Bounds.Width - grid.Margin.Left - grid.Margin.Right;
         if (width <= 0) return;
-        foreach (var panel in panels) panel.ItemWidth = Math.Floor(width / Columns);
+        foreach (var section in sections ?? []) section.Panel.ItemWidth = Math.Floor(width / Columns);
     }
 
     private Button Tile(AppEntry app)
     {
         var border = new Border { Width = 48, Height = 48, CornerRadius = new CornerRadius(12), HorizontalAlignment = HorizontalAlignment.Center, ClipToBounds = true };
-        // The same app can be in Recents and in All apps: the first one is updated with its icon,
-        // the other is filled when the grid is next built (or now, if the icon's already here).
-        tiles.TryAdd(app.Id, border);
         Fill(border, app);
         var tile = new Button
         {
@@ -213,6 +273,7 @@ public sealed class LauncherWindow : Window
                 },
             },
         };
+        tile.Tag = border; // Linux: its icon square, filled in when the icon arrives
         tile.Classes.Add("subtle");
         ToolTip.SetTip(tile, app.Label);
         Blocks.Describe(tile, app.Label);
@@ -232,17 +293,23 @@ public sealed class LauncherWindow : Window
         {
             if (border.Tag as string == icon.Path) return; // already showing it
             border.Tag = icon.Path;
-            border.Child = null;
+            border.Child = null; // the letter it showed meanwhile
             // Adaptive icons are full-bleed: shown in the tile's rounded shape. Others as drawn.
             border.CornerRadius = new CornerRadius(icon.Adaptive ? 12 : 0);
             border.Background = new ImageBrush(image) { Stretch = Stretch.UniformToFill };
         }
         else
         {
+            // Its first letter until the icon comes, not an empty square.
             border.Tag = null;
-            border.Child = null;
             border.CornerRadius = new CornerRadius(12);
             border.Background = TileFill;
+            border.Child = new TextBlock
+            {
+                Text = app.Label.Length > 0 ? app.Label[..1].ToUpperInvariant() : "?", FontSize = 20,
+                FontWeight = FontWeight.SemiBold, Foreground = SoftText,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            };
         }
     }
 
@@ -271,7 +338,7 @@ public sealed class LauncherWindow : Window
         }
         else if (e.Key == Key.Down && shown.Count > 0)
         {
-            (panels.FirstOrDefault()?.Children.FirstOrDefault() as Button)?.Focus(NavigationMethod.Directional);
+            (sections?.FirstOrDefault(s => s.Apps.Count > 0)?.Panel.Children.FirstOrDefault() as Button)?.Focus(NavigationMethod.Directional);
             e.Handled = true;
         }
     }

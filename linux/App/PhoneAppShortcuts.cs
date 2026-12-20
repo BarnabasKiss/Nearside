@@ -218,22 +218,46 @@ internal static class PhoneAppShortcuts
         return output.ToArray();
     }
 
-    /// A shortcut's desktop entry, written only when it would change (so the desktop isn't told
-    /// of a change for nothing).
-    private static void Write(string path, string package, string name, string? icon)
+    private static void Write(string path, string package, string name, string? icon) =>
+        WriteShortcut(path, $"--link {Quote($"nearside://open?package={package}")}", $"{name} on your phone, in a window (Nearside)", icon,
+            name: name, category: Category);
+
+    /// A shortcut to this Nearside with [arguments] (also the "Send to" one, SendToPhone).
+    /// Linux: a desktop entry, written only when it would change (so the desktop isn't told of a
+    /// change for nothing). `arguments` go into Exec as given: already quoted (Quote), field codes
+    /// such as %F allowed. `name` is its name in menus (a .lnk's is its file name, the default
+    /// here); `category` puts it in a submenu.
+    public static void WriteShortcut(string path, string arguments, string description, string? icon = null, string? name = null, string? category = null)
     {
         var entry = new StringBuilder()
             .Append("[Desktop Entry]\n")
             .Append("Type=Application\n")
-            .Append($"Name={Escape(name)}\n")
-            .Append($"Comment={Escape($"{name} on your phone, in a window (Nearside)")}\n")
-            .Append($"Exec={LaunchCommand()} {Quote($"nearside://open?package={package}")}\n")
+            .Append($"Name={Escape(name ?? Path.GetFileNameWithoutExtension(path))}\n")
+            .Append($"Comment={Escape(description)}\n")
+            .Append($"Exec={LaunchCommand()} {arguments}\n")
             .Append($"Icon={Escape(icon ?? Path.Combine(AppContext.BaseDirectory, "Assets", "Nearside.png"))}\n")
-            .Append($"Categories={Category};\n")
+            .Append(category != null ? $"Categories={category};\n" : "")
             .Append("Terminal=false\n")
             .Append("StartupNotify=false\n")
             .ToString();
         WriteIfChanged(path, entry);
+    }
+
+    /// What an existing shortcut starts, and with which arguments; null if there's none.
+    /// Linux: from its Exec line. The path is this Nearside's own when the entry starts it as
+    /// LaunchCommand does; otherwise the whole command, with no arguments.
+    public static (string Path, string Arguments)? Target(string path)
+    {
+        try
+        {
+            if (!File.Exists(path) || DesktopValue(path, "Exec") is not { } exec) return null;
+            var program = Unescape(LaunchCommand()) + " ";
+            return exec.StartsWith(program, StringComparison.Ordinal) ? (Environment.ProcessPath ?? "", exec[program.Length..]) : (exec, "");
+        }
+        catch (IOException)
+        {
+            return null;
+        }
     }
 
     /// The submenu, and Nearside's own entry (for `nearside:` links).
@@ -260,7 +284,7 @@ internal static class PhoneAppShortcuts
             .Append("Type=Application\n")
             .Append("Name=Nearside\n")
             .Append("Comment=Your Android phone, on this PC\n")
-            .Append($"Exec={LaunchCommand()} %u\n")
+            .Append($"Exec={LaunchCommand()} --link %u\n")
             .Append($"Icon={Escape(Path.Combine(AppContext.BaseDirectory, "Assets", "Nearside.png"))}\n")
             .Append("MimeType=x-scheme-handler/nearside;\n")
             .Append("Categories=Utility;\n")
@@ -288,7 +312,7 @@ internal static class PhoneAppShortcuts
         return null;
     }
 
-    /// How this Nearside is started, with `--link` after it: the program itself, or `dotnet
+    /// How this Nearside is started (arguments go after it): the program itself, or `dotnet
     /// Nearside.dll` for a development build run that way (a package will install a fixed path).
     private static string LaunchCommand()
     {
@@ -296,12 +320,12 @@ internal static class PhoneAppShortcuts
         var parts = Path.GetFileNameWithoutExtension(program) == "dotnet"
             ? new[] { program, Path.Combine(AppContext.BaseDirectory, "Nearside.dll") }
             : new[] { program };
-        return string.Join(" ", parts.Select(Quote)) + " --link";
+        return string.Join(" ", parts.Select(Quote));
     }
 
     /// An argument for Exec: in double quotes, with ", `, $ and \ escaped (the desktop entry
     /// spec), then escaped again as a desktop entry string; % doubled (a field code otherwise).
-    private static string Quote(string argument)
+    public static string Quote(string argument)
     {
         var quoted = new StringBuilder("\"");
         foreach (var c in argument)
