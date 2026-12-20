@@ -20,6 +20,9 @@ internal sealed class TrayIcon : IDisposable
     public Action? OnHotKey { get; set; }
     /// A `nearside:` link handed over by a second start.
     public Action<string>? OnLink { get; set; }
+    /// Files from Explorer's Send to, handed over by a second start (paths that exist).
+    /// Linux: from the file manager's "Send to your phone" (SendToPhone), through SingleInstance.
+    public Action<string[]>? OnSendFiles { get; set; }
     /// "Check for updates" in the menu (release builds only).
     public Action? OnCheckForUpdates
     {
@@ -49,11 +52,26 @@ internal sealed class TrayIcon : IDisposable
         Application.Current!.ActualThemeVariantChanged += (_, _) => Show();
         // A second start's `nearside:` link (WM_COPYDATA to the tray's window on Windows).
         SingleInstance.OnLinkReceived(link => Dispatcher.UIThread.Post(() => OnLink?.Invoke(link)));
-        // Ctrl+Alt+N (RegisterHotKey on Windows).
-        _ = GlobalShortcut.RegisterAsync(() => Dispatcher.UIThread.Post(() => Guard(() => OnHotKey?.Invoke())));
+        // Files from Send to (WM_COPYDATA on Windows, one path per line).
+        SingleInstance.OnFilesReceived(paths => Dispatcher.UIThread.Post(() => Guard(() => OnSendFiles?.Invoke(SendToPhone.Files(paths)))));
+        instance = this;
+        // The launcher's shortcut (Ctrl+Alt+N unless changed in Settings) opens it from anywhere.
+        RegisterLauncherShortcut();
         SingleInstance.OnLauncherRequested(() => Dispatcher.UIThread.Post(() => Guard(() => OnHotKey?.Invoke())));
         // Locking or sleeping this PC locks phone apps again (a password to show them).
         WatchLocks();
+    }
+
+    private static TrayIcon? instance;
+
+    /// Registers the launcher's shortcut; false if another app has it. Again after a change.
+    /// Linux: through KDE's kglobalaccel (GlobalShortcut; RegisterHotKey on Windows), which answers
+    /// later: whether another app has it is logged then, so this says only whether it was asked.
+    public static bool RegisterLauncherShortcut()
+    {
+        if (instance is not { } self) return false;
+        _ = GlobalShortcut.RegisterAsync(() => Dispatcher.UIThread.Post(() => Guard(() => self.OnHotKey?.Invoke())));
+        return true;
     }
 
     private readonly List<IDisposable> lockWatches = [];
@@ -178,6 +196,7 @@ internal sealed class TrayIcon : IDisposable
 
     public void Dispose()
     {
+        if (instance == this) instance = null;
         foreach (var watch in lockWatches) watch.Dispose();
         icon.IsVisible = false;
         icon.Dispose();

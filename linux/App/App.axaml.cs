@@ -24,6 +24,8 @@ public partial class App : Application
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);
+        // Linux: Avalonia has no layout-cycle exception (#4 on Windows: WinUI's E_LAYOUTCYCLE, carried
+        // on from there); its layout manager gives up on such a pass by itself and logs it.
         Dispatcher.UIThread.UnhandledException += (_, e) => Log.Error($"unhandled: {e.Exception}");
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Error($"unhandled: {e.ExceptionObject}");
     }
@@ -47,13 +49,19 @@ public partial class App : Application
         queue = Dispatcher.UIThread;
         panel = new PanelWindow();
         panel.SetupRequested += OpenSetup;
+        LockedPrompt.Show = feature => panel?.ShowLocked(feature, tray!);
+        panel.SetupPageRequested += OpenSetupAt;
         panel.SettingsRequested += OpenSettings;
         panel.PhoneRequested += OpenLauncher;
         panel.MessagesRequested += OpenMessages;
+        panel.CallsRequested += OpenCalls;
+        panel.PhotosRequested += OpenPhotos;
+        panel.FilesRequested += OpenFiles;
         tray = new TrayIcon(onSelect: TogglePanel, onSettings: OpenSettings, onQuit: Quit) { OnHotKey = OpenLauncher };
         QuitOnSignals();
         if (Updates.Available) tray.OnCheckForUpdates = Updates.Check;
         tray.OnLink = OpenLink;
+        tray.OnSendFiles = SendFiles;
         EngineHost.Changed += snapshot =>
         {
             tray.Update(snapshot);
@@ -90,7 +98,7 @@ public partial class App : Application
         Audio.SoundRouter.Install();
         Audio.MicRouter.Install();
         camera = new Video.CameraFeed(queue) { TestPattern = line.Contains("--camera-test") };
-        camera.Start();
+        if (AppSettings.Webcam) camera.Start(); // Settings → Phone apps → Phone camera
         media = new SystemMedia(queue);
         Updates.Start(queue, Quit);
         EngineHost.Event += (name, e) =>
@@ -115,7 +123,9 @@ public partial class App : Application
             }
         };
         PhoneAppShortcuts.Start();
+        SendToPhone.Install();
         if (LinkArgument() is { } startLink) OpenLink(startLink);
+        if (SendToPhone.Arguments() is { Length: > 0 } startFiles) SendFiles(startFiles);
         if (EngineHost.Current.NeedsSetup) OpenSetup();
         // --open-phone: the phone window opens once connected (for testing).
         if (line.Contains("--open-phone"))
@@ -231,22 +241,80 @@ public partial class App : Application
         setup.ShowCentered();
     }
 
+    /// Moving between the setups: the setup window at that page.
+    private void OpenSetupAt(string page)
+    {
+        OpenSetup();
+        setup!.ShowFrom(page);
+    }
+
     private LauncherWindow? launcher;
     private MessagesWindow? messages;
 
-    private void OpenMessages()
+    /// Windows Hello first, as for phone apps: texts, calls, photos and files work while the phone
+    /// is locked. `open`: that window is open already (asked again only after a lock).
+    /// Linux: the password through polkit (AuthGate), with no owner window.
+    private static Task<bool> UnlockAsync(string reason, bool open) => AuthGate.AuthenticateAsync(null, opening: !open, reason);
+
+    private async void OpenMessages()
     {
+        if (!await UnlockAsync("Show your texts", messages != null)) return;
         if (messages == null)
         {
             messages = new MessagesWindow();
+            LockCover.Attach(messages, "Show your texts");
             messages.Closed += (_, _) => messages = null;
         }
         messages.ShowCentered();
     }
 
+    private CallsWindow? callsWindow;
+
+    private async void OpenCalls()
+    {
+        if (!await UnlockAsync("Show your calls and contacts", callsWindow != null)) return;
+        if (callsWindow == null)
+        {
+            callsWindow = new CallsWindow();
+            LockCover.Attach(callsWindow, "Show your calls and contacts");
+            callsWindow.SetupPageRequested += OpenSetupAt;
+            callsWindow.Closed += (_, _) => callsWindow = null;
+        }
+        callsWindow.ShowCentered();
+    }
+
+    private PhotosWindow? photos;
+    private FilesWindow? files;
+
+    private async void OpenFiles()
+    {
+        if (!await UnlockAsync("Show your phone's files", files != null)) return;
+        if (files == null)
+        {
+            files = new FilesWindow();
+            LockCover.Attach(files, "Show your phone's files");
+            files.SettingsRequested += OpenSettings;
+            files.Closed += (_, _) => files = null;
+        }
+        files.ShowCentered();
+    }
+
+    private async void OpenPhotos()
+    {
+        if (!await UnlockAsync("Show your photos", photos != null)) return;
+        if (photos == null)
+        {
+            photos = new PhotosWindow();
+            LockCover.Attach(photos, "Show your photos");
+            photos.Closed += (_, _) => photos = null;
+        }
+        photos.ShowCentered();
+    }
+
     private void OpenLauncher()
     {
         if (!EngineHost.Current.Connected) return;
+        if (!AppSettings.PhoneAppsAvailable) { LockedPrompt.Show?.Invoke("Phone apps in windows"); return; }
         if (launcher == null)
         {
             launcher = new LauncherWindow();
@@ -262,6 +330,7 @@ public partial class App : Application
         {
             settings = new SettingsWindow();
             settings.SetupRequested += OpenSetup;
+            settings.SetupPageRequested += OpenSetupAt;
             settings.Closed += (_, _) => settings = null;
         }
         settings.ShowCentered();
@@ -277,12 +346,41 @@ public partial class App : Application
         return args.Length == 3 && args[1] == "--link" && args[2].StartsWith("nearside:", StringComparison.OrdinalIgnoreCase) ? args[2] : null;
     }
 
-    /// The command line's switches (--demo, --open-phone...), none when started for a link: a
-    /// link comes from elsewhere, and must not be able to carry switches.
+    /// The command line's switches (--demo, --open-phone...), none when started for a link or
+    /// for Send to: those come from elsewhere, and must not be able to carry switches.
     private static string[] Arguments()
     {
         var args = Environment.GetCommandLineArgs();
-        return args.Length > 1 && args[1] == "--link" ? [] : args;
+        return args.Length > 1 && (args[1] == "--link" || args[1] == SendToPhone.Switch) ? [] : args;
+    }
+
+    private string[]? pendingFiles;
+
+    /// Files from Explorer's Send to: to the phone, as if dropped on the panel (which opens to
+    /// show them go). Waits for the phone if it isn't connected yet, as Nearside just started.
+    /// Linux: from the file manager's "Send to your phone" (SendToPhone).
+    private void SendFiles(string[] paths)
+    {
+        if (paths.Length == 0) return;
+        Log.Info($"Send to: {paths.Length} file(s) for the phone");
+        if (EngineHost.Current.Connected)
+        {
+            EngineHost.Command("sendFiles", new { paths });
+            if (tray != null) panel?.ShowNearTray(tray);
+            return;
+        }
+        var first = pendingFiles == null;
+        pendingFiles = [.. pendingFiles ?? [], .. paths];
+        if (!first) return;
+        void WhenConnected(Snapshot s)
+        {
+            if (!s.Connected || pendingFiles == null) return;
+            EngineHost.Changed -= WhenConnected;
+            EngineHost.Command("sendFiles", new { paths = pendingFiles });
+            pendingFiles = null;
+            if (tray != null) panel?.ShowNearTray(tray);
+        }
+        EngineHost.Changed += WhenConnected;
     }
 
     private string? pendingPackage;
@@ -297,6 +395,7 @@ public partial class App : Application
             return;
         }
         Log.Info("link: a phone app"); // which one stays out of the log
+        if (EngineHost.Current.Connected && !AppSettings.PhoneAppsAvailable) { LockedPrompt.Show?.Invoke("Phone apps in windows"); return; }
         if (EngineHost.Current.Connected && EngineHost.Current.AppLinked)
         {
             EngineHost.Command("openPackage", new { package });

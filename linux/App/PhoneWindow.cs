@@ -77,6 +77,8 @@ public sealed class PhoneWindow : Window
     /// Opens one after Windows Hello, if asked for (see AuthGate).
     public static async Task<PhoneWindow?> OpenAsync(string? package = null, string? activity = null, string? label = null, string? notification = null)
     {
+        // The simple setup has no phone-app windows: every way in says so, with the way to get them.
+        if (!AppSettings.PhoneAppsAvailable) { LockedPrompt.Show?.Invoke("Phone apps in windows"); return null; }
         var owner = Open.Values.FirstOrDefault();
         if (!await AuthGate.AuthenticateAsync(owner, opening: true)) return null;
         return OpenWindow(package, activity, label, notification);
@@ -97,6 +99,7 @@ public sealed class PhoneWindow : Window
             return null;
         }
         Open[id] = window;
+        window.SendLayout();
         window.shownWidthDp = reply.Value.GetProperty("shownWidthDp").GetDouble();
         window.shownHeightDp = reply.Value.GetProperty("shownHeightDp").GetDouble();
         window.Place(keepTop: false);
@@ -283,6 +286,10 @@ public sealed class PhoneWindow : Window
 
         Activated += (_, _) =>
         {
+            StopReturn();
+            // Linux: no WM_INPUTLANGCHANGE reaches the window; the layout is told again each time
+            // it's used, so a layout switched meanwhile counts.
+            SendLayout();
             if (covered) _ = UncoverAsync();
             if (!covered) Command("visibility", new { v = 0 });
             FocusKeys();
@@ -295,8 +302,13 @@ public sealed class PhoneWindow : Window
         PropertyChanged += (_, e) =>
         {
             // Minimised: no video until it's back (activating it again says so).
-            if (e.Property == WindowStateProperty && WindowState == WindowState.Minimized) Command("visibility", new { v = 1 });
+            if (e.Property == WindowStateProperty && WindowState == WindowState.Minimized)
+            {
+                Command("visibility", new { v = 1 });
+                ScheduleReturn();
+            }
         };
+        AppSettings.KeyboardLayoutChanged += SendLayout;
         // Linux: there's no WM_SIZING to keep the window's shape while its edge is dragged, so it
         // is put back in shape once the drag stops (see KeepShape).
         Resized += (_, e) =>
@@ -325,6 +337,8 @@ public sealed class PhoneWindow : Window
         NotificationsChanged(EngineHost.Current);
         Closed += (_, _) =>
         {
+            StopReturn();
+            AppSettings.KeyboardLayoutChanged -= SendLayout;
             EngineHost.Changed -= NotificationsChanged;
             AuthGate.Locked -= Cover;
             statsTimer.Stop();
@@ -641,6 +655,38 @@ public sealed class PhoneWindow : Window
             overlayButtons.IsVisible = s.Reopen;
         }
         secureButtons.IsVisible = !covered && secure;
+    }
+
+    /// The keyboard layout for what's typed here (KeyboardLayout), so the phone types the same
+    /// characters.
+    private void SendLayout()
+    {
+        var hint = KeyboardLayout.Hint();
+        if (hint.Length > 0) Command("layout", new { hint });
+    }
+
+    /// Settings → Phone apps: a window left minimised that long sends its app back to the phone.
+    private DispatcherTimer? returnTimer;
+
+    private void ScheduleReturn()
+    {
+        StopReturn();
+        var minutes = AppSettings.ReturnAfterMinutes;
+        if (minutes <= 0) return;
+        returnTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(minutes) };
+        returnTimer.Tick += (_, _) =>
+        {
+            StopReturn(); // Linux: DispatcherTimer repeats; this one runs once
+            Log.Info($"phone window {id}: minimised for {minutes} min, back to the phone");
+            Close();
+        };
+        returnTimer.Start();
+    }
+
+    private void StopReturn()
+    {
+        returnTimer?.Stop();
+        returnTimer = null;
     }
 
     private void Command(string name, object? fields = null)

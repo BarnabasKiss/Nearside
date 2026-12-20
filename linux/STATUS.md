@@ -16,12 +16,17 @@ Last updated 2026-12-04. Tested on Fedora 45, KDE Plasma 6 (Wayland), Nothing Ph
 Each has a test mode or demo where noted; all need a real check.
 
 1. Phone and app windows (Ctrl+Alt+N): picture, pointer as touch, scroll, keys, typing, paste,
-   sound, phone/foldable/tablet sizes. (`--video-test`, `--sound-test`, `--demo --app-window`)
+   sound, phone/foldable/tablet sizes; smooth motion (`Video/Smoother.cs`), the keyboard layout
+   told to the phone, minimised windows going back to the phone after Settings' minutes.
+   (`--video-test`, `--sound-test`, `--demo --app-window`)
 2. Calls and the microphone; Messages. (`--demo` shows both)
 3. Clipboard with the phone, both ways (checked on this PC only: copies, own writes, password
    manager copies skipped).
 4. Notification inline reply from KDE, and dismissing on the PC clearing it on the phone.
 5. Recent photos and sending/receiving files from the panel (dragging a photo out isn't ported).
+   The panel's icon row (Apps, Messages, Calls, Files, Send, Settings), locked buttons and "Get More
+   Features" in the simple setup, See all. The panel doesn't stay open for a file picked up in
+   another app after it closed (XWayland can't see the mouse button over Wayland windows).
 6. The engine over USB (the spike works; the app's switch from Wi-Fi to the cable is untested).
 7. Media controls in Plasma's media widget (MPRIS), with cover art.
 8. Phone-app entries in the application menu (`desktop-file-validate` passes on test output).
