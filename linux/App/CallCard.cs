@@ -90,7 +90,7 @@ public sealed class CallCard
             Icon = new WindowIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "Nearside.png")),
             Background = Blocks.Brush("SolidBackgroundFillColorBaseBrush"),
         };
-        w.Closing += (_, e) => e.Cancel = true; // goes when the call ends
+        w.Closing += (_, e) => e.Cancel = !App.EndsApp(e); // goes when the call ends (or the app does)
 
         var grid = new Grid { Margin = new Thickness(12), ColumnSpacing = 10, ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
         grid.Children.Add(photo);

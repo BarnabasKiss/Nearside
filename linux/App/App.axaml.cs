@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
@@ -30,7 +31,14 @@ public partial class App : Application
     public override void OnFrameworkInitializationCompleted()
     {
         base.OnFrameworkInitializationCompleted();
-        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop) desktop.ShutdownMode = Avalonia.Controls.ShutdownMode.OnExplicitShutdown;
+        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        {
+            desktop.ShutdownMode = Avalonia.Controls.ShutdownMode.OnExplicitShutdown;
+            // Linux: logging out or shutting down (the session manager asks every app to end) closes
+            // the windows and ends the lifetime: quit as the tray's Quit does, not through the
+            // runtime's exit (the crash at Quit).
+            desktop.Exit += (_, _) => { Log.Info("quit: session ends"); Quit(); };
+        }
         OnLaunched();
     }
 
@@ -327,6 +335,12 @@ public partial class App : Application
         // log is written line by line, and the engine saves its settings as they change.
         Exit(0);
     }
+
+    /// A window close that comes from the app ending (logging out, shutting down). The reused
+    /// windows hide instead of closing, but must not cancel this one: a cancelled close cancels the
+    /// whole logout (KDE: "shutdown blocked", with no app named).
+    public static bool EndsApp(WindowClosingEventArgs e) =>
+        e.CloseReason is WindowCloseReason.ApplicationShutdown or WindowCloseReason.OSShutdown;
 
     [System.Runtime.InteropServices.DllImport("libc", EntryPoint = "_exit")]
     private static extern void Exit(int status);

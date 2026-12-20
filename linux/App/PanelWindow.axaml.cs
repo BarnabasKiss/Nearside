@@ -55,6 +55,7 @@ public sealed partial class PanelWindow : Window
         // place of WinUI's OverlappedPresenter.
         Closing += (_, e) =>
         {
+            if (App.EndsApp(e)) return; // logging out or shutting down: let it go
             e.Cancel = true; // the panel is reused: closing it only hides it
             HidePanel();
         };

@@ -69,7 +69,7 @@ public sealed class ArrivalCard
             ShowActivated = false, WindowDecorations = WindowDecorations.BorderOnly,
             Background = Blocks.Brush("SolidBackgroundFillColorBaseBrush"),
         };
-        w.Closing += (_, e) => { e.Cancel = true; Hide(); };
+        w.Closing += (_, e) => { if (App.EndsApp(e)) return; e.Cancel = true; Hide(); };
         var icon = new FontIcon { Glyph = "", FontSize = 18, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0), Width = 20, Height = 20 };
         var words = new StackPanel { Spacing = 3, Children = { title, text } };
         var grid = new Grid { Margin = new Thickness(13, 11, 13, 11), ColumnSpacing = 11, Background = Brushes.Transparent, ColumnDefinitions = new ColumnDefinitions("Auto,*") };
