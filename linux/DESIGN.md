@@ -79,7 +79,9 @@ linux/
    `windows/App` and `mac/Sources` since the last sync: the interface features to port.
 2. `PORTING.md` maps each Windows file to its Linux twin, so a Windows-side commit is ported by
    reading its diff and applying it to the twin.
-3. A scheduled GitHub Action on the fork opens a pull request when upstream moves.
+3. A scheduled GitHub Action on the fork looks for new upstream commits once a day and fails once
+   per new upstream state, with the list from step 1 in its summary. It does not merge: its token
+   may not push changes to workflow files.
 4. The phone app is upstream's signed release APK (from `Nearside-mac.zip`), so the phone side
    updates with no work here.
 

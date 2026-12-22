@@ -1,5 +1,9 @@
-# Linux fork only: once a day, merges upstream Nearside (ramiejleh/Nearside) into a branch and
-# opens a pull request into `linux`, listing upstream's interface changes to port to linux/App.
+# Linux fork only: once a day, looks whether upstream Nearside (ramiejleh/Nearside) has commits
+# that `linux` does not contain yet. It fails once per new upstream state (GitHub then mails the
+# owner); the run summary lists what to port to linux/App. Later runs on the same state stay green.
+#
+# It only reports. The merge itself is done on a PC with linux/scripts/sync-upstream.sh, because
+# the workflow token may not push commits that change files in .github/workflows, and upstream's do.
 # Scheduled workflows run on the default branch, so the fork's default branch is `linux`.
 name: Upstream sync
 
@@ -9,11 +13,10 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 jobs:
-  sync:
+  watch:
     if: github.repository != 'ramiejleh/Nearside'
     runs-on: ubuntu-latest
     steps:
@@ -21,50 +24,49 @@ jobs:
         with:
           ref: linux
           fetch-depth: 0
-      - name: Merge upstream/main
-        id: merge
+      - name: Compare with upstream/main
+        id: compare
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git remote add upstream https://github.com/ramiejleh/Nearside.git
-          git fetch upstream main
-          head=$(git rev-parse --short upstream/main)
+          git fetch --quiet upstream main
+          head=$(git rev-parse --short=12 upstream/main)
+          echo "head=$head" >> "$GITHUB_OUTPUT"
           if git merge-base --is-ancestor upstream/main HEAD; then
-            echo "Up to date."; echo "changed=false" >> "$GITHUB_OUTPUT"; exit 0
+            echo "linux contains upstream/main ($head)." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "behind=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "behind=true" >> "$GITHUB_OUTPUT"
           fi
-          branch="sync/upstream-$head"
-          if git ls-remote --exit-code origin "refs/heads/$branch" >/dev/null; then
-            echo "A pull request for $head exists already."; echo "changed=false" >> "$GITHUB_OUTPUT"; exit 0
-          fi
-          linux/scripts/sync-upstream.sh --report > report.txt
-          git switch -c "$branch"
-          conflict=false
-          if ! git merge --no-edit -m "Merge upstream/main ($head) into linux" upstream/main; then
-            # Keep the conflict for a person: commit the markers so the pull request shows them.
-            conflict=true
-            git add -A
-            git commit --no-edit -m "Merge upstream/main ($head) into linux (CONFLICTS to resolve)"
-          fi
-          git push origin "$branch"
-          {
-            echo "branch=$branch"; echo "head=$head"; echo "conflict=$conflict"; echo "changed=true"
-          } >> "$GITHUB_OUTPUT"
-      - name: Open the pull request
-        if: steps.merge.outputs.changed == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
+      # The cache only remembers which upstream state was reported.
+      - name: Was this state reported before?
+        id: reported
+        if: steps.compare.outputs.behind == 'true'
+        uses: actions/cache/restore@v5
+        with:
+          path: reported.txt
+          key: upstream-reported-${{ steps.compare.outputs.head }}
+      - name: Write the report
+        if: steps.compare.outputs.behind == 'true'
         run: |
+          linux/scripts/sync-upstream.sh --report > report.txt
           {
-            if [ "${{ steps.merge.outputs.conflict }}" = "true" ]; then
-              echo "> **Merge conflicts** are committed with their markers: resolve them on this branch."
-              echo
-            fi
-            echo "Upstream moved to \`${{ steps.merge.outputs.head }}\`. Port the interface changes below"
-            echo "to \`linux/App\` (see \`linux/PORTING.md\`); the engine and bridge come in by themselves."
+            echo "Upstream moved to \`${{ steps.compare.outputs.head }}\`. On a PC, run \`linux/scripts/sync-upstream.sh\`,"
+            echo "then port the interface changes below to \`linux/App\` (see \`linux/PORTING.md\`)."
             echo
             echo '```'
             head -c 60000 report.txt
+            echo
             echo '```'
-          } > body.md
-          gh pr create --base linux --head "${{ steps.merge.outputs.branch }}" \
-            --title "Upstream sync: ${{ steps.merge.outputs.head }}" --body-file body.md
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "${{ steps.compare.outputs.head }}" > reported.txt
+      - name: Remember the reported state
+        if: steps.compare.outputs.behind == 'true' && steps.reported.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: reported.txt
+          key: upstream-reported-${{ steps.compare.outputs.head }}
+      - name: Tell the owner once
+        if: steps.compare.outputs.behind == 'true' && steps.reported.outputs.cache-hit != 'true'
+        run: |
+          echo "::error::Upstream has new commits (${{ steps.compare.outputs.head }}). Run linux/scripts/sync-upstream.sh, see the summary."
+          exit 1
